@@ -21,21 +21,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-BACKENDS = ("core", "pointers", "reopen", "objects")
+BACKENDS = ("core", "pointers", "reopen", "readAhead", "objects")
 POINTER_PATCH = HERE / "core-data-pointers.patch"
 REOPEN_PATCH = HERE / "core-data-reopen.patch"
-# Two four-treatment Williams squares: each backend occupies every slot twice,
-# and every ordered pair occurs twice in adjacent slots across the eight repeats.
-ORDERS = (
-    ("core", "pointers", "objects", "reopen"),
-    ("pointers", "reopen", "core", "objects"),
-    ("reopen", "objects", "pointers", "core"),
-    ("objects", "core", "reopen", "pointers"),
-    ("core", "reopen", "objects", "pointers"),
-    ("reopen", "pointers", "core", "objects"),
-    ("pointers", "objects", "reopen", "core"),
-    ("objects", "core", "pointers", "reopen"),
+READ_AHEAD_PATCH = HERE / "core-data-read-ahead.patch"
+# Rotate the five-treatment Williams row, then reverse each row. Across ten repeats
+# each backend occupies every slot twice and follows each other backend twice.
+WILLIAMS_ROWS = tuple(
+    tuple(BACKENDS[(offset + step) % len(BACKENDS)] for step in (0, 1, 4, 2, 3))
+    for offset in range(len(BACKENDS))
 )
+ORDERS = WILLIAMS_ROWS + tuple(row[::-1] for row in WILLIAMS_ROWS)
 
 
 def positive(value):
@@ -52,7 +48,7 @@ def options():
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
     parser.add_argument("--edits", type=positive, help="edits per repeat, followed by one more Undo")
-    parser.add_argument("--repeats", type=positive, help="four-backend repeats per case (default: eight balanced orders)")
+    parser.add_argument("--repeats", type=positive, help="five-backend repeats per case (default: ten balanced orders)")
     parser.add_argument("--reopens", type=positive, help="fresh-process reopens per backend per repeat")
     parser.add_argument("--scratch-path", type=Path,
                         default=Path.home() / "Library/Developer/Xcode/DerivedData/UndoKit/StorageBakeoff")
@@ -123,19 +119,21 @@ def build_executables(scratch):
     for path in inputs:
         digest.update(str(path.relative_to(REPO)).encode() + b"\0" + bytes.fromhex(sha256(path)))
     pointer_dir = scratch / "pointer-variants" / digest.hexdigest()
-    digest.update(REOPEN_PATCH.read_bytes())
-    reopen_dir = scratch / "reopen-variants" / digest.hexdigest()
-
     stock = build(HERE, scratch / "stock")
-    pointers = build_variant(pointer_dir, inputs, [POINTER_PATCH])
-    reopen = build_variant(reopen_dir, inputs, [POINTER_PATCH, REOPEN_PATCH])
-    return {"core": stock, "pointers": pointers, "reopen": reopen, "objects": stock}
+    exes = {"core": stock, "pointers": build_variant(pointer_dir, inputs, [POINTER_PATCH])}
+    for name, patch in (("reopen", REOPEN_PATCH), ("readAhead", READ_AHEAD_PATCH)):
+        variant_digest = digest.copy()
+        variant_digest.update(patch.read_bytes())
+        variant_dir = scratch / f"{name}-variants" / variant_digest.hexdigest()
+        exes[name] = build_variant(variant_dir, inputs, [POINTER_PATCH, patch])
+    return {**exes, "objects": stock}
 
 
 def environment(exes):
-    inputs = [HERE / "Package.swift", HERE / "run.py", POINTER_PATCH, REOPEN_PATCH, *sorted((HERE / "Sources").rglob("*.swift"))]
+    inputs = [HERE / "Package.swift", HERE / "run.py", POINTER_PATCH, REOPEN_PATCH, READ_AHEAD_PATCH,
+              *sorted((HERE / "Sources").rglob("*.swift"))]
     artifacts = {}
-    for name in ("core", "pointers", "reopen"):
+    for name in ("core", "pointers", "reopen", "readAhead"):
         exe = exes[name]
         model = exe.parent / "UndoKit_UndoKit.bundle"
         compiled = sorted(p for p in model.rglob("*") if p.suffix in (".mom", ".omo"))
@@ -333,8 +331,8 @@ def main():
                      "editsPerRepeat": args.edits, "undosPerRepeat": args.edits + 1,
                      "pairedRepeats": args.repeats, "freshReopensPerRepeat": args.reopens},
         "method": "Each backend seeds once per case. Each repeat measures edits then Undo on an independent "
-                  "copy. All four backends finish before fresh-process reopen measurements, each on its own "
-                  "copy. Measurement order cycles through two four-treatment Williams squares. Reopen order rotates by sample "
+                  "copy. All five backends finish before fresh-process reopen measurements, each on its own "
+                  "copy. Measurement order cycles through a balanced ten-row Williams design. Reopen order rotates by sample "
                   "and repeat. All file copying and process "
                   "launches are outside timers. OS and filesystem caches are warm or uncontrolled. "
                   "Footprints are logical file lengths after process exit. Medians pool raw samples "

@@ -26,7 +26,8 @@ private func verify(_ host: BenchHost, value: String, count: Int) throws {
 struct Probe {
     static func main() async throws {
         let args = CommandLine.arguments
-        guard args.count == 7, let depth = Int(args[4]), depth >= 2, let edits = Int(args[5]), edits >= 1,
+        let tracing = args.count == 9 && args[2] == "trace" && Array(args.suffix(2)) == ["-com.apple.CoreData.SQLDebug", "1"]
+        guard (args.count == 7 || tracing), let depth = Int(args[4]), depth >= 2, let edits = Int(args[5]), edits >= 1,
               let bytes = Int(args[6]), bytes >= 13 else {
             throw BenchError("Bakeoff core|objects seed|measure|reopen <directory> <depth>=2+ <edits>=1+ <bytes>=13+")
         }
@@ -64,6 +65,47 @@ struct Probe {
             for i in 1...depth { try await session.edit(field(i, bytes: bytes)) }
             try verify(host, value: field(depth, bytes: bytes), count: depth)
             guard (session.canUndo, session.canRedo) == (true, false) else { throw BenchError("Seed position") }
+        case "open-only", "edit-one", "undo-one":
+            guard availability == (true, false) else { throw BenchError("Seed availability") }
+            try verify(host, value: field(depth, bytes: bytes), count: depth)
+            if mode == "edit-one" {
+                try await session.edit(field(depth + 1, bytes: bytes))
+                try verify(host, value: field(depth + 1, bytes: bytes), count: depth + 1)
+            } else if mode == "undo-one" {
+                try await session.undo()
+                try verify(host, value: field(depth - 1, bytes: bytes), count: depth + 1)
+            }
+        case "trace":
+            // Keep host verification and opening outside the SQL diagnostic intervals.
+            try await session.edit(field(depth + 1, bytes: bytes))
+            func mark(_ value: String) {
+                FileHandle.standardError.write(Data(("BAKEOFF-SQL " + value + "\n").utf8))
+            }
+            mark("EDIT BEGIN")
+            try await session.edit(field(depth + 2, bytes: bytes))
+            mark("EDIT END")
+            mark("UNDO BEGIN")
+            try await session.undo()
+            mark("UNDO END")
+            try verify(host, value: field(depth + 1, bytes: bytes), count: depth + 3)
+        case "branch":
+            try await session.undo()
+            try await session.undo()
+            try await session.redo()
+            try verify(host, value: field(depth - 1, bytes: bytes), count: depth + 3)
+            try await session.edit(field(depth + 1, bytes: bytes))
+            guard (session.canUndo, session.canRedo) == (true, false) else { throw BenchError("Branch position") }
+            try verify(host, value: field(depth + 1, bytes: bytes), count: depth + 4)
+        case "reopen-branch":
+            guard availability == (true, false) else { throw BenchError("Reopened branch position") }
+            try await session.undo()
+            try verify(host, value: field(depth - 1, bytes: bytes), count: depth + 5)
+            try await session.undo()
+            try verify(host, value: field(depth - 2, bytes: bytes), count: depth + 6)
+            try await session.redo()
+            try await session.redo()
+            try verify(host, value: field(depth + 1, bytes: bytes), count: depth + 8)
+            guard (session.canUndo, session.canRedo) == (true, false) else { throw BenchError("Branch traversal") }
         case "measure":
             guard availability == (true, false) else { throw BenchError("Initial position") }
             try verify(host, value: field(depth, bytes: bytes), count: depth)

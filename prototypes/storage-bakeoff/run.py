@@ -20,7 +20,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-BACKENDS = ("core", "objects")
+BACKENDS = ("core", "pointers", "objects")
+PATCH = HERE / "core-data-pointers.patch"
+# Rotate the first three orders, pairing each with its reverse. Each backend
+# occupies each slot twice over six repeats, and each ordered pair occurs equally.
+ORDERS = (("core", "pointers", "objects"), ("objects", "pointers", "core"),
+          ("pointers", "objects", "core"), ("core", "objects", "pointers"),
+          ("objects", "core", "pointers"), ("pointers", "core", "objects"))
 
 
 def positive(value):
@@ -37,15 +43,18 @@ def options():
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
     parser.add_argument("--edits", type=positive, help="edits per repeat, followed by one more Undo")
-    parser.add_argument("--repeats", type=positive, help="paired repeats per case")
+    parser.add_argument("--repeats", type=positive, help="three-backend repeats per case (default: all six orders)")
     parser.add_argument("--reopens", type=positive, help="fresh-process reopens per backend per repeat")
     parser.add_argument("--scratch-path", type=Path,
                         default=Path.home() / "Library/Developer/Xcode/DerivedData/UndoKit/StorageBakeoff")
+    parser.add_argument("--build-only", action="store_true", help="build and print backend executable paths as JSON")
+    parser.add_argument("--traffic-seeds", type=Path, metavar="NEW_DIR",
+                        help="retain closed seeds from the last case for separate sync traffic estimates")
     args = parser.parse_args()
-    args.depths = args.depths or ([8] if args.smoke else [100, 1000])
+    args.depths = args.depths or ([8] if args.smoke else [100, 1000, 10000])
     args.payload_bytes = args.payload_bytes or ([64] if args.smoke else [64, 2048])
     args.edits = args.edits or (3 if args.smoke else 32)
-    args.repeats = args.repeats or (2 if args.smoke else 4)
+    args.repeats = args.repeats or (2 if args.smoke else 6)
     args.reopens = args.reopens or (1 if args.smoke else 5)
     if min(args.depths) < 3:
         parser.error("depth must allow two Undos into the seed and a Redo")
@@ -53,6 +62,8 @@ def options():
         parser.error("payload must fit its 13-byte sequence prefix")
     if args.scratch_path.expanduser().resolve().is_relative_to(REPO):
         parser.error("use a build scratch path outside the checkout")
+    if args.traffic_seeds and args.traffic_seeds.exists():
+        parser.error("--traffic-seeds needs a new directory")
     return args
 
 
@@ -64,21 +75,64 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(scratch):
-    command = ["swift", "build", "--package-path", str(HERE), "--scratch-path", str(scratch),
+def build(package, scratch):
+    command = ["swift", "build", "--package-path", str(package), "--scratch-path", str(scratch),
                "-c", "release"]
     subprocess.run([*command, "--product", "Bakeoff"], stdout=sys.stderr, check=True)
     return Path(output(*command, "--show-bin-path")) / "Bakeoff"
 
 
-def environment(exe):
-    inputs = [HERE / "Package.swift", HERE / "run.py", *sorted((HERE / "Sources").rglob("*.swift"))]
+def build_executables(scratch):
+    # Build the pointer patch in a copy of the same package (including the same
+    # public session adapter), isolating both the dylib and the compiled model.
+    inputs = [REPO / "Package.swift", HERE / "Package.swift"]
+    for folder in (REPO / "UndoKit", REPO / "UndoKitTests", REPO / "scripts/scale/Workload",
+                   REPO / "scripts/scale/Probe", HERE / "Sources"):
+        inputs.extend(p for p in sorted(folder.rglob("*")) if p.is_file())
+    digest = hashlib.sha256(PATCH.read_bytes())
+    for path in inputs:
+        digest.update(str(path.relative_to(REPO)).encode() + b"\0" + bytes.fromhex(sha256(path)))
+    variant = scratch / "pointer-variants" / digest.hexdigest()
+    source = variant / "UndoKit"
+    if not source.exists():
+        variant.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=variant) as temporary:
+            staged = Path(temporary) / "UndoKit"
+            for path in inputs:
+                destination = staged / path.relative_to(REPO)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, destination)
+            subprocess.run(["git", "apply", "--no-index", str(PATCH)], cwd=staged, check=True)
+            # Only complete, successfully patched copies are reusable.
+            try:
+                staged.rename(source)
+            except OSError:
+                if not source.is_dir():
+                    raise
+    stock = build(HERE, scratch / "stock")
+    pointers = build(source / HERE.relative_to(REPO), variant / "build")
+    return {"core": stock, "pointers": pointers, "objects": stock}
+
+
+def environment(exes):
+    inputs = [HERE / "Package.swift", HERE / "run.py", PATCH, *sorted((HERE / "Sources").rglob("*.swift"))]
+    artifacts = {}
+    for name in ("core", "pointers"):
+        exe = exes[name]
+        model = exe.parent / "UndoKit_UndoKit.bundle"
+        compiled = sorted(p for p in model.rglob("*") if p.suffix in (".mom", ".omo"))
+        if not compiled:
+            raise ValueError(f"missing compiled Core Data model in {model}")
+        artifacts[name] = {
+            "executableSHA256": sha256(exe), "libUndoKitSHA256": sha256(exe.parent / "libUndoKit.dylib"),
+            "modelSHA256": {str(p.relative_to(model)): sha256(p) for p in compiled},
+        }
     return {
         "revision": output("git", "rev-parse", "HEAD"),
         "workingTreeStatus": output("git", "status", "--porcelain=v1", "--untracked-files=all").splitlines(),
         "productionTree": output("git", "rev-parse", "HEAD:UndoKit"),
         "sourceSHA256": {str(p.relative_to(HERE)): sha256(p) for p in inputs},
-        "executableSHA256": sha256(exe),
+        "artifacts": artifacts, "backendBuild": {"core": "core", "pointers": "pointers", "objects": "core"},
         "build": "release", "compiler": output("swift", "--version"),
         "xcode": output("xcodebuild", "-version"), "os": output("sw_vers", "-productVersion"),
         "osBuild": output("sw_vers", "-buildVersion"), "arch": platform.machine(),
@@ -86,8 +140,13 @@ def environment(exe):
     }
 
 
-def invoke(exe, backend, phase, directory, depth, edits, size):
-    command = [str(exe), backend, phase, str(directory), str(depth), str(edits), str(size)]
+def worker_command(exes, backend, phase, directory, depth, edits, size):
+    selector = "core" if backend == "pointers" else backend
+    return [str(exes[backend]), selector, phase, str(directory), str(depth), str(edits), str(size)]
+
+
+def invoke(exes, backend, phase, directory, depth, edits, size):
+    command = worker_command(exes, backend, phase, directory, depth, edits, size)
     run = subprocess.run(command, stdout=subprocess.PIPE, text=True)
     if run.returncode:
         print(run.stdout, file=sys.stderr)
@@ -98,7 +157,7 @@ def invoke(exe, backend, phase, directory, depth, edits, size):
     return record
 
 
-def verify_recovery(exe, backend):
+def verify_recovery(exes, backend):
     # Both forks start with the same scope, generation, tokens and domain value. Their
     # next actions produce equal values with different receipts, as a sync mix-up can.
     with tempfile.TemporaryDirectory(prefix="undokit-bakeoff-check-") as tmp:
@@ -107,11 +166,11 @@ def verify_recovery(exe, backend):
         seed.mkdir()
 
         def check(phase, fixture):
-            return invoke(exe, backend, phase, fixture, 3, 1, 64)
+            return invoke(exes, backend, phase, fixture, 3, 1, 64)
 
         check("seed", seed)
         interrupted = shutil.copytree(seed, root / "interrupted")
-        killed = subprocess.run([str(exe), backend, "crash", str(interrupted), "3", "1", "64"])
+        killed = subprocess.run(worker_command(exes, backend, "crash", interrupted, 3, 1, 64))
         if killed.returncode != 77:
             raise ValueError(f"{backend}: expected process exit at host commit, got {killed.returncode}")
         check("recovered", interrupted)
@@ -123,7 +182,11 @@ def verify_recovery(exe, backend):
         (a / "history").rename(root / "saved")
         (b / "history").rename(a / "history")
         check("mismatch", a)
-    return {"recoveredHostCommitOnce": True, "refusedMixedForks": True}
+        branch = shutil.copytree(seed, root / "branch")
+        check("branch", branch)
+        check("reopen-branch", branch)
+    return {"recoveredHostCommitOnce": True, "refusedMixedForks": True,
+            "branchedAfterUndoAndReopened": True}
 
 
 def timings(ns, expected):
@@ -147,40 +210,42 @@ def summary(samples):
             "p95MS": ranked[math.ceil(0.95 * len(ranked)) - 1] / 1e6}
 
 
-def measure_case(exe, directory, case_index, depth, size, args):
+def measure_case(exes, directory, case_index, depth, size, args):
     result = {"depth": depth, "payloadBytes": size, "backends": {}}
-    first_order = BACKENDS if case_index % 2 == 0 else BACKENDS[::-1]
+    first_order = ORDERS[case_index % len(ORDERS)]
     result["seedOrder"] = first_order
     for name in first_order:
         seed = directory / name
         seed.mkdir()
-        invoke(exe, name, "seed", seed, depth, args.edits, size)
+        invoke(exes, name, "seed", seed, depth, args.edits, size)
         result["backends"][name] = {"seedFootprint": footprint(seed), "runs": []}
 
     for i in range(args.repeats):
-        order = first_order if i % 2 == 0 else first_order[::-1]
-        print(f"Depth {depth}, {size} bytes, pair {i + 1}/{args.repeats}: {' then '.join(order)}",
+        order = ORDERS[(case_index + i) % len(ORDERS)]
+        print(f"Depth {depth}, {size} bytes, repeat {i + 1}/{args.repeats}: {' then '.join(order)}",
               file=sys.stderr, flush=True)
         with tempfile.TemporaryDirectory(dir=directory) as tmp:
-            pair = Path(tmp)
+            repeat = Path(tmp)
             for position, name in enumerate(order):
-                fixture = shutil.copytree(directory / name, pair / name)
-                raw = invoke(exe, name, "measure", fixture, depth, args.edits, size)
+                fixture = shutil.copytree(directory / name, repeat / name)
+                raw = invoke(exes, name, "measure", fixture, depth, args.edits, size)
                 result["backends"][name]["runs"].append({
                     "repeat": i + 1, "measureOrder": position + 1,
                     "editNS": timings(raw["editNS"], args.edits),
                     "undoNS": timings(raw["undoNS"], args.edits + 1),
-                    "closedFootprint": footprint(fixture), "reopenNS": [],
+                    "closedFootprint": footprint(fixture), "reopenNS": [], "reopenOrder": [],
                 })
             for j in range(args.reopens):
-                reopen_order = order if j % 2 == 0 else order[::-1]
-                for name in reopen_order:
+                reopen_order = ORDERS[(case_index + i + j) % len(ORDERS)]
+                for position, name in enumerate(reopen_order):
                     # Reopen's untimed semantic check changes the copy. Always start the
                     # next fresh process from the untouched, partially undone fixture.
-                    with tempfile.TemporaryDirectory(dir=pair) as tmp_copy:
-                        copy = shutil.copytree(pair / name, Path(tmp_copy) / "fixture")
-                        raw = invoke(exe, name, "reopen", copy, depth, args.edits, size)
-                        result["backends"][name]["runs"][-1]["reopenNS"].extend(timings([raw["reopenNS"]], 1))
+                    with tempfile.TemporaryDirectory(dir=repeat) as tmp_copy:
+                        copy = shutil.copytree(repeat / name, Path(tmp_copy) / "fixture")
+                        raw = invoke(exes, name, "reopen", copy, depth, args.edits, size)
+                        run = result["backends"][name]["runs"][-1]
+                        run["reopenNS"].extend(timings([raw["reopenNS"]], 1))
+                        run["reopenOrder"].append(position + 1)
 
     for backend in result["backends"].values():
         backend["summary"] = {
@@ -192,25 +257,31 @@ def measure_case(exe, directory, case_index, depth, size, args):
 
 def main():
     args = options()
-    exe = build(args.scratch_path.expanduser().resolve())
+    exes = build_executables(args.scratch_path.expanduser().resolve())
+    if args.build_only:
+        print(json.dumps({name: str(exe) for name, exe in exes.items()}))
+        return
     results = {
-        "startedUTC": datetime.now(timezone.utc).isoformat(), "environment": environment(exe),
+        "startedUTC": datetime.now(timezone.utc).isoformat(), "environment": environment(exes),
         "workload": {"depths": args.depths, "payloadBytes": args.payload_bytes,
                      "editsPerRepeat": args.edits, "undosPerRepeat": args.edits + 1,
                      "pairedRepeats": args.repeats, "freshReopensPerRepeat": args.reopens},
         "method": "Each backend seeds once per case. Each repeat measures edits then Undo on an independent "
-                  "copy. Both backends finish before fresh-process reopen measurements, each on its own "
-                  "copy. Reopen order alternates by sample and repeat. All file copying and process "
+                  "copy. All three backends finish before fresh-process reopen measurements, each on its own "
+                  "copy. Measurement order cycles through six permutations. Reopen order rotates by sample "
+                  "and repeat. All file copying and process "
                   "launches are outside timers. OS and filesystem caches are warm or uncontrolled. "
                   "Footprints are logical file lengths after process exit. Medians pool raw samples "
                   "per operation and case, with nearest-rank p95.",
-        "correctness": {name: verify_recovery(exe, name) for name in BACKENDS},
+        "correctness": {name: verify_recovery(exes, name) for name in BACKENDS},
         "cases": [],
     }
     for depth in args.depths:
         for size in args.payload_bytes:
             with tempfile.TemporaryDirectory(prefix="undokit-bakeoff-") as tmp:
-                case = measure_case(exe, Path(tmp), len(results["cases"]), depth, size, args)
+                case = measure_case(exes, Path(tmp), len(results["cases"]), depth, size, args)
+                if args.traffic_seeds and len(results["cases"]) + 1 == len(args.depths) * len(args.payload_bytes):
+                    shutil.copytree(tmp, args.traffic_seeds)
             results["cases"].append(case)
     evidence = json.dumps(results, indent=2) + "\n"
     if args.output:

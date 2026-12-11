@@ -321,6 +321,9 @@ extension HistoryStoreLifecycleTests {
         let close = Task { try await store.close() }
         let firstQueuedResult = await queuedFirst.value
         let secondQueuedResult = await queuedSecond.value
+        var closingSnapshots: [HistorySnapshot] = []
+        first.snapshotDidChange = { closingSnapshots.append($0) }
+        second.snapshotDidChange = { closingSnapshots.append($0) }
         firstHost.resumeDelivery()
         secondHost.resumeDelivery()
         try await close.value
@@ -338,6 +341,9 @@ extension HistoryStoreLifecycleTests {
         XCTAssertEqual(secondFailure.stage, .admission)
         XCTAssertEqual(firstHost.deliveries, 1)
         XCTAssertEqual(secondHost.deliveries, 1)
+        XCTAssertFalse(closingSnapshots.contains { $0.canUndo || $0.canRedo })
+        XCTAssertEqual(Set(closingSnapshots.filter { !$0.hasPending }.compactMap(\.scope)),
+                       Set([first.scope, second.scope]))
     }
 
 }

@@ -5,13 +5,6 @@ import CoreData
 import Foundation
 
 extension HistoryTransactionCoordinator {
-    func eligibleInverse(for kind: HistoryDeliveryKind) throws -> HistoryPositionPolicy.Target? {
-        let retained = try history.positionGroups()
-        return positionPolicy.eligibleInverse(
-            for: kind, retainedGroups: retained.groups,
-            retainedHistoryInvalidated: retained.invalidated)
-    }
-
     func updateSnapshot() {
         if store.writeFailed {
             publishSnapshot(canUndo: false, canRedo: false, isSuspended: true,
@@ -31,11 +24,10 @@ extension HistoryTransactionCoordinator {
     func refreshSnapshot() throws {
         let row = try history.scopeRecord()
         let suspended = row.suspended
-        let canUndo = try eligibleInverse(for: .undo) != nil
-        let canRedo = try eligibleInverse(for: .redo) != nil
         let available = !suspended && !store.writeFailed && !closing && !closed && !store.closing
-        publishSnapshot(canUndo: available && canUndo,
-                        canRedo: available && canRedo,
+        let retained = try history.positionGroups()
+        publishSnapshot(canUndo: available && positionPolicy.eligibleInverse(for: .undo, retained: retained) != nil,
+                        canRedo: available && positionPolicy.eligibleInverse(for: .redo, retained: retained) != nil,
                         isSuspended: suspended || store.writeFailed,
                         hasPending: hasPending,
                         generation: try row.uuid(row.generationID))

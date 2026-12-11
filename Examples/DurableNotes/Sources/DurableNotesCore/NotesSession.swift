@@ -54,11 +54,11 @@ final class NotesOwnership {
         let mode: HistoryOpenMode = exists ? .existing : .create
         let owners = HistorySessions()
         let lease = NotesDocumentLease(directory: directory)
-        let history = await owners.open(documentURL: directory, mode: mode, lease: lease) {
-            try await lease.setup(mode: mode)
-        }
+        let history = await lease.openSession(in: owners, mode: mode)
         guard history.status.phase == .ready else {
-            let failure = history.status.issue ?? HistoryFailure(.storage, stage: .admission, disposition: .suspended)
+            let failure = history.status.issue ?? (history.status.phase == .suspended
+                ? HistoryFailure(.unresolved, stage: .reconciliation, disposition: .suspended)
+                : HistoryFailure(.storage, stage: .admission, disposition: .suspended))
             await history.close()
             throw failure
         }
@@ -70,6 +70,7 @@ final class NotesOwnership {
     }
     public func undo() async -> HistorySubmissionResult { await history.undo() }
     public func redo() async -> HistorySubmissionResult { await history.redo() }
+    public func clearHistory() async throws { try await lease.clearHistory(in: history) }
     public func close() async throws {
         await history.close()
         guard history.status.phase == .closed else {

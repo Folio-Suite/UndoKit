@@ -5,26 +5,24 @@ SPDX-License-Identifier: MIT
 
 # Durable Notes in SwiftUI on iPhone and iPad
 
-Open `DurableNotesSwiftUI.xcodeproj` in Xcode 27.1 (27A9275) and run the
+Open `DurableNotesSwiftUI.xcodeproj` in Xcode and run the
 `DurableNotesSwiftUI` scheme. It links the UndoKit source package and the shared
 `DurableNotesCore` domain package. Deployment starts at iOS/iPadOS 17. Leave
 Xcode's Derived Data setting at its system default.
 
-From the repository root, the repeatable installed check is:
+From the repository root, these commands use the standard iOS Simulator for the selected Xcode installation.
 
 ```sh
-ruby scripts/run-durable-notes-swiftui-ios.rb --device <simulator-UDID> --launch
-ruby scripts/run-durable-notes-swiftui-ios.rb --device <simulator-UDID>
-ruby scripts/run-durable-notes-swiftui-ios.rb --device <simulator-UDID> --configuration Release
+ruby scripts/run-durable-notes-swiftui-ios.rb --launch
+ruby scripts/run-durable-notes-swiftui-ios.rb
+ruby scripts/run-durable-notes-swiftui-ios.rb --configuration Release
 ```
 
-The runner installs one selected simulator at a time and retains exact build,
-configuration, source hashes, runtime observations and an independent `Note.json`
-readback under `~/Library/Developer/Xcode/DerivedData/UndoKit/Evidence/DurableNotesSwiftUIiOS`.
-Xcode still resolves its configured default build location. The runner boots the selected simulator only when
-needed and shuts it down only when it owns that boot. Use the available iPadOS
-26.5 simulator for the tracked iPadOS 27 startup exclusion. These observations
-supplement existing preview gates; they do not add a new release gate.
+The runner records the selected simulator and runtime, build configuration,
+source hashes and an independent `Note.json` readback under
+`~/Library/Developer/Xcode/DerivedData/UndoKit/Evidence/DurableNotesSwiftUIiOS`.
+Xcode resolves its configured default build location. A check boots the
+simulator when needed and shuts it down only if it started that simulator.
 
 ## Small integration boundary
 

@@ -184,16 +184,21 @@ extension HistoryStore {
         }
     }
 
-    static func makeValidatedInspection(at url: URL, workingIdentity: UUID, mode: HistoryOpenMode,
-                                        limits: HistoryLimits) async throws -> HistoryStore {
+    static func makeValidatedInspection(
+        at url: URL, opening: Opening,
+        validate: @MainActor (HistoryStore) throws -> Void
+    ) async throws -> HistoryStore {
         let directory = try makeOpeningSnapshot(at: url)
         do {
             let container = try makeContainer(at: directory.appendingPathComponent("History.sqlite"), readOnly: true)
-            let inspection = HistoryStore(url: url, workingIdentity: workingIdentity,
-                storeIdentity: UUID(), access: .readOnly, limits: limits,
+            let inspection = HistoryStore(url: url, workingIdentity: opening.workingIdentity,
+                storeIdentity: UUID(), access: .readOnly, limits: opening.limits,
                 container: container, lockDescriptor: -1)
             inspection.inspectionDirectory = directory
-            do { try inspection.validateRegistration(mode: mode) } catch {
+            do {
+                try inspection.validateRegistration(mode: opening.mode)
+                try validate(inspection)
+            } catch {
                 try await inspection.close()
                 throw error
             }

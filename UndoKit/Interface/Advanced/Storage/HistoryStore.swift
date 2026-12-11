@@ -124,36 +124,51 @@ public struct HistoryScopeInspection: Equatable, Sendable {
     public static func open(at requestedURL: URL, workingIdentity: UUID,
                             mode: HistoryOpenMode, access: HistoryStoreAccess = .readWrite,
                             limits: HistoryLimits = HistoryLimits()) async throws -> HistoryStore {
-        guard valid(limits) else {
+        let opening = Opening(workingIdentity: workingIdentity, mode: mode, limits: limits)
+        return try await open(at: requestedURL, opening: opening, access: access, validateInspection: { _ in })
+    }
+
+    /// The inspection and the writable store must use the same registration and limits.
+    struct Opening {
+        let workingIdentity: UUID
+        let mode: HistoryOpenMode
+        let limits: HistoryLimits
+    }
+
+    static func open(
+        at requestedURL: URL, opening: Opening, access: HistoryStoreAccess,
+        validateInspection: @MainActor (HistoryStore) throws -> Void
+    ) async throws -> HistoryStore {
+        guard valid(opening.limits) else {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
         }
         let url = requestedURL.standardizedFileURL.resolvingSymlinksInPath()
         let manager = FileManager.default
-        try prepareOpening(at: url, mode: mode, access: access)
-        let descriptor = try acquireOwner(at: url, mode: mode, access: access)
+        try prepareOpening(at: url, mode: opening.mode, access: access)
+        let descriptor = try acquireOwner(at: url, mode: opening.mode, access: access)
         let artifacts = Self.storeArtifactURLs(at: url)
         let preexistingArtifacts = Set(artifacts.filter { manager.fileExists(atPath: $0.path) })
         var owned = descriptor >= 0
         var openedStore: HistoryStore?
         do {
-            switch mode {
+            switch opening.mode {
             case .create: break
             case .existing, .independentCopy:
-                let inspection = try await makeValidatedInspection(at: url, workingIdentity: workingIdentity,
-                                                                   mode: mode, limits: limits)
+                let inspection = try await makeValidatedInspection(at: url, opening: opening,
+                                                                   validate: validateInspection)
                 if access == .readOnly { return inspection }
                 try await inspection.close()
             }
             let container = try makeContainer(at: url, readOnly: false)
-            let store = HistoryStore(url: url, workingIdentity: workingIdentity,
-                                     storeIdentity: UUID(), access: access, limits: limits,
+            let store = HistoryStore(url: url, workingIdentity: opening.workingIdentity,
+                                     storeIdentity: UUID(), access: access, limits: opening.limits,
                                      container: container, lockDescriptor: descriptor)
             openedStore = store
             owned = false
-            try store.register(mode: mode)
+            try store.register(mode: opening.mode)
             return store
         } catch {
-            if case .create = mode {
+            if case .create = opening.mode {
                 do {
                     try cleanFailedOpening(at: url, openedStore: openedStore, preexisting: preexistingArtifacts)
                 } catch let cleanupError {

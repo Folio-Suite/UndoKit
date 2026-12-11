@@ -9,16 +9,16 @@ require 'open3'
 require 'optparse'
 require 'securerandom'
 require_relative 'build-support'
+require_relative 'standard-simulator'
 
 options = { configuration: 'Debug', check: true }
 invocation = ARGV.dup
 OptionParser.new do |parser|
-  parser.banner = 'Usage: ruby scripts/run-durable-notes-swiftui-ios.rb --device UDID [--configuration Debug|Release] [--launch]'
-  parser.on('--device UDID') { |value| options[:device] = value }
+  parser.banner = 'Usage: ruby scripts/run-durable-notes-swiftui-ios.rb [--configuration Debug|Release] [--launch]'
   parser.on('--configuration NAME', %w[Debug Release]) { |value| options[:configuration] = value }
   parser.on('--launch', 'Launch the interactive host instead of checks') { options[:check] = false }
 end.parse!
-abort 'Supply --device and no positional arguments' unless options[:device] && ARGV.empty?
+abort 'Unexpected arguments' unless ARGV.empty?
 
 repository = File.expand_path('..', __dir__)
 project = File.join(repository, 'Examples/DurableNotes/SwiftUI/DurableNotesSwiftUI.xcodeproj')
@@ -37,14 +37,11 @@ end
 
 booted_here = false
 begin
-  devices = JSON.parse(run!(['xcrun', 'simctl', 'list', 'devices', '--json'], log)).fetch('devices')
-  selected = devices.values.flatten.find { |device| device['udid'] == options[:device] && device['isAvailable'] }
-  raise 'Requested simulator is unavailable' unless selected
-  others = devices.values.flatten.select { |device| device['state'] == 'Booted' && device['udid'] != options[:device] }
-  raise 'Shut down other simulators before running this check' unless others.empty?
+  selected = UndoKitSimulator.standard(interactive: !options[:check])
+  device = selected.fetch('udid')
 
   common = ['xcodebuild', '-project', project, '-scheme', 'DurableNotesSwiftUI',
-            '-configuration', options[:configuration], '-destination', "id=#{options[:device]}",
+            '-configuration', options[:configuration], '-destination', "id=#{device}",
             'CODE_SIGN_IDENTITY=-', 'ONLY_ACTIVE_ARCH=YES']
   # Let Xcode resolve its configured default DerivedData; no custom build cache.
   run!([*common, 'build'], log)
@@ -83,21 +80,21 @@ begin
   }
   File.write(File.join(evidence, 'Setup.json'), JSON.pretty_generate(setup))
 
-  if selected['state'] != 'Booted'
-    run!(['xcrun', 'simctl', 'boot', options[:device]], log)
+  if selected.fetch('state') == 'Shutdown'
+    run!(['xcrun', 'simctl', 'boot', device], log)
     booted_here = true
   end
-  run!(['xcrun', 'simctl', 'bootstatus', options[:device], '-b'], log)
-  jobs = run!(['xcrun', 'simctl', 'spawn', options[:device], 'launchctl', 'list'], log)
+  run!(['xcrun', 'simctl', 'bootstatus', device, '-b'], log)
+  jobs = run!(['xcrun', 'simctl', 'spawn', device, 'launchctl', 'list'], log)
   if jobs.lines.any? { |line| line.include?(bundle) && line.split.first.to_s.match?(/\A\d+\z/) }
     raise 'Close the running SwiftUI sample gracefully before starting another run'
   end
-  run!(['xcrun', 'simctl', 'install', options[:device], app], log)
-  run!(['xcrun', 'simctl', 'launch', options[:device], bundle], log,
+  run!(['xcrun', 'simctl', 'install', device, app], log)
+  run!(['xcrun', 'simctl', 'launch', device, bundle], log,
        'SIMCTL_CHILD_UNDOKIT_SWIFTUI_FIXTURE' => fixture,
        'SIMCTL_CHILD_UNDOKIT_SWIFTUI_CHECK' => options[:check] ? '1' : '0')
   if options[:check]
-    container = run!(['xcrun', 'simctl', 'get_app_container', options[:device], bundle, 'data'], log).strip
+    container = run!(['xcrun', 'simctl', 'get_app_container', device, bundle, 'data'], log).strip
     root = File.join(container, 'Library/Application Support/DurableNotesSwiftUI', fixture)
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 180
     background_started = false
@@ -106,13 +103,13 @@ begin
       stage = File.join(root, 'Stage.json')
       if !background_started && File.file?(stage) && JSON.parse(File.read(stage))['phase'] == 'background'
         background_started = true
-        run!(['xcrun', 'simctl', 'launch', options[:device], 'com.apple.Preferences'], log)
+        run!(['xcrun', 'simctl', 'launch', device, 'com.apple.Preferences'], log)
         closure_deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 45
         until File.file?(File.join(root, 'BackgroundClosed.json'))
           raise 'Actual background closure was not observed' if Process.clock_gettime(Process::CLOCK_MONOTONIC) > closure_deadline
           sleep 0.2
         end
-        run!(['xcrun', 'simctl', 'launch', options[:device], bundle], log)
+        run!(['xcrun', 'simctl', 'launch', device, bundle], log)
       end
       raise "Installed checks timed out: #{root}" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
       sleep 0.2
@@ -138,6 +135,6 @@ rescue StandardError => error
   exit 1
 ensure
   if booted_here && options[:check]
-    run!(['xcrun', 'simctl', 'shutdown', options[:device]], log)
+    run!(['xcrun', 'simctl', 'shutdown', device], log)
   end
 end

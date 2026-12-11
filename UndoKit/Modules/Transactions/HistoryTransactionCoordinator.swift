@@ -105,6 +105,19 @@ extension HistoryAdmissionParticipant {
     var isActive: Bool { activity.isActive }
     var hasPending: Bool { isExecuting || !queue.isEmpty }
 
+    private func publishQueueChange() {
+        guard snapshot.hasPending != hasPending else { return }
+        guard !store.writeFailed, !store.closing, !closing, !closed else {
+            updateSnapshot()
+            return
+        }
+        // Position changes publish at finalization. Moving work through the
+        // queue alone only changes the pending bit.
+        publishSnapshot(canUndo: snapshot.canUndo, canRedo: snapshot.canRedo,
+                        isSuspended: snapshot.isSuspended, hasPending: hasPending,
+                        generation: snapshot.generation)
+    }
+
     func open(mode: HistoryScopeOpenMode) async throws {
         try await activity.withExclusive(.opening) {
             try history.register(mode: mode)
@@ -143,7 +156,7 @@ extension HistoryAdmissionParticipant {
                 prerequisite: try participant?.capturePrerequisite(),
                 activity: activity.beginAdmitted())
             queue.append(reservation)
-            updateSnapshot()
+            publishQueueChange()
             return .success(reservation)
         } catch let failure as HistoryFailure { return .failure(failure) } catch {
             return .failure(
@@ -168,7 +181,7 @@ extension HistoryAdmissionParticipant {
             guard activeReservation === reservation, !reservation.executionStarted else { return }
         }
         reservation.finish(.failure(failure))
-        updateSnapshot()
+        publishQueueChange()
         startDrain()
     }
 
@@ -210,7 +223,6 @@ extension HistoryAdmissionParticipant {
             await withHostCallback { await participant?.admissionCompleted(result) }
             waiting.finish(result)
             activeReservation = nil
-            updateSnapshot()
             if let failure = participant?.admissionFailure() {
                 finishWaiting(
                     HistoryFailure(
@@ -225,7 +237,7 @@ extension HistoryAdmissionParticipant {
         }
         let completion = drainActivity
         drainActivity = nil
-        updateSnapshot()
+        publishQueueChange()
         completion?.finish()
     }
 

@@ -36,8 +36,7 @@ struct HistoryPositionPolicy {
 
     func eligibleInverse(
         for kind: HistoryDeliveryKind,
-        retainedGroups: [HistoryGroupRecord],
-        retainedHistoryInvalidated: Bool
+        retained: (groups: [HistoryGroupRecord], invalidated: Bool)
     ) -> Target? {
         guard !sessionGroups.contains(where: \.invalidated) else { return nil }
 
@@ -45,8 +44,8 @@ struct HistoryPositionPolicy {
             ? sessionGroups.last(where: \.applied)
             : sessionGroups.first(where: { !$0.applied })
         if let session { return .session(session) }
-        guard !retainedHistoryInvalidated else { return nil }
-        let retainedTarget = Self.retainedTarget(for: kind, groups: retainedGroups)
+        guard !retained.invalidated else { return nil }
+        let retainedTarget = Self.retainedTarget(for: kind, groups: retained.groups)
         return retainedTarget.map(Target.retained)
     }
 

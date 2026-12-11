@@ -25,9 +25,17 @@ extension HistoryTransactionCoordinator {
         let row = try history.scopeRecord()
         let suspended = row.suspended
         let available = !suspended && !store.writeFailed && !closing && !closed && !store.closing
-        let retained = try history.positionGroups()
-        publishSnapshot(canUndo: available && positionPolicy.eligibleInverse(for: .undo, retained: retained) != nil,
-                        canRedo: available && positionPolicy.eligibleInverse(for: .redo, retained: retained) != nil,
+        let canUndo: Bool
+        let canRedo: Bool
+        if history.tracksHeads(row) {
+            canUndo = history.undoHead(row) != nil
+            canRedo = row.redoHeadKey != nil
+        } else {
+            let retained = try history.positionGroups()
+            canUndo = positionPolicy.eligibleInverse(for: .undo, retained: retained) != nil
+            canRedo = positionPolicy.eligibleInverse(for: .redo, retained: retained) != nil
+        }
+        publishSnapshot(canUndo: available && canUndo, canRedo: available && canRedo,
                         isSuspended: suspended || store.writeFailed,
                         hasPending: hasPending,
                         generation: try row.uuid(row.generationID))
@@ -44,10 +52,16 @@ extension HistoryTransactionCoordinator {
                         generation: (try? history.scopeRecord().generationUUID()) ?? snapshot.generation)
     }
 
-    func unsuspend() {
-        if let row = try? history.scopeRecord() {
+    func unsuspend() throws {
+        let row = try history.scopeRecord()
+        if row.suspended {
+            if row.positionTracked {
+                // A settled transaction queue alone cannot resolve a damaged position.
+                _ = try history.headGroup(key: row.undoHeadKey, state: "applied")
+                _ = try history.headGroup(key: row.redoHeadKey, state: "undone")
+            }
             row.suspended = false
-            try? history.saveContext()
+            try history.saveContext()
         }
         updateSnapshot()
     }

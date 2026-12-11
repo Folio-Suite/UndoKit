@@ -38,8 +38,8 @@ import XCTest
                 to: .group(target), using: .acceptedEffects)
             // Simulate an incomplete external redaction after a plan was issued.
             // The fixture mutation deliberately bypasses UndoKit's pruning API.
-            let request = NSFetchRequest<NSManagedObject>(entityName: "HistoryGroupRecord")
-            request.predicate = NSPredicate(format: "key == %@", entries[1].groupID.uuidString)
+            let request = NSFetchRequest<NSManagedObject>(entityName: "HistoryOperationRecord")
+            request.predicate = NSPredicate(format: "commandID == %@", entries[1].groupID.uuidString)
             engine.context.delete(try XCTUnwrap(engine.context.fetch(request).first))
             try engine.context.save()
             XCTAssertThrowsError(try engine.recoveryPage(plan, limit: 1))
@@ -85,8 +85,8 @@ import XCTest
             _ = await engine.submit(HistoryCommand(fingerprint: Data("set \(value)".utf8), payload: payload(value)))
         }
         let entries = try engine.historyPage(limit: 10)
-        let request = NSFetchRequest<NSManagedObject>(entityName: "HistoryGroupRecord")
-        request.predicate = NSPredicate(format: "key == %@", entries[1].groupID.uuidString)
+        let request = NSFetchRequest<NSManagedObject>(entityName: "HistoryOperationRecord")
+        request.predicate = NSPredicate(format: "commandID == %@", entries[1].groupID.uuidString)
         engine.context.delete(try XCTUnwrap(engine.context.fetch(request).first))
         try engine.context.save()
         XCTAssertThrowsError(try engine.readIdentity())

@@ -131,8 +131,9 @@ module UndoKit
       resources = framework_resource_root(framework)
       model = File.join(resources, "History.momd")
       ensure_file!(File.join(model, "VersionInfo.plist"), "compiled Core Data model version metadata")
-      compiled_models = Dir.glob(File.join(model, "*.mom"))
-      raise VerificationError, "compiled Core Data model versions are missing from #{model}" if compiled_models.empty?
+      %w[HistoryV1 HistoryV2].each do |version|
+        ensure_file!(File.join(model, "#{version}.mom"), "#{version} compiled Core Data model")
+      end
       privacy = File.join(resources, "PrivacyInfo.xcprivacy")
       ensure_file!(privacy, "framework privacy manifest")
       runner.call("plutil", "-lint", privacy)

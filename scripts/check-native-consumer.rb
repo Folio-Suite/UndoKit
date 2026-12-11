@@ -101,6 +101,9 @@ def verify_resources!(product_root, route)
     route == "native" ? path.include?("UndoKit.framework/") : path.include?("UndoKit_UndoKit.bundle/")
   end
   raise "installed compiled History model not found for #{route} under #{product_root}" unless model
+  %w[HistoryV1 HistoryV2].each do |version|
+    raise "installed #{version} is missing from #{route}" unless File.file?(File.join(File.dirname(model), "#{version}.mom"))
+  end
   privacy_candidates = Dir.glob(File.join(product_root, "**", "PrivacyInfo.xcprivacy"))
   privacy = privacy_candidates.find do |path|
     route == "native" ? path.include?("UndoKit.framework/") : path.include?("UndoKit_UndoKit.bundle/")

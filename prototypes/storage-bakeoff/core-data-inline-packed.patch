@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+--- a/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
++++ b/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+ <model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="25249" systemVersion="26A434" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="HistoryV1">
+-    <entity name="HistoryActionRecord" representedClassName="HistoryActionRecord" syncable="YES" codeGenerationType="category">
++    <entity name="HistoryActionRecord" versionHashModifier="packed-inline-effects-v1" representedClassName="HistoryActionRecord" syncable="YES" codeGenerationType="category">
+         <attribute name="key" attributeType="String"/>
+         <attribute name="kind" attributeType="String"/>
+         <attribute name="memberID" attributeType="String"/>
+--- a/UndoKit/Modules/Transactions/HistoryFinalization.swift
++++ b/UndoKit/Modules/Transactions/HistoryFinalization.swift
+@@ -195,8 +195,8 @@
+             action.memberID = member.memberID
+             action.ordinal = member.ordinal
+             action.kind = kind.rawValue
+-            history.put(try history.payload(on: member, role: .undo), on: action, role: .undo)
+-            history.put(try history.payload(on: member, role: .redo), on: action, role: .redo)
++            try history.put(history.payload(on: member, role: .undo), on: action, role: .undo)
++            try history.put(history.payload(on: member, role: .redo), on: action, role: .redo)
+             action.group = group
+         }
+         // Action payloads are the accepted historical material. The prepared
+--- a/UndoKit/Modules/Storage/HistoryPayloadStorage.swift
++++ b/UndoKit/Modules/Storage/HistoryPayloadStorage.swift
+@@ -49,10 +49,10 @@
+         switch role {
+         case .undo:
+             return try validatedPayload(family: row.undoFamily,
+-                version: row.undoVersion, data: row.undoPayload, storedDigest: row.undoDigest)
++                version: row.undoVersion, data: StoredEffectFrame.unpack(row.undoPayload), storedDigest: row.undoDigest)
+         case .redo:
+             return try validatedPayload(family: row.redoFamily,
+-                version: row.redoVersion, data: row.redoPayload, storedDigest: row.redoDigest)
++                version: row.redoVersion, data: StoredEffectFrame.unpack(row.redoPayload), storedDigest: row.redoDigest)
+         }
+     }
+
+@@ -84,17 +84,17 @@
+         }
+     }
+
+-    func put(_ payload: HistoryPayload, on row: HistoryActionRecord, role: CompensationPayloadRole) {
++    func put(_ payload: HistoryPayload, on row: HistoryActionRecord, role: CompensationPayloadRole) throws {
+         switch role {
+         case .undo:
+             row.undoFamily = Data(payload.family.utf8)
+             row.undoVersion = Int64(payload.version)
+-            row.undoPayload = payload.data
++            row.undoPayload = try StoredEffectFrame.pack(payload.data)
+             row.undoDigest = digest(payload)
+         case .redo:
+             row.redoFamily = Data(payload.family.utf8)
+             row.redoVersion = Int64(payload.version)
+-            row.redoPayload = payload.data
++            row.redoPayload = try StoredEffectFrame.pack(payload.data)
+             row.redoDigest = digest(payload)
+         }
+     }

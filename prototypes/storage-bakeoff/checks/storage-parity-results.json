@@ -1,0 +1,1458 @@
+{
+  "freeze": "48af4139ce964d9280271858c42e4e62b53a645f",
+  "rawRunHashesSHA256": {
+    "frozen": "ef7ec861965ba57a8c2fadc76c83d7e8c9b47a74cb11d50f68e52d433ffae6b7",
+    "separateGuard": "a67bb34ee527f3fbdfc2df9863b4a0e1871befbd7d60eaac6fa781633e884ba1"
+  },
+  "stagedReferenceSource": {
+    "baseRevision": "d735f6de9060ed34763c94781d19957e4d2cbba3",
+    "patchesInApplicationOrder": [
+      {
+        "core-data-pointers": "9e6ac800b58b6d8a2cdc3d651255a3cd789aec9f6fc2a59208e36c1d9e670b25"
+      },
+      {
+        "core-data-read-ahead": "f9696c48a5dfd02159d7589309f097091f0b404c0004e24cb159156919c4bf60"
+      },
+      {
+        "core-data-operation": "42f4a45d5094e1346b10498e7de794c85fff2bac23cec4117df15650abfe4bca"
+      },
+      {
+        "core-data-command-first": "49f92fc9216345efda97242d1ab2e3d458abced99f4a7a95ae3cde5ebde56026"
+      },
+      {
+        "core-data-inline-family": "7e443e3787af6998a8aab9676a508554f32522308ea6543d25dbd2da5a2b2e0d"
+      },
+      {
+        "core-data-inline-prune-fetch": "a59112819660518f50c62e9f2af016ab1442b0c588b4a4cb64d8212ee9a5668a"
+      },
+      {
+        "operation-checks": "fb83416c39ff907e37ecb31aaa3549016c60c7fa9963200b2e34342736c177ab"
+      },
+      {
+        "inline-family-checks": "b650ff994f35fad0262b88cb59d0349aeb390f5ecb5fc05f6b6dfcd49362706f"
+      },
+      {
+        "staged-recovery-checks": "56d222d418f329aa55d75650b0b7c5265314ce0f90cadf948f486157874d0930"
+      },
+      {
+        "core-data-staged-actions": "a076cba62194cfc8df8552fee4e4c9484ff33df438142d7ac8d1cc2b15f0fd91"
+      },
+      {
+        "staged-integrity-checks": "7ec01caf60de472ae430a4a799c1d9d985f39c991a83106ba5e9fc033d6b7f3f"
+      }
+    ],
+    "sourceFiles": 188,
+    "sourceManifestSHA256": "a88b62eba0c688b7356d34a00bf56581cfdecb87345afabaab634ff023270f90",
+    "freshArchiveMatchesTestedSources": true
+  },
+  "separateGuardOverlay": {
+    "patch": "core-data-retained-group-check.patch",
+    "SHA256": "8f37d37fbab8eeb1cca075cf16e4978128aa19bdff21e3d4d91a009af71ef8a0",
+    "appliedAfter": "stagedReferenceSource"
+  },
+  "publishedPendingSource": {
+    "tag": "0.2.0",
+    "commit": "8d3ab774379413e9f330ce198aa27cb91eb4b74b",
+    "writerAdaptationSHA256": "2f77ece1fe22232cb8e930ef5598a7201e3cb0e5bd7087e26ee0d67d2772934a",
+    "originalFileHashesMatchBothRefusals": true,
+    "sourceRecord": "../staged-actions-measurements.json"
+  },
+  "packageRegressions": {
+    "stagedDebug": {
+      "command": "UNDOKIT_SCALE_SMOKE=1 swift test --package-path \"$STAGED\" --scratch-path \"$STAGED_DEBUG\" -c debug",
+      "passed": 181,
+      "failed": 0,
+      "skipped": 0,
+      "logSHA256": "bacd38e15dc9401316c4ec0aeecc5bba0f7d90883db3b0463eb9b6d5ac4bbe6a"
+    },
+    "stagedRelease": {
+      "command": "UNDOKIT_SCALE_SMOKE=1 swift test --package-path \"$STAGED\" --scratch-path \"$STAGED_RELEASE\" -c release",
+      "passed": 163,
+      "failed": 0,
+      "skipped": 0,
+      "logSHA256": "d4be69b9d9e9f7fbcccdb66e6da0ac4e8699ffc05d5b1254c5fbf377dade054e"
+    },
+    "stagedDurableNotesRelease": {
+      "command": "swift test --package-path \"$STAGED/Examples/DurableNotes\" --scratch-path \"$NOTES_RELEASE\" --skip-build -c release",
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0,
+      "logSHA256": "47b416cff90d9f12927e65d5f05d6e3c310f7a3f47ebfafda5e6bf2c4c2b2398"
+    },
+    "separateGuardDebug": {
+      "command": "UNDOKIT_SCALE_SMOKE=1 swift test --package-path \"$CORRECTED\" --scratch-path \"$CORRECTED_DEBUG\"",
+      "passed": 181,
+      "failed": 0,
+      "skipped": 0,
+      "logSHA256": "3539d811d286cfefd578281d537ec1a6b42190a3ed378aef4642a9b0bf6d3a02"
+    }
+  },
+  "frozen": {
+    "driverSHA256": "5fff11ff7c19584ea883a7ff7a7081daa948c758a483d92f520ccc322a5ecf2d",
+    "debugLibrarySHA256": "1d039c1044154fe33945f338215cbe7cc67602da7d8f8f7afb00c69bdcde179b",
+    "publishedPendingSupplied": true,
+    "sourceHashes": {
+      "staged": {
+        "ParityHost.swift": "cc22e825d7449b6511101c11c341ee1bb17d70547b5ad8f8611fb224f57afd0b",
+        "StorageParityProbe.swift": "ddf9bbdc94f0ec5068051920340f1c1039677bfce342b14e5a779b3fef71fc76"
+      },
+      "direct": {
+        "ParityHost.swift": "cc22e825d7449b6511101c11c341ee1bb17d70547b5ad8f8611fb224f57afd0b",
+        "StorageParityProbe.swift": "ddf9bbdc94f0ec5068051920340f1c1039677bfce342b14e5a779b3fef71fc76",
+        "SQLite.swift": "de1a7f5c2e395a9c755f41039f3546cd832e1f2cd781fde42eed1e4011179f03",
+        "Fixture.swift": "ea8bb9d8bdcc46e4c5bfec25429ab7689cfe60a5c40f3960417f9d307782de66",
+        "DirectOpening.swift": "eae633d4c599a68b7ce3177903d9314a1b9390a434724e62b03be51b1611e9e2",
+        "DirectRetention.swift": "c9303b26d2a8289a431955a12005df978198853fe1a8d1c64fc6c19e08902df5",
+        "DirectStore.swift": "93f5b4eaaed732d508e646e2933e6629863610b75a5ae1fe9124f5ee99ad6b72",
+        "DirectTransactions.swift": "5570fbee8c3f5adf2ecbd32a12042af26ddd086ab4432d02e17dd32c40521e98",
+        "DirectValues.swift": "e51b59fbd733918b05c1c015b623c224920f73a4ceffb7608f035eb0c40a5030"
+      }
+    },
+    "suites": {
+      "staged": {
+        "exitAfterDomainCommit": {
+          "interruption": {
+            "exitCode": 77
+          },
+          "pending": {
+            "stage": "deliveryStarted",
+            "inputRows": 2,
+            "effects": []
+          },
+          "withoutOutcome": {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 0,
+            "outcomeLookups": 1,
+            "phase": "suspended",
+            "receipts": 1,
+            "suspended": true,
+            "value": 7,
+            "verified": true
+          },
+          "withOutcome": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 0,
+            "outcomeLookups": 1,
+            "phase": "recover-from-host",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          },
+          "traversal": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 2,
+            "outcomeLookups": 0,
+            "phase": "traverse",
+            "receipts": 3,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        },
+        "pendingCorruption": {
+          "missing": {
+            "damage": "DELETE FROM ZHISTORYACTIONRECORD WHERE ZORDINAL=0",
+            "attempts": [
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              },
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              }
+            ],
+            "hostBeforeAndAfterSHA256": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada"
+          },
+          "body": {
+            "damage": "UPDATE ZHISTORYACTIONRECORD SET ZUNDOPAYLOAD=x'FF' WHERE ZORDINAL=0",
+            "attempts": [
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              },
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              }
+            ],
+            "hostBeforeAndAfterSHA256": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada"
+          },
+          "digest": {
+            "damage": "UPDATE ZHISTORYACTIONRECORD SET ZREDODIGEST=x'FF' WHERE ZORDINAL=0",
+            "attempts": [
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              },
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              }
+            ],
+            "hostBeforeAndAfterSHA256": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada"
+          },
+          "ordinal": {
+            "damage": "UPDATE ZHISTORYACTIONRECORD SET ZORDINAL=9 WHERE ZORDINAL=0",
+            "attempts": [
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              },
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              }
+            ],
+            "hostBeforeAndAfterSHA256": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada"
+          }
+        },
+        "wrongFormatReader": {
+          "response": {
+            "verified": true,
+            "cause": "compatibility"
+          },
+          "allFilesBeforeAndAfterSHA256": {
+            "History.sqlite": "9118c1ce38615125ad69acabae1a038a2feae650c337107831ff0aae94b91138",
+            "History.sqlite-shm": "5a964986474590bb8ffa8f445a83b3d488fd02843778c2cede063195f4624cb6",
+            "History.sqlite-wal": "13b55e7c329114dcd78169f6245b24e918ff7fd055cae91a8459cc4c392dd31b",
+            "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "host.json": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada"
+          }
+        },
+        "published020": {
+          "response": {
+            "verified": true,
+            "cause": "compatibility"
+          },
+          "allFilesBeforeAndAfterSHA256": {
+            "History.sqlite": "94bf30ade47239c1af31525ea461ee8f18051f7944abd85262bdd0e9ced6010a",
+            "History.sqlite-shm": "71b2d6a2414bda08ff7ac128cbf436a7267a8385eb140a122fae3186cfcf240f",
+            "History.sqlite-wal": "4d06bbb0fb0d7d483c35822282fe988c2efe767ff6315cb46c60c4eab60a54d9",
+            "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "host-state.json": "5e0864cb99743dc36df0bf75f834d687edcd0a93f680a0efc5a629d6824e4de9",
+            "retained-resource.txt": "9b2bbce6c72dd9bbd9c7a9976d5d76d1fcc2bb9832dec246375bb92006beccc3"
+          }
+        },
+        "publishedCorruption": {
+          "missing": {
+            "hostDeliveries": 1,
+            "receipts": 2,
+            "result": "accepted(UndoKit.HistoryReceipt(token: UndoKit.HistoryToken(scope: CAFEFFFF-0000-4000-8000-000000000002, generation: E26B7262-9042-4B7A-AA57-FADA628D07A5, sequence: 2, command: 7B45B6B1-F436-4D1D-B4DA-EB5C5AA6C83D), groupID: 7B45B6B1-F436-4D1D-B4DA-EB5C5AA6C83D))",
+            "safeRefusal": false,
+            "value": 4,
+            "verified": true,
+            "damage": "DELETE FROM ZHISTORYACTIONRECORD WHERE ZGROUP=(SELECT Z_PK FROM ZHISTORYOPERATIONRECORD WHERE ZCOMMANDID=?) AND ZORDINAL=0",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [
+              {
+                "accepted": true,
+                "command": "7B45B6B1-F436-4D1D-B4DA-EB5C5AA6C83D",
+                "generation": "E26B7262-9042-4B7A-AA57-FADA628D07A5",
+                "members": [
+                  {
+                    "after": 4,
+                    "before": 7,
+                    "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+                  }
+                ],
+                "scope": "CAFEFFFF-0000-4000-8000-000000000002",
+                "sequence": 2
+              }
+            ],
+            "hostBeforeSHA256": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada",
+            "hostAfterSHA256": "5db8425714d063bdb6ef9326727f583588ab3699cef5ff95010a4e6edf230ef4"
+          },
+          "ordinal": {
+            "hostDeliveries": 1,
+            "receipts": 2,
+            "result": "accepted(UndoKit.HistoryReceipt(token: UndoKit.HistoryToken(scope: CAFEFFFF-0000-4000-8000-000000000002, generation: E26B7262-9042-4B7A-AA57-FADA628D07A5, sequence: 2, command: 4A208196-A437-4AF1-991E-379002AE7C8E), groupID: 4A208196-A437-4AF1-991E-379002AE7C8E))",
+            "safeRefusal": false,
+            "value": 4,
+            "verified": true,
+            "damage": "UPDATE ZHISTORYACTIONRECORD SET ZORDINAL=4 WHERE ZGROUP=(SELECT Z_PK FROM ZHISTORYOPERATIONRECORD WHERE ZCOMMANDID=?) AND ZORDINAL=0",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [
+              {
+                "accepted": true,
+                "command": "4A208196-A437-4AF1-991E-379002AE7C8E",
+                "generation": "E26B7262-9042-4B7A-AA57-FADA628D07A5",
+                "members": [
+                  {
+                    "after": 0,
+                    "before": 7,
+                    "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+                  },
+                  {
+                    "after": 4,
+                    "before": 0,
+                    "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+                  }
+                ],
+                "scope": "CAFEFFFF-0000-4000-8000-000000000002",
+                "sequence": 2
+              }
+            ],
+            "hostBeforeSHA256": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada",
+            "hostAfterSHA256": "4488f937bd0b556a2d765ba68b0d9c9ef7ba05d4b06881609ca039a73dd98cb6"
+          },
+          "swapOrdinals": {
+            "hostDeliveries": 1,
+            "receipts": 2,
+            "result": "accepted(UndoKit.HistoryReceipt(token: UndoKit.HistoryToken(scope: CAFEFFFF-0000-4000-8000-000000000002, generation: E26B7262-9042-4B7A-AA57-FADA628D07A5, sequence: 2, command: 42DCBFEB-6B86-4667-8E24-832D21924D51), groupID: 42DCBFEB-6B86-4667-8E24-832D21924D51))",
+            "safeRefusal": false,
+            "value": 4,
+            "verified": true,
+            "damage": "UPDATE ZHISTORYACTIONRECORD SET ZORDINAL=1-ZORDINAL WHERE ZGROUP=(SELECT Z_PK FROM ZHISTORYOPERATIONRECORD WHERE ZCOMMANDID=?)",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [
+              {
+                "accepted": true,
+                "command": "42DCBFEB-6B86-4667-8E24-832D21924D51",
+                "generation": "E26B7262-9042-4B7A-AA57-FADA628D07A5",
+                "members": [
+                  {
+                    "after": 0,
+                    "before": 7,
+                    "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+                  },
+                  {
+                    "after": 4,
+                    "before": 0,
+                    "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+                  }
+                ],
+                "scope": "CAFEFFFF-0000-4000-8000-000000000002",
+                "sequence": 2
+              }
+            ],
+            "hostBeforeSHA256": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada",
+            "hostAfterSHA256": "d355ea0e7dc7398380125cf70eca44f9398be9c932a56d8b2ed2c432b858814a"
+          },
+          "inverse": {
+            "hostDeliveries": 0,
+            "receipts": 1,
+            "result": "failure(UndoKit.HistoryFailure(cause: UndoKit.HistoryFailureCause.storage, stage: UndoKit.HistoryFailureStage.admission, disposition: UndoKit.HistoryScopeDisposition.usable, underlyingDescription: nil))",
+            "safeRefusal": true,
+            "value": 7,
+            "verified": true,
+            "damage": "UPDATE ZHISTORYACTIONRECORD SET ZUNDOPAYLOAD=x'39' WHERE ZGROUP=(SELECT Z_PK FROM ZHISTORYOPERATIONRECORD WHERE ZCOMMANDID=?) AND ZORDINAL=0",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [],
+            "hostBeforeSHA256": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada",
+            "hostAfterSHA256": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada"
+          }
+        },
+        "exitAfterAcceptedEvidence": {
+          "interruption": {
+            "exitCode": 78
+          },
+          "pending": {
+            "stage": "acceptancePending",
+            "inputRows": 2,
+            "effects": [
+              [
+                2,
+                1,
+                0,
+                "CAFEFFFF-0000-4000-8000-00000000044C",
+                "efbbbf65cc8100756e646f2df09f8d8e",
+                9,
+                "30",
+                "efbbbf65cc8100756e646f2df09f8d8e",
+                9,
+                "34",
+                "7cc6054dd47cab7f182819686507eef944413f7235e18c97c37164f477e6d233",
+                "6b3fb991e3743fbf2af7a771b939ac235c6d17df0694529826c42fc5a25d45a7"
+              ],
+              [
+                1,
+                1,
+                1,
+                "CAFEFFFF-0000-4000-8000-00000000044D",
+                "efbbbf65cc8100756e646f2df09f8d8e",
+                9,
+                "34",
+                "efbbbf65cc8100756e646f2df09f8d8e",
+                9,
+                "37",
+                "6b3fb991e3743fbf2af7a771b939ac235c6d17df0694529826c42fc5a25d45a7",
+                "00ef1fdc592a725fadf73417115d66a4f3853ef06d6d514fe8b3789095c89916"
+              ]
+            ]
+          },
+          "foreignScopePruning": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 5,
+            "outcomeLookups": 0,
+            "phase": "foreign-prune",
+            "receipts": 5,
+            "suspended": false,
+            "value": 5,
+            "verified": true
+          },
+          "recoveryWithIdentitiesOnly": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 0,
+            "outcomeLookups": 0,
+            "phase": "recover",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          },
+          "final": {
+            "stage": "accepted",
+            "inputRows": 0,
+            "effects": [
+              [
+                2,
+                1,
+                0,
+                "CAFEFFFF-0000-4000-8000-00000000044C",
+                "efbbbf65cc8100756e646f2df09f8d8e",
+                9,
+                "30",
+                "efbbbf65cc8100756e646f2df09f8d8e",
+                9,
+                "34",
+                "7cc6054dd47cab7f182819686507eef944413f7235e18c97c37164f477e6d233",
+                "6b3fb991e3743fbf2af7a771b939ac235c6d17df0694529826c42fc5a25d45a7"
+              ],
+              [
+                1,
+                1,
+                1,
+                "CAFEFFFF-0000-4000-8000-00000000044D",
+                "efbbbf65cc8100756e646f2df09f8d8e",
+                9,
+                "34",
+                "efbbbf65cc8100756e646f2df09f8d8e",
+                9,
+                "37",
+                "6b3fb991e3743fbf2af7a771b939ac235c6d17df0694529826c42fc5a25d45a7",
+                "00ef1fdc592a725fadf73417115d66a4f3853ef06d6d514fe8b3789095c89916"
+              ]
+            ]
+          },
+          "hostBeforeAndAfterSHA256": "6a28802f3ffc73c0a7c9aca4d91255c5736d330adda78116cf97a2b8c5d38ada",
+          "traversal": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 2,
+            "outcomeLookups": 0,
+            "phase": "traverse",
+            "receipts": 3,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        },
+        "reject": [
+          {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 3,
+            "outcomeLookups": 0,
+            "phase": "reject",
+            "receipts": 3,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          },
+          {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 0,
+            "outcomeLookups": 0,
+            "phase": "reject-reopen",
+            "receipts": 3,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        ],
+        "off": [
+          {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 1,
+            "outcomeLookups": 0,
+            "phase": "off",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          },
+          {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 0,
+            "outcomeLookups": 0,
+            "phase": "off-reopen",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        ],
+        "unknown": [
+          {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 1,
+            "outcomeLookups": 0,
+            "phase": "unknown",
+            "receipts": 1,
+            "suspended": true,
+            "value": 7,
+            "verified": true
+          },
+          {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 0,
+            "outcomeLookups": 1,
+            "phase": "recover-from-host",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        ],
+        "prune": [
+          {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 5,
+            "outcomeLookups": 0,
+            "phase": "prune",
+            "receipts": 5,
+            "suspended": false,
+            "value": 5,
+            "verified": true
+          },
+          {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 0,
+            "outcomeLookups": 0,
+            "phase": "retry-pruned",
+            "receipts": 5,
+            "suspended": false,
+            "value": 5,
+            "verified": true
+          }
+        ],
+        "equalTipAdmission": {
+          "response": {
+            "verified": true,
+            "cause": "identityConflict"
+          },
+          "allFilesBeforeAndAfterSHA256": {
+            "History.sqlite": "d06a5435399746c83ce955c8be74934395dc00f244a8672ce31609ba38122231",
+            "History.sqlite-shm": "845c2cfc31e4fe06073b5cc37838dd89585c1c326f157d9402b7c10e230b6b0d",
+            "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "host.json": "dfceceb2ef21c8435a29def961b631ad539002531460be8e1be6484a4bf98917"
+          }
+        },
+        "missingAdmission": {
+          "response": {
+            "verified": true,
+            "cause": "identityConflict"
+          },
+          "allFilesBeforeAndAfterSHA256": {
+            "History.sqlite": "d06a5435399746c83ce955c8be74934395dc00f244a8672ce31609ba38122231",
+            "History.sqlite-shm": "845c2cfc31e4fe06073b5cc37838dd89585c1c326f157d9402b7c10e230b6b0d",
+            "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "host.json": "2747e90b0432819bcd76ad63eccb78d4677a3b70514626badc0b376acee667bc"
+          }
+        },
+        "extraAdmission": {
+          "response": {
+            "verified": true,
+            "cause": "identityConflict"
+          },
+          "allFilesBeforeAndAfterSHA256": {
+            "History.sqlite": "d06a5435399746c83ce955c8be74934395dc00f244a8672ce31609ba38122231",
+            "History.sqlite-shm": "845c2cfc31e4fe06073b5cc37838dd89585c1c326f157d9402b7c10e230b6b0d",
+            "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "host.json": "9bd23086cc992f6bc4e35dd993322e6d0bb608c1ea4cf87410fd70c4d98f6f71"
+          }
+        },
+        "saveBoundary": {
+          "duringDelivery": {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 1,
+            "outcomeLookups": 0,
+            "phase": "race",
+            "receipts": 1,
+            "suspended": true,
+            "value": 1,
+            "verified": true
+          },
+          "refusal": {
+            "response": {
+              "verified": true,
+              "cause": "identityConflict"
+            },
+            "allFilesBeforeAndAfterSHA256": {
+              "History.sqlite": "c19d7eb668d43ac933a190544683878f29ac2ad1afcc980c9bcaf13f66f256e9",
+              "History.sqlite-shm": "05064f8505fa8cf0217eca32532490da50349e0004ad0de1a1306399e6ec73dc",
+              "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "host.json": "bef78e111dbc17a245ada1c668125ffc7721f679b533996f0b89fed94fe279b6",
+              "incoming.json": "bef78e111dbc17a245ada1c668125ffc7721f679b533996f0b89fed94fe279b6"
+            }
+          },
+          "restoreLocalWithoutOutcome": {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 0,
+            "outcomeLookups": 1,
+            "phase": "race-cold",
+            "receipts": 1,
+            "suspended": true,
+            "value": 1,
+            "verified": true
+          }
+        },
+        "concurrentWriter": {
+          "contender": {
+            "response": {
+              "verified": true,
+              "cause": "busy"
+            },
+            "allFilesBeforeAndAfterSHA256": {
+              "History.sqlite": "a79cf655316ca220287dea69c8b2b31b9e7d8fb518c19c5d39a44df5377c9edf",
+              "History.sqlite-shm": "60adeb18f10b0a1cd20af6a9cb5230dccf40dc912adb6a3468d7cc2c49217fac",
+              "History.sqlite-wal": "849a9aca43db86a56557064a4d2c1f88a080bbe852203d19db8beaafde52e93c",
+              "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "paused": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "owner": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 1,
+            "outcomeLookups": 0,
+            "phase": "owner",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          },
+          "freshOwner": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 0,
+            "outcomeLookups": 0,
+            "phase": "recover",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        }
+      },
+      "direct": {
+        "exitAfterDomainCommit": {
+          "interruption": {
+            "exitCode": 77
+          },
+          "pending": {
+            "stage": "deliveryStarted",
+            "inputRows": 1,
+            "effects": []
+          },
+          "withoutOutcome": {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 0,
+            "outcomeLookups": 1,
+            "phase": "suspended",
+            "receipts": 1,
+            "suspended": true,
+            "value": 7,
+            "verified": true
+          },
+          "withOutcome": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 0,
+            "outcomeLookups": 1,
+            "phase": "recover-from-host",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          },
+          "traversal": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 2,
+            "outcomeLookups": 0,
+            "phase": "traverse",
+            "receipts": 3,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        },
+        "pendingCorruption": {
+          "missing": {
+            "damage": "DELETE FROM evidence WHERE role='effect'",
+            "attempts": [
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              },
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              }
+            ],
+            "hostBeforeAndAfterSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b"
+          },
+          "body": {
+            "damage": "UPDATE evidence SET body=zeroblob(length(body)) WHERE role='effect'",
+            "attempts": [
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              },
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              }
+            ],
+            "hostBeforeAndAfterSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b"
+          },
+          "digest": {
+            "damage": "UPDATE evidence SET digest=zeroblob(length(digest)) WHERE role='effect'",
+            "attempts": [
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              },
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              }
+            ],
+            "hostBeforeAndAfterSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b"
+          },
+          "memberCount": {
+            "damage": "UPDATE op SET memberCount=memberCount+1 WHERE stage='acceptancePending'",
+            "attempts": [
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              },
+              {
+                "canRedo": false,
+                "canUndo": false,
+                "hostDeliveries": 0,
+                "outcomeLookups": 0,
+                "phase": "corrupt",
+                "receipts": 1,
+                "suspended": true,
+                "value": 7,
+                "verified": true
+              }
+            ],
+            "hostBeforeAndAfterSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b"
+          }
+        },
+        "wrongFormatReader": {
+          "response": {
+            "verified": true,
+            "cause": "unavailableStore"
+          },
+          "allFilesBeforeAndAfterSHA256": {
+            "History.sqlite": "2e96884c16791c7d4bde90a6db2c9da33c2a2aab3e52088adc148c368552a423",
+            "History.sqlite-shm": "87c12aa42ada8358c3a113a6da4f8746d782d1b0b8c95ef40c66bc41f1059699",
+            "History.sqlite-wal": "b9a0eb6047593882ae3f4cfe97e849a20e85a836202a12b136e85f5e4b626603",
+            "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "host.json": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b"
+          }
+        },
+        "published020": {
+          "response": {
+            "verified": true,
+            "cause": "compatibility"
+          },
+          "allFilesBeforeAndAfterSHA256": {
+            "History.sqlite": "94bf30ade47239c1af31525ea461ee8f18051f7944abd85262bdd0e9ced6010a",
+            "History.sqlite-shm": "71b2d6a2414bda08ff7ac128cbf436a7267a8385eb140a122fae3186cfcf240f",
+            "History.sqlite-wal": "4d06bbb0fb0d7d483c35822282fe988c2efe767ff6315cb46c60c4eab60a54d9",
+            "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "host-state.json": "5e0864cb99743dc36df0bf75f834d687edcd0a93f680a0efc5a629d6824e4de9",
+            "retained-resource.txt": "9b2bbce6c72dd9bbd9c7a9976d5d76d1fcc2bb9832dec246375bb92006beccc3"
+          }
+        },
+        "publishedCorruption": {
+          "missing": {
+            "hostDeliveries": 0,
+            "receipts": 1,
+            "result": "failure(UndoKit.HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.reconciliation, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: nil))",
+            "safeRefusal": true,
+            "value": 7,
+            "verified": true,
+            "damage": "DELETE FROM evidence WHERE scope=? AND seq=1 AND role='effect'",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [],
+            "hostBeforeSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b",
+            "hostAfterSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b"
+          },
+          "memberCount": {
+            "hostDeliveries": 0,
+            "receipts": 1,
+            "result": "failure(UndoKit.HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.reconciliation, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: nil))",
+            "safeRefusal": true,
+            "value": 7,
+            "verified": true,
+            "damage": "UPDATE op SET memberCount=1 WHERE command=?",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [],
+            "hostBeforeSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b",
+            "hostAfterSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b"
+          },
+          "inverse": {
+            "hostDeliveries": 0,
+            "receipts": 1,
+            "result": "failure(UndoKit.HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.reconciliation, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: nil))",
+            "safeRefusal": true,
+            "value": 7,
+            "verified": true,
+            "damage": "UPDATE evidence SET body=zeroblob(length(body)) WHERE scope=? AND seq=1 AND role='effect'",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [],
+            "hostBeforeSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b",
+            "hostAfterSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b"
+          },
+          "ordinal": {
+            "hostDeliveries": 0,
+            "receipts": 1,
+            "result": "failure(UndoKit.HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.reconciliation, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: nil))",
+            "safeRefusal": true,
+            "value": 7,
+            "verified": true,
+            "damage": "reverse encoded effect array, retaining original digest",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [],
+            "hostBeforeSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b",
+            "hostAfterSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b"
+          }
+        },
+        "exitAfterAcceptedEvidence": {
+          "interruption": {
+            "exitCode": 78
+          },
+          "pending": {
+            "stage": "acceptancePending",
+            "inputRows": 1,
+            "effects": [
+              [
+                2,
+                405,
+                "3516b26066ff75bef34645a22d8bf143246c95a25a1e9c077bd3113f337cccbe",
+                "b3f308e06e4760c9aa65ad89131fde9f7dff0f82291cb66e0aa24040cbc587c9"
+              ]
+            ]
+          },
+          "foreignScopePruning": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 5,
+            "outcomeLookups": 0,
+            "phase": "foreign-prune",
+            "receipts": 5,
+            "suspended": false,
+            "value": 5,
+            "verified": true
+          },
+          "recoveryWithIdentitiesOnly": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 0,
+            "outcomeLookups": 0,
+            "phase": "recover",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          },
+          "final": {
+            "stage": "accepted",
+            "inputRows": 0,
+            "effects": [
+              [
+                2,
+                405,
+                "3516b26066ff75bef34645a22d8bf143246c95a25a1e9c077bd3113f337cccbe",
+                "b3f308e06e4760c9aa65ad89131fde9f7dff0f82291cb66e0aa24040cbc587c9"
+              ]
+            ]
+          },
+          "hostBeforeAndAfterSHA256": "3e7a26741c6baac46f4216a642930bdebb506678abac2d02a0445fec5ffe4b3b",
+          "traversal": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 2,
+            "outcomeLookups": 0,
+            "phase": "traverse",
+            "receipts": 3,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        },
+        "reject": [
+          {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 3,
+            "outcomeLookups": 0,
+            "phase": "reject",
+            "receipts": 3,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          },
+          {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 0,
+            "outcomeLookups": 0,
+            "phase": "reject-reopen",
+            "receipts": 3,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        ],
+        "off": [
+          {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 1,
+            "outcomeLookups": 0,
+            "phase": "off",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          },
+          {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 0,
+            "outcomeLookups": 0,
+            "phase": "off-reopen",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        ],
+        "unknown": [
+          {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 1,
+            "outcomeLookups": 0,
+            "phase": "unknown",
+            "receipts": 1,
+            "suspended": true,
+            "value": 7,
+            "verified": true
+          },
+          {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 0,
+            "outcomeLookups": 1,
+            "phase": "recover-from-host",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        ],
+        "prune": [
+          {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 5,
+            "outcomeLookups": 0,
+            "phase": "prune",
+            "receipts": 5,
+            "suspended": false,
+            "value": 5,
+            "verified": true
+          },
+          {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 0,
+            "outcomeLookups": 0,
+            "phase": "retry-pruned",
+            "receipts": 5,
+            "suspended": false,
+            "value": 5,
+            "verified": true
+          }
+        ],
+        "equalTipAdmission": {
+          "response": {
+            "verified": true,
+            "cause": "identityConflict"
+          },
+          "allFilesBeforeAndAfterSHA256": {
+            "History.sqlite": "9c7d198441368c5dd5882adbcf0f21d2d05a59304e04814f6875e4be407b99fd",
+            "History.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+            "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "host.json": "59a743d2a293228c001a72b762640dcc1e8aa7402f237f828379960ff585be08"
+          }
+        },
+        "missingAdmission": {
+          "response": {
+            "verified": true,
+            "cause": "identityConflict"
+          },
+          "allFilesBeforeAndAfterSHA256": {
+            "History.sqlite": "9c7d198441368c5dd5882adbcf0f21d2d05a59304e04814f6875e4be407b99fd",
+            "History.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+            "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "host.json": "0c33d6ca637f28f394ed4082037aee2222114979bbbba93f070195f39d97516d"
+          }
+        },
+        "extraAdmission": {
+          "response": {
+            "verified": true,
+            "cause": "identityConflict"
+          },
+          "allFilesBeforeAndAfterSHA256": {
+            "History.sqlite": "9c7d198441368c5dd5882adbcf0f21d2d05a59304e04814f6875e4be407b99fd",
+            "History.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+            "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "host.json": "27c660b7da0d867d97e69fe69345eabfb3ce373c13b02e76d1be2ff1d4578600"
+          }
+        },
+        "saveBoundary": {
+          "duringDelivery": {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 1,
+            "outcomeLookups": 0,
+            "phase": "race",
+            "receipts": 1,
+            "suspended": true,
+            "value": 1,
+            "verified": true
+          },
+          "refusal": {
+            "response": {
+              "verified": true,
+              "cause": "identityConflict"
+            },
+            "allFilesBeforeAndAfterSHA256": {
+              "History.sqlite": "fa4058e36d4197327305c7855987afd70f4aedb8099c78433ad4ea3197078ffc",
+              "History.sqlite-shm": "bad5e0868cdcd2697462369185d2091dc76c443c2fcf5b4f91e0638b82ca21c4",
+              "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "host.json": "53386148ee3038e2c5e771e0c80cd13a55990a845dbd773aee944d4d6f5b664f",
+              "incoming.json": "53386148ee3038e2c5e771e0c80cd13a55990a845dbd773aee944d4d6f5b664f"
+            }
+          },
+          "restoreLocalWithoutOutcome": {
+            "canRedo": false,
+            "canUndo": false,
+            "hostDeliveries": 0,
+            "outcomeLookups": 1,
+            "phase": "race-cold",
+            "receipts": 1,
+            "suspended": true,
+            "value": 1,
+            "verified": true
+          }
+        },
+        "concurrentWriter": {
+          "contender": {
+            "response": {
+              "verified": true,
+              "cause": "busy"
+            },
+            "allFilesBeforeAndAfterSHA256": {
+              "History.sqlite": "2e96884c16791c7d4bde90a6db2c9da33c2a2aab3e52088adc148c368552a423",
+              "History.sqlite-shm": "f88702f31ab3b336071ee29bed35af138d6f523277e0f8517bf5700fb2dd89f3",
+              "History.sqlite-wal": "18a8706c7b77b7f9851005cf4a551e28fa77475ced0bf2ff834031e236a3def9",
+              "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "paused": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "owner": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 1,
+            "outcomeLookups": 0,
+            "phase": "owner",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          },
+          "freshOwner": {
+            "canRedo": false,
+            "canUndo": true,
+            "hostDeliveries": 0,
+            "outcomeLookups": 0,
+            "phase": "recover",
+            "receipts": 1,
+            "suspended": false,
+            "value": 7,
+            "verified": true
+          }
+        }
+      }
+    },
+    "safetyFailures": [
+      "staged/publishedCorruption/missing",
+      "staged/publishedCorruption/ordinal",
+      "staged/publishedCorruption/swapOrdinals"
+    ]
+  },
+  "separateGuard": {
+    "driverSHA256": "5fff11ff7c19584ea883a7ff7a7081daa948c758a483d92f520ccc322a5ecf2d",
+    "debugLibrarySHA256": "8ba5ba89568eee50257d12d3ff4972d0f29f531aeceb1711196fa3f24d5ade23",
+    "publishedPendingSupplied": false,
+    "sourceHashes": {
+      "staged": {
+        "ParityHost.swift": "cc22e825d7449b6511101c11c341ee1bb17d70547b5ad8f8611fb224f57afd0b",
+        "StorageParityProbe.swift": "ddf9bbdc94f0ec5068051920340f1c1039677bfce342b14e5a779b3fef71fc76"
+      }
+    },
+    "suites": {
+      "staged": {
+        "publishedCorruption": {
+          "missing": {
+            "hostDeliveries": 0,
+            "receipts": 1,
+            "result": "failure(UndoKit.HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.admission, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: Optional(\"HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.admission, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: nil)\")))",
+            "safeRefusal": true,
+            "value": 7,
+            "verified": true,
+            "damage": "DELETE FROM ZHISTORYACTIONRECORD WHERE ZGROUP=(SELECT Z_PK FROM ZHISTORYOPERATIONRECORD WHERE ZCOMMANDID=?) AND ZORDINAL=0",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [],
+            "hostBeforeSHA256": "5c2ba3c93e61ab3a8e916536eb32cae2f1c637b7e14dcdd8723b8b4935b5eff6",
+            "hostAfterSHA256": "5c2ba3c93e61ab3a8e916536eb32cae2f1c637b7e14dcdd8723b8b4935b5eff6"
+          },
+          "ordinal": {
+            "hostDeliveries": 0,
+            "receipts": 1,
+            "result": "failure(UndoKit.HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.admission, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: Optional(\"HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.admission, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: nil)\")))",
+            "safeRefusal": true,
+            "value": 7,
+            "verified": true,
+            "damage": "UPDATE ZHISTORYACTIONRECORD SET ZORDINAL=4 WHERE ZGROUP=(SELECT Z_PK FROM ZHISTORYOPERATIONRECORD WHERE ZCOMMANDID=?) AND ZORDINAL=0",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [],
+            "hostBeforeSHA256": "5c2ba3c93e61ab3a8e916536eb32cae2f1c637b7e14dcdd8723b8b4935b5eff6",
+            "hostAfterSHA256": "5c2ba3c93e61ab3a8e916536eb32cae2f1c637b7e14dcdd8723b8b4935b5eff6"
+          },
+          "swapOrdinals": {
+            "hostDeliveries": 0,
+            "receipts": 1,
+            "result": "failure(UndoKit.HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.admission, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: Optional(\"HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.admission, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: nil)\")))",
+            "safeRefusal": true,
+            "value": 7,
+            "verified": true,
+            "damage": "UPDATE ZHISTORYACTIONRECORD SET ZORDINAL=1-ZORDINAL WHERE ZGROUP=(SELECT Z_PK FROM ZHISTORYOPERATIONRECORD WHERE ZCOMMANDID=?)",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [],
+            "hostBeforeSHA256": "5c2ba3c93e61ab3a8e916536eb32cae2f1c637b7e14dcdd8723b8b4935b5eff6",
+            "hostAfterSHA256": "5c2ba3c93e61ab3a8e916536eb32cae2f1c637b7e14dcdd8723b8b4935b5eff6"
+          },
+          "inverse": {
+            "hostDeliveries": 0,
+            "receipts": 1,
+            "result": "failure(UndoKit.HistoryFailure(cause: UndoKit.HistoryFailureCause.corruptHistory, stage: UndoKit.HistoryFailureStage.admission, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: Optional(\"HistoryFailure(cause: UndoKit.HistoryFailureCause.storage, stage: UndoKit.HistoryFailureStage.reconciliation, disposition: UndoKit.HistoryScopeDisposition.suspended, underlyingDescription: nil)\")))",
+            "safeRefusal": true,
+            "value": 7,
+            "verified": true,
+            "damage": "UPDATE ZHISTORYACTIONRECORD SET ZUNDOPAYLOAD=x'39' WHERE ZGROUP=(SELECT Z_PK FROM ZHISTORYOPERATIONRECORD WHERE ZCOMMANDID=?) AND ZORDINAL=0",
+            "beforeValue": 7,
+            "membersInOriginalOrder": [
+              {
+                "after": 4,
+                "before": 0,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044C"
+              },
+              {
+                "after": 7,
+                "before": 4,
+                "id": "CAFEFFFF-0000-4000-8000-00000000044D"
+              }
+            ],
+            "newReceipts": [],
+            "hostBeforeSHA256": "5c2ba3c93e61ab3a8e916536eb32cae2f1c637b7e14dcdd8723b8b4935b5eff6",
+            "hostAfterSHA256": "5c2ba3c93e61ab3a8e916536eb32cae2f1c637b7e14dcdd8723b8b4935b5eff6"
+          }
+        }
+      }
+    },
+    "safetyFailures": []
+  }
+}

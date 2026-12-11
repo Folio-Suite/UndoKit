@@ -11,27 +11,27 @@ extension RetainedHistory {
         }
     }
 
-    func protectedGroupKeys(groups: [HistoryGroupRecord],
+    func protectedGroupKeys(groups: [HistoryOperationRecord],
                             targetDetailedGroups: Int) throws -> Set<String> {
-        var kept = Set(groups.prefix(targetDetailedGroups).compactMap { $0.key })
+        var kept = Set(groups.prefix(targetDetailedGroups).compactMap { $0.commandID })
         // The latest accepted transition is the current structural endpoint
         // even when ordinary eligibility has changed independently.
-        if let latest = groups.first?.key { kept.insert(latest) }
+        if let latest = groups.first?.commandID { kept.insert(latest) }
         kept.formUnion(groups.filter { $0.kind == "command" &&
             $0.state != "branched" }.prefix(limits.maxUndoGroups)
-            .compactMap { $0.key })
+            .compactMap { $0.commandID })
         let holds = try retentionHolds()
         for hold in holds {
             if case .detail(let first, let last) = hold.kind {
                 kept.formUnion(groups.filter { $0.sequence >= first &&
-                    $0.sequence <= last }.compactMap { $0.key })
+                    $0.sequence <= last }.compactMap { $0.commandID })
             }
         }
         for plan in activeRecoveryPlans {
             let lower = min(plan.baselineSequence, plan.targetSequence)
             let upper = max(plan.baselineSequence, plan.targetSequence)
             kept.formUnion(groups.filter { $0.sequence > lower &&
-                $0.sequence <= upper }.compactMap { $0.key })
+                $0.sequence <= upper }.compactMap { $0.commandID })
             // Reverse reconstruction omits the target effect from its steps.
             // Its historical endpoint still has to survive the live plan.
             if case .group(let id) = plan.target { kept.insert(id.uuidString) }
@@ -40,7 +40,7 @@ extension RetainedHistory {
     }
 
     private func includingStructuralPartners(of protected: Set<String>,
-                                             groups: [HistoryGroupRecord]) -> Set<String> {
+                                             groups: [HistoryOperationRecord]) -> Set<String> {
         var kept = protected
         // Keep structural partners of protected Undo/Redo actions, including
         // an original on a displaced branch and its compensation relation.
@@ -48,8 +48,8 @@ extension RetainedHistory {
         while changed {
             let before = kept.count
             for group in groups {
-                let key = group.key ?? ""
-                let source = group.sourceGroupID
+                let key = group.commandID ?? ""
+                let source = group.targetGroupID
                 let compensation = group.compensationGroupID
                 if kept.contains(key) {
                     if let source { kept.insert(source) }
@@ -60,36 +60,28 @@ extension RetainedHistory {
             }
             changed = kept.count != before
         }
-        return kept.intersection(Set(groups.compactMap { $0.key }))
+        return kept.intersection(Set(groups.compactMap { $0.commandID }))
     }
 
-    func retireAcceptedGroup(_ group: HistoryGroupRecord) throws {
-        let groupID = try group.uuid(group.key)
-        let transactionKey = history.transactionKey(groupID)
-        guard let transaction = try history.fetchOne(HistoryTransactionRecord.self,
-            keyPath: \.key, key: transactionKey),
-              transaction.stage == "accepted" else {
+    func retireAcceptedGroup(_ group: HistoryOperationRecord) throws {
+        let groupID = try group.uuid(group.commandID)
+        guard group.stage == "accepted" else {
             throw HistoryFailure(.storage, stage: .finalization, disposition: .suspended)
         }
         let retired = history.insert(HistoryRetiredCommandRecord.self)
-        retired.key = transactionKey
+        retired.key = history.transactionKey(groupID)
         retired.scopeKey = scope.uuidString
-        retired.generationID = transaction.generationID
-        retired.commandID = transaction.commandID
-        retired.fingerprint = transaction.fingerprint
-        retired.sequence = transaction.sequence
+        retired.generationID = group.generationID
+        retired.commandID = group.commandID
+        retired.fingerprint = group.fingerprint
+        retired.sequence = group.sequence
         retired.groupID = groupID.uuidString
-        for action in try history.fetch(HistoryActionRecord.self, predicate: NSPredicate(
-            format: "\(#keyPath(HistoryActionRecord.group)) == %@", group)) {
-            try history.removeResourceReferences(ownerType: "action", ownerKey: action.key ?? "")
-        }
         let gap = history.insert(HistoryGapRecord.self)
         gap.key = UUID().uuidString
         gap.scopeKey = scope.uuidString
-        gap.generationID = transaction.generationID
+        gap.generationID = group.generationID
         gap.lowerExclusiveSequence = group.sequence - 1
         gap.upperInclusiveSequence = group.sequence
         context.delete(group)
-        context.delete(transaction)
     }
 }

@@ -18,18 +18,18 @@ extension HistoryStore {
 
         // Read identities only. Retired receipts cover both pruned and recording-off commands.
         // A delivered command may already be in the document while its history save is pending.
-        for record in [HistoryTransactionRecord.self, HistoryRetiredCommandRecord.self] as [NSManagedObject.Type] {
+        for record in [HistoryOperationRecord.self, HistoryRetiredCommandRecord.self] as [NSManagedObject.Type] {
             let request = NSFetchRequest<NSDictionary>(entityName: NSStringFromClass(record))
-            let command = #keyPath(HistoryTransactionRecord.commandID)
-            let sequence = #keyPath(HistoryTransactionRecord.sequence)
-            let stage = #keyPath(HistoryTransactionRecord.stage)
+            let command = #keyPath(HistoryOperationRecord.commandID)
+            let sequence = #keyPath(HistoryOperationRecord.sequence)
+            let stage = #keyPath(HistoryOperationRecord.stage)
             request.resultType = .dictionaryResultType
             request.propertiesToFetch = [command, sequence]
             let inScope = NSPredicate(format: "%K == %@ AND %K == %@",
-                                      #keyPath(HistoryTransactionRecord.scopeKey), scope.uuidString,
-                                      #keyPath(HistoryTransactionRecord.generationID), generation.uuidString)
+                                      #keyPath(HistoryOperationRecord.scopeKey), scope.uuidString,
+                                      #keyPath(HistoryOperationRecord.generationID), generation.uuidString)
             request.predicate = inScope
-            if record == HistoryTransactionRecord.self {
+            if record == HistoryOperationRecord.self {
                 request.propertiesToFetch?.append(stage)
                 let stages = ["accepted", "acceptancePending", "deliveryStarted", "unresolved"]
                 let delivered = NSPredicate(format: "%K IN %@", stage, stages)

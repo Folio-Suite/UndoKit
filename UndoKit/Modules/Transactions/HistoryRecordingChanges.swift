@@ -12,9 +12,7 @@ extension HistoryTransactionCoordinator {
         let rows = try history.fetch(HistoryResourceRecord.self, predicate: NSPredicate(
             format: "\(#keyPath(HistoryResourceRecord.ownerType)) == %@ AND " +
                 "\(#keyPath(HistoryResourceRecord.ownerKey)) BEGINSWITH %@", "session", scope.uuidString + ":"))
-        for row in rows {
-            try history.removeResourceReferences(ownerType: "session", ownerKey: row.ownerKey ?? "")
-        }
+        try history.removeResourceReferences(rows)
         if save && context.hasChanges { try history.saveContext() }
     }
 
@@ -55,7 +53,7 @@ extension HistoryTransactionCoordinator {
             checkpoint.sequence = sequence
             checkpoint.latestAcceptedSequence = row.latestAcceptedSequence
             checkpoint.recordedAt = Date()
-            checkpoint.family = baseline.family
+            checkpoint.family = Data(baseline.family.utf8)
             checkpoint.version = Int64(baseline.version)
             checkpoint.state = baseline.data
             checkpoint.stateDigest = history.digest(baseline)
@@ -67,6 +65,7 @@ extension HistoryTransactionCoordinator {
         if enabled {
             try releaseSessionReferences(save: false)
         }
+        row.positionTracked = false
         positionPolicy.changeRecordingBoundary(
             enabled: enabled, hadOffAction: hadOffAction,
             nextSequence: row.nextSequence, scopeRow: row)

@@ -65,30 +65,26 @@ extension RetainedHistory {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
         }
         let forward = plan.direction == .forward
-        let request = HistoryGroupRecord.fetchRequest()
+        let sequence = #keyPath(HistoryOperationRecord.sequence)
+        let filter: NSPredicate
         if forward {
-            request.predicate = NSPredicate(format: "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.sequence)) > %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.sequence)) <= %@",
-                scope.uuidString, NSNumber(value: start), NSNumber(value: upper))
+            filter = NSPredicate(format: "%K > %@ AND %K <= %@",
+                sequence, NSNumber(value: start), sequence, NSNumber(value: upper))
         } else if cursor == nil {
-            request.predicate = NSPredicate(format: "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.sequence)) <= %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.sequence)) > %@",
-                scope.uuidString, NSNumber(value: upper), NSNumber(value: lower))
+            filter = NSPredicate(format: "%K <= %@ AND %K > %@",
+                sequence, NSNumber(value: upper), sequence, NSNumber(value: lower))
         } else {
-            request.predicate = NSPredicate(format: "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.sequence)) < %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.sequence)) > %@",
-                scope.uuidString, NSNumber(value: start), NSNumber(value: lower))
+            filter = NSPredicate(format: "%K < %@ AND %K > %@",
+                sequence, NSNumber(value: start), sequence, NSNumber(value: lower))
         }
-        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryGroupRecord.sequence), ascending: forward)]
+        let request = HistoryOperationRecord.retainedGroups(in: scope, matching: filter)
+        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: forward)]
         request.fetchLimit = limit + 1
         let rows = try context.fetch(request)
         let pageRows = Array(rows.prefix(limit))
         try validateRecoveryChain(plan, rows: pageRows, after: cursor, exhausted: rows.count <= limit)
         let steps = try pageRows.map { row in
-            HistoryRecoveryStep(groupID: try row.uuid(row.key), sequence: row.sequence,
+            HistoryRecoveryStep(groupID: try row.uuid(row.commandID), sequence: row.sequence,
                 memberCount: Int(row.memberCount),
                 kind: HistoryEntryKind(rawValue: row.kind ?? "") ?? .command,
                 restorationOrigin: row.restorationOrigin.flatMap(UUID.init(uuidString:)))
@@ -101,7 +97,7 @@ extension RetainedHistory {
                           ordinal: Int) throws -> HistoryRecoveryMaterial {
         try requirePlan(plan)
         try checkRecoveryCancellation(plan)
-        guard let group = try scopedRow(HistoryGroupRecord.self, scopePath: \.scopeKey, keyPath: \.key, id: groupID),
+        guard let group = try history.groupRecord(key: groupID.uuidString),
               group.scopeKey == scope.uuidString,
               ordinal >= 0, Int64(ordinal) < group.memberCount else {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
@@ -118,13 +114,15 @@ extension RetainedHistory {
             format: "\(#keyPath(HistoryActionRecord.group)) == %@ AND " +
                 "\(#keyPath(HistoryActionRecord.ordinal)) == %@",
             group, NSNumber(value: ordinal))
-        request.fetchLimit = 1
-        guard let row = try context.fetch(request).first else {
-            throw HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended)
+        request.fetchLimit = 2
+        let rows = try context.fetch(request)
+        guard rows.count == 1, let row = rows.first else {
+            throw HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended)
         }
         let role: HistoryScopeStorage.CompensationPayloadRole = plan.direction == .reverse ? .undo : .redo
-        return HistoryRecoveryMaterial(memberID: try row.uuid(row.memberID), ordinal: ordinal,
-                                       payload: try history.payload(on: row, role: role))
+        let member = try history.retainedMember(on: row, in: group, transactionKey: history.transactionKey(groupID),
+                                                ordinal: ordinal, role: role)
+        return HistoryRecoveryMaterial(memberID: member.id, ordinal: ordinal, payload: member.payload)
     }
 
     func recoveryCheckpoint(_ plan: HistoryRecoveryPlan) throws -> HistoryCheckpoint? {
@@ -144,7 +142,7 @@ extension RetainedHistory {
     private func recoveryTargetSequence(_ target: HistoryRecoveryTarget) throws -> Int64 {
         switch target {
         case .group(let id):
-            guard let row = try scopedRow(HistoryGroupRecord.self, scopePath: \.scopeKey, keyPath: \.key, id: id) else {
+            guard let row = try history.groupRecord(key: id.uuidString) else {
                 throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
             }
             return row.sequence

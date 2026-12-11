@@ -24,7 +24,8 @@ and a reproducible development recipe. It does not seal or qualify a release.
 
 Missing existing history reports `missingHistory`; it never creates a replacement
 or parent directory. Invalid SQLite content reports `corruptHistory`. Unsupported
-models, including incompatible newer models, report `compatibility`. A wrong
+models, including incompatible newer models, report `compatibility`. Published
+V1 histories report `migrationRequired`. A wrong
 working identity reports `identityConflict`. Unavailable files report
 `unavailableStore`. A read-only flag is not evidence of format compatibility.
 
@@ -47,12 +48,55 @@ model/identity validation. Hosts must explicitly close sessions.
 
 ## Migration and continuity promises
 
-No model change or structural migration is introduced here. `HistoryV1` is
-unchanged, and both Core Data automatic migration and inferred mapping remain
-disabled. There is no supported migration that an opening policy could authorize
-in this implementation, so no speculative migration option is exposed.
-An incompatible model is safely refused. This does not promise an upgrade from
-tagged `0.1.0`, experimental stores, or unpublished schemas.
+The development model, `HistoryV2`, stores a whole undoable operation and its
+ordered actions together. The framework ships the original `HistoryV1` reader
+for histories written by 0.2.0. Three fetch indexes cover the operation receipt
+scan, resource ownership and resource identity. The [storage comparison](../prototypes/storage-bakeoff/core-data-schema.md#covering-the-receipt-read)
+records the reopen improvement and additional journal writes. An ordinary open
+of a V1 history reports `migrationRequired`. Core Data automatic migration and inferred mapping are disabled.
+
+Close the document's history writer and coordinate the complete history family,
+destination and host document across file presenters. Call
+`try await HistoryStore.migrate(from: oldURL, to: newURL, workingIdentity: id)`
+with a fresh destination. UndoKit converts a private snapshot, reopens and checks
+the replacement, then publishes it atomically. It archives the original database
+and any WAL, shared memory or rollback journal together, byte-for-byte, in a
+sibling directory named after the original file with `.retired` appended. Only
+then does it remove those files from their active paths. Leave the archive paired
+with the corresponding pre-upgrade document if you need to restore the old app.
+Allow room for the source snapshot and converted history during migration, and
+for the retired original until cleanup.
+
+Retry an interrupted handoff with the same paths and working identity. The
+replacement carries the fingerprints of its source. UndoKit refuses unrelated
+destinations, existing unrelated archives and changed source data. After success,
+open the new history with the document's existing receipts before resuming edits.
+The host continues to own its document format, file coordination and choice of
+active history URL. Unknown formats, including unsupported experimental models,
+remain untouched. If a legacy payload already disagrees with the checksum stored
+by 0.2.0, migration refuses it and leaves the original active.
+
+### When to delete a `.retired` archive
+
+For an original file named `History.sqlite`, UndoKit creates a sibling folder
+named `History.sqlite.retired`. Keep the whole folder while migration is in
+progress or awaiting a retry. It contains the pre-upgrade history. To return to
+that point with 0.2.0, restore a copy of its contents together with the matching
+pre-upgrade host document and resources. Later edits exist only in the newer
+document and history. The migration tests exercised this restore with the
+published 0.2.0 framework. [Rollback verification](../scripts/migration/README.md)
+
+The host can remove this specific folder once migration has returned
+successfully, a normal session has reopened the new history with the document's
+receipts, and the host has durably switched to that history URL for future opens.
+Keep the archive longer if you still want the rollback point. Once it is gone,
+open the new history directly on subsequent launches. Retrying the migration
+uses the archive to verify the handoff.
+
+Remove the **entire archive folder** under the host's usual document file
+coordination. In iCloud Drive, that deletion syncs to other devices. Confirm the
+upgraded document is usable wherever the old copy is still needed, or preserve
+a separate copy of the matched pre-upgrade document and history first.
 
 The published `0.2.0` beta establishes the supported persisted-history baseline.
 Patches preserve public source
@@ -68,12 +112,9 @@ promised access to newer stores.
 
 A major release must provide a supported forward migration or documented staged
 upgrade route for supported stores, including the qualified-preview-to-`1.0.0`
-transition. A future supported migration must require explicit host opening
-permission, report migration required without that permission, preserve a
-recoverable original, validate its replacement, and commit only after successful
-preparation. The host may grant permission automatically under its policy; the
-framework does not prescribe user ceremony. This future requirement is not an
-implemented migration or a future-version compatibility pass.
+transition. Supported migration requires explicit host permission, a recoverable
+original and a validated replacement. The host may grant permission under its
+own upgrade policy.
 
 There is no downgrade guarantee. Restoring an older application may require a
 coherent pre-upgrade copy of both host state and history. A format mismatch never
@@ -81,6 +122,26 @@ authorizes clearing history or resetting a generation. Structural migration does
 not rewrite opaque host payload meaning. Hosts retain required codecs, resources,
 semantic validation, authoritative receipts, and recovery evidence. History-store
 migration is not a distributed atomic transaction with host data.
+
+## Verifying a 0.2.0 upgrade
+
+The migration suite starts from nine sealed histories created by the tagged
+0.2.0 writer. It compares persistent receipts, grouped Undo and Redo, checkpoints,
+holds and resource references after conversion. On macOS it also ends the
+migrating process at four handoff boundaries and finishes each upgrade in a
+fresh process. [Fixture provenance and reproduction](../scripts/migration/README.md)
+
+A live iCloud Drive check transferred a newly created history and a migrated
+0.2.0 history from Mac to iPhone and back. Each device verified document receipts
+and refused a deliberately mismatched pair. [Live iCloud qualification](diagnostics/2026-12-11-history-v2-icloud.md)
+
+In a separate test, both devices published divergent edits from the same base.
+iCloud briefly supplied one device's note with the other's history. UndoKit
+suspended opening before delivering an edit. During resolution the iPhone also
+observed a mixed pair while iCloud reported zero unresolved versions. Check the
+document's receipts when reopening after a provider update, even when the
+provider says the conflict is resolved. Both devices ultimately reopened the
+complete branch chosen by the host. [Conflict and resolution evidence](diagnostics/2026-12-11-history-v2-icloud-conflict.md)
 
 ## Reproducible development baseline
 

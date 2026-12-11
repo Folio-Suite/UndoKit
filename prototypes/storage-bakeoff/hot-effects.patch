@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+--- a/prototypes/storage-bakeoff/Sources/Bakeoff/Probe.swift
++++ b/prototypes/storage-bakeoff/Sources/Bakeoff/Probe.swift
+@@ -7,6 +7,7 @@
+ // Fixed-size printable ASCII. The same index always produces the same field value in either backend.
+-private func field(_ index: Int, bytes: Int) -> String {
+-    if index == 0 { return "" }
++private func field(_ sequence: Int, bytes: Int) -> String {
++    if sequence == 0 { return "" }
++    let index = 1 + (sequence - 1) % 8
+     var result = Array(String(format: "%012d/", index).utf8)
+     var state = UInt64(index)
+     while result.count < bytes {

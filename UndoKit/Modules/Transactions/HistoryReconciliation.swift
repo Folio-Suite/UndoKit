@@ -5,14 +5,12 @@ import CoreData
 import Foundation
 
 extension HistoryTransactionCoordinator {
-    func reconcile(_ transaction: HistoryTransactionRecord) async -> HistoryResult {
+    func reconcile(_ transaction: HistoryOperationRecord) async -> HistoryResult {
         switch transaction.stage ?? "" {
         case "accepted":
             do {
-                return .accepted(
-                    HistoryReceipt(
-                        token: try history.token(for: transaction),
-                        groupID: try transaction.uuid(transaction.groupID)))
+                let token = try history.token(for: transaction)
+                return .accepted(HistoryReceipt(token: token, groupID: token.command))
             } catch { return .failure(HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended)) }
         case "rejected":
             return .rejected
@@ -29,6 +27,7 @@ extension HistoryTransactionCoordinator {
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
         case "prepared":
             transaction.stage = "cancelled"
+            transaction.preparedManifest = nil
             do { try history.saveContext() } catch { context.rollback() }
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
         case "acceptancePending":
@@ -40,7 +39,7 @@ extension HistoryTransactionCoordinator {
         }
     }
 
-    private func finalize(_ transaction: HistoryTransactionRecord, accepting: Bool) -> HistoryResult {
+    private func finalize(_ transaction: HistoryOperationRecord, accepting: Bool) -> HistoryResult {
         do {
             if !accepting { return try finalizeRejected(transaction) }
             return try transaction.recordsAction
@@ -52,11 +51,11 @@ extension HistoryTransactionCoordinator {
         }
     }
 
-    private func reconcileDelivered(_ transaction: HistoryTransactionRecord) async -> HistoryResult {
+    private func reconcileDelivered(_ transaction: HistoryOperationRecord) async -> HistoryResult {
         do {
             let token = try history.token(for: transaction)
             let outcome = await withHostCallback { await host.outcome(for: token) }
-            return await finish(transactionKey: transaction.key ?? "", outcome: outcome)
+            return await finish(commandID: token.command, outcome: outcome)
         } catch {
             suspend()
             return .failure(HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended))
@@ -65,19 +64,19 @@ extension HistoryTransactionCoordinator {
 
     func reconcileOnOpen() async {
         do {
-            let request = HistoryTransactionRecord.fetchRequest()
+            let request = HistoryOperationRecord.fetchRequest()
             request.predicate = NSPredicate(
-                format: "\(#keyPath(HistoryTransactionRecord.scopeKey)) == %@ AND "
-                    + "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND "
-                    + "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND "
-                    + "\(#keyPath(HistoryTransactionRecord.stage)) != %@",
+                format: "\(#keyPath(HistoryOperationRecord.scopeKey)) == %@ AND "
+                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND "
+                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND "
+                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@",
                 scope.uuidString, "accepted", "rejected", "cancelled")
             request.sortDescriptors = [
-                NSSortDescriptor(key: #keyPath(HistoryTransactionRecord.sequence), ascending: true)
+                NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: true)
             ]
             for row in try context.fetch(request) { _ = await reconcile(row) }
             let remaining = try context.fetch(request)
-            if remaining.isEmpty { unsuspend() }
+            if remaining.isEmpty { try unsuspend() }
         } catch { suspend() }
     }
 
@@ -103,26 +102,28 @@ extension HistoryTransactionCoordinator {
 
     private func reconcileIdle() async -> HistoryResult? {
         do {
-            let request = HistoryTransactionRecord.fetchRequest()
+            let request = HistoryOperationRecord.fetchRequest()
             request.predicate = NSPredicate(
-                format: "\(#keyPath(HistoryTransactionRecord.scopeKey)) == %@ AND "
-                    + "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND "
-                    + "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND "
-                    + "\(#keyPath(HistoryTransactionRecord.stage)) != %@",
+                format: "\(#keyPath(HistoryOperationRecord.scopeKey)) == %@ AND "
+                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND "
+                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND "
+                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@",
                 scope.uuidString, "accepted", "rejected", "cancelled")
             request.sortDescriptors = [
-                NSSortDescriptor(key: #keyPath(HistoryTransactionRecord.sequence), ascending: true)
+                NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: true)
             ]
             guard let row = try context.fetch(request).first else {
-                unsuspend()
+                try unsuspend()
                 if positionPolicy.sessionGroups.isEmpty { try releaseSessionReferences() }
                 return nil
             }
             let result = await reconcile(row)
-            if case .accepted = result, try context.fetch(request).isEmpty { unsuspend() }
-            if case .rejected = result, try context.fetch(request).isEmpty { unsuspend() }
+            if case .accepted = result, try context.fetch(request).isEmpty { try unsuspend() }
+            if case .rejected = result, try context.fetch(request).isEmpty { try unsuspend() }
             if !snapshot.isSuspended && positionPolicy.sessionGroups.isEmpty { try releaseSessionReferences() }
             return result
+        } catch let failure as HistoryFailure {
+            return .failure(failure)
         } catch {
             return .failure(HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended))
         }

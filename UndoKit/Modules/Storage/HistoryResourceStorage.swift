@@ -20,7 +20,6 @@ extension HistoryScopeStorage {
                                ownerType: String, ownerKey: String) throws {
         for reference in resources {
             let row = insert(HistoryResourceRecord.self)
-            row.key = UUID().uuidString
             row.storeID = reference.storeID.uuidString
             row.objectKey = reference.objectKey
             row.versionKey = reference.versionKey ?? ""
@@ -29,18 +28,23 @@ extension HistoryScopeStorage {
         }
     }
 
-    func removeResourceReferences(ownerType: String, ownerKey: String) throws {
-        let rows = try fetch(HistoryResourceRecord.self, predicate: NSPredicate(
-            format: "\(#keyPath(HistoryResourceRecord.ownerType)) == %@ AND " +
-                "\(#keyPath(HistoryResourceRecord.ownerKey)) == %@", ownerType, ownerKey))
-        for row in rows {
-            if let storeID = row.storeID,
-               try fetchOne(HistoryCleanupRecord.self, keyPath: \.key, key: storeID) == nil {
-                let pending = insert(HistoryCleanupRecord.self)
-                pending.key = storeID
-            }
-            context.delete(row)
+    func removeResourceReferences(ownerType: String, ownerKeys: [String]) throws {
+        // Bound SQL parameters even when a retained page contains many multi-member groups.
+        for start in stride(from: 0, to: ownerKeys.count, by: 256) {
+            let keys = Array(ownerKeys[start..<min(start + 256, ownerKeys.count)])
+            let rows = try fetch(HistoryResourceRecord.self, predicate: NSPredicate(
+                format: "%K == %@ AND %K IN %@", #keyPath(HistoryResourceRecord.ownerType),
+                ownerType, #keyPath(HistoryResourceRecord.ownerKey), keys))
+            try removeResourceReferences(rows)
         }
+    }
+
+    func removeResourceReferences(_ rows: [HistoryResourceRecord]) throws {
+        for storeID in Set(rows.compactMap(\.storeID))
+        where try fetchOne(HistoryCleanupRecord.self, keyPath: \.key, key: storeID) == nil {
+            insert(HistoryCleanupRecord.self).key = storeID
+        }
+        for row in rows { context.delete(row) }
     }
 
     func retiredCommandReceipt(key: String, fingerprint: Data) throws -> HistoryReceipt? {

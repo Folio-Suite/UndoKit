@@ -1,0 +1,224 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+diff --git a/UndoKit/Modules/RetainedHistory/HistoryConsolidation.swift b/UndoKit/Modules/RetainedHistory/HistoryConsolidation.swift
+index e01fa80..4f8e372 100644
+--- a/UndoKit/Modules/RetainedHistory/HistoryConsolidation.swift
++++ b/UndoKit/Modules/RetainedHistory/HistoryConsolidation.swift
+@@ -78,6 +78,7 @@ extension RetainedHistory {
+             }
+             if !selectedGroups.isEmpty || !selectedCheckpoints.isEmpty {
+                 let scopeRow = try history.scopeRecord()
++                if !selectedGroups.isEmpty { scopeRow.positionTracked = false }
+                 scopeRow.committedVersion += 1
+                 try history.saveRetention()
+             }
+diff --git a/UndoKit/Modules/Storage/HistoryScopeStorage.swift b/UndoKit/Modules/Storage/HistoryScopeStorage.swift
+index dff285a..89a06a3 100644
+--- a/UndoKit/Modules/Storage/HistoryScopeStorage.swift
++++ b/UndoKit/Modules/Storage/HistoryScopeStorage.swift
+@@ -87,6 +87,7 @@ import Foundation
+             let new = insert(HistoryScopeRecord.self)
+             new.key = key
+             new.workingID = store.workingIdentity.uuidString
++            new.positionTracked = true
+             new.generationID = UUID().uuidString
+             new.nextSequence = Int64(1)
+             new.suspended = false
+@@ -103,9 +104,32 @@ import Foundation
+         }
+     }
+
++    // Recording boundaries, rejected inverses and pruning keep the original eligibility
++    // policy. A smaller window on reopen can also put the cursor before the window.
++    func tracksHeads(_ row: HistoryScopeRecord) -> Bool {
++        row.positionTracked && row.redoDepth <= limits.maxUndoGroups
++    }
++
++    func undoHead(_ row: HistoryScopeRecord) -> String? {
++        row.redoDepth < limits.maxUndoGroups ? row.undoHeadKey : nil
++    }
++
++    func headGroup(key: String?, state: String) throws -> HistoryGroupRecord? {
++        guard let key else { return nil }
++        guard let group = try groupRecord(key: key), group.state == state, group.kind == "command" else {
++            throw HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended)
++        }
++        return group
++    }
++
+     func positionGroups() throws -> (groups: [HistoryGroupRecord], invalidated: Bool) {
++        let row = try scopeRecord()
++        if tracksHeads(row) {
++            return (try [headGroup(key: undoHead(row), state: "applied"),
++                         headGroup(key: row.redoHeadKey, state: "undone")].compactMap { $0 }, false)
++        }
+         let request = HistoryGroupRecord.fetchRequest()
+-        let floor = try scopeRecord().undoFloorSequence
++        let floor = row.undoFloorSequence
+         let groupFilter = "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@ AND " +
+             "\(#keyPath(HistoryGroupRecord.kind)) == %@ AND " +
+             "\(#keyPath(HistoryGroupRecord.state)) != %@ AND " +
+diff --git a/UndoKit/Modules/Transactions/HistoryAvailability.swift b/UndoKit/Modules/Transactions/HistoryAvailability.swift
+index 451d495..dfb1810 100644
+--- a/UndoKit/Modules/Transactions/HistoryAvailability.swift
++++ b/UndoKit/Modules/Transactions/HistoryAvailability.swift
+@@ -25,9 +25,17 @@ extension HistoryTransactionCoordinator {
+         let row = try history.scopeRecord()
+         let suspended = row.suspended
+         let available = !suspended && !store.writeFailed && !closing && !closed && !store.closing
+-        let retained = try history.positionGroups()
+-        publishSnapshot(canUndo: available && positionPolicy.eligibleInverse(for: .undo, retained: retained) != nil,
+-                        canRedo: available && positionPolicy.eligibleInverse(for: .redo, retained: retained) != nil,
++        let canUndo: Bool
++        let canRedo: Bool
++        if history.tracksHeads(row) {
++            canUndo = history.undoHead(row) != nil
++            canRedo = row.redoHeadKey != nil
++        } else {
++            let retained = try history.positionGroups()
++            canUndo = positionPolicy.eligibleInverse(for: .undo, retained: retained) != nil
++            canRedo = positionPolicy.eligibleInverse(for: .redo, retained: retained) != nil
++        }
++        publishSnapshot(canUndo: available && canUndo, canRedo: available && canRedo,
+                         isSuspended: suspended || store.writeFailed,
+                         hasPending: hasPending,
+                         generation: try row.uuid(row.generationID))
+diff --git a/UndoKit/Modules/Transactions/HistoryDelivery.swift b/UndoKit/Modules/Transactions/HistoryDelivery.swift
+index e336486..72194ec 100644
+--- a/UndoKit/Modules/Transactions/HistoryDelivery.swift
++++ b/UndoKit/Modules/Transactions/HistoryDelivery.swift
+@@ -19,8 +19,8 @@ extension HistoryTransactionCoordinator {
+             case .settle: return .rejected
+             case .command(let command):
+                 return await execute(command: command, kind: .command, targetGroup: nil)
+-            case .undo: return try await executeAvailableInverse(kind: .undo)
+-            case .redo: return try await executeAvailableInverse(kind: .redo)
++            case .undo: return try await executeAvailableInverse(kind: .undo, scopeRow: scopeRow)
++            case .redo: return try await executeAvailableInverse(kind: .redo, scopeRow: scopeRow)
+             }
+         } catch let failure as HistoryFailure where failure.cause == .identityConflict {
+             return .failure(failure)
+@@ -29,7 +29,14 @@ extension HistoryTransactionCoordinator {
+         }
+     }
+
+-    private func executeAvailableInverse(kind: HistoryDeliveryKind) async throws -> HistoryResult {
++    private func executeAvailableInverse(kind: HistoryDeliveryKind, scopeRow: HistoryScopeRecord) async throws -> HistoryResult {
++        if history.tracksHeads(scopeRow) {
++            let key = kind == .undo ? history.undoHead(scopeRow) : scopeRow.redoHeadKey
++            guard let group = try history.headGroup(key: key, state: kind == .undo ? "applied" : "undone") else {
++                return .rejected
++            }
++            return await executeInverse(target: group, kind: kind)
++        }
+         switch try positionPolicy.eligibleInverse(for: kind, retained: history.positionGroups()) {
+         case .session(let group): return await executeSessionInverse(group, kind: kind)
+         case .retained(let group): return await executeInverse(target: group, kind: kind)
+diff --git a/UndoKit/Modules/Transactions/HistoryFinalization.swift b/UndoKit/Modules/Transactions/HistoryFinalization.swift
+index b371536..68f20b5 100644
+--- a/UndoKit/Modules/Transactions/HistoryFinalization.swift
++++ b/UndoKit/Modules/Transactions/HistoryFinalization.swift
+@@ -158,13 +158,41 @@ extension HistoryTransactionCoordinator {
+         } else {
+             retainedTarget = nil
+         }
++        let scopeRow = try history.scopeRecord()
++        let tracksHeads = history.tracksHeads(scopeRow)
++        let cutsRedo = kind == .command && (!tracksHeads || scopeRow.redoHeadKey != nil)
+         positionPolicy.acceptedRetained(
+             kind: kind, group: group, target: retainedTarget,
+-            redoBranch: kind == .command ? try history.ordinaryGroups(state: "undone") : [])
++            redoBranch: cutsRedo ? try history.ordinaryGroups(state: "undone") : [])
++        if tracksHeads {
++            switch kind {
++            case .command:
++                group.previousUndoKey = scopeRow.undoHeadKey
++                scopeRow.undoHeadKey = group.key
++                scopeRow.redoHeadKey = nil
++                scopeRow.redoDepth = 0
++            case .undo:
++                guard let retainedTarget, scopeRow.undoHeadKey == retainedTarget.key else {
++                    throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
++                }
++                retainedTarget.nextRedoKey = scopeRow.redoHeadKey
++                scopeRow.undoHeadKey = retainedTarget.previousUndoKey
++                scopeRow.redoHeadKey = retainedTarget.key
++                scopeRow.redoDepth += 1
++            case .redo:
++                guard let retainedTarget, scopeRow.redoHeadKey == retainedTarget.key else {
++                    throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
++                }
++                scopeRow.undoHeadKey = retainedTarget.key
++                scopeRow.redoHeadKey = retainedTarget.nextRedoKey
++                scopeRow.redoDepth -= 1
++            }
++        } else {
++            scopeRow.positionTracked = false
++        }
+         transaction.stage = "accepted"
+         transaction.presentationPayload = nil
+         transaction.presentationDigest = nil
+-        let scopeRow = try history.scopeRecord()
+         group.previousAcceptedSequence = scopeRow.latestAcceptedSequence
+         scopeRow.latestAcceptedSequence = transaction.sequence
+         scopeRow.committedVersion += 1
+@@ -219,6 +247,7 @@ extension HistoryTransactionCoordinator {
+             retainedTarget = nil
+         }
+         positionPolicy.prepareRejection(kind: kind, retainedTarget: retainedTarget)
++        if retainedTarget != nil { try history.scopeRecord().positionTracked = false }
+         transaction.stage = "rejected"
+         for member in try history.fetch(HistoryMemberRecord.self, predicate: NSPredicate(
+             format: "\(#keyPath(HistoryMemberRecord.transaction)) == %@", transaction)) { context.delete(member) }
+diff --git a/UndoKit/Modules/Transactions/HistoryGenerationChanges.swift b/UndoKit/Modules/Transactions/HistoryGenerationChanges.swift
+index 4188f9d..99ed36e 100644
+--- a/UndoKit/Modules/Transactions/HistoryGenerationChanges.swift
++++ b/UndoKit/Modules/Transactions/HistoryGenerationChanges.swift
+@@ -79,6 +79,10 @@ extension HistoryTransactionCoordinator {
+                                              ownerKey: row.ownerKey ?? "")
+             }
+             let row = try history.scopeRecord()
++            row.positionTracked = true
++            row.undoHeadKey = nil
++            row.redoHeadKey = nil
++            row.redoDepth = 0
+             row.generationID = generation.uuidString
+             row.nextSequence = Int64(2)
+             row.latestAcceptedSequence = Int64(0)
+diff --git a/UndoKit/Modules/Transactions/HistoryRecordingChanges.swift b/UndoKit/Modules/Transactions/HistoryRecordingChanges.swift
+index 3d51baa..06792bc 100644
+--- a/UndoKit/Modules/Transactions/HistoryRecordingChanges.swift
++++ b/UndoKit/Modules/Transactions/HistoryRecordingChanges.swift
+@@ -67,6 +67,7 @@ extension HistoryTransactionCoordinator {
+         if enabled {
+             try releaseSessionReferences(save: false)
+         }
++        row.positionTracked = false
+         positionPolicy.changeRecordingBoundary(
+             enabled: enabled, hadOffAction: hadOffAction,
+             nextSequence: row.nextSequence, scopeRow: row)
+diff --git a/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents b/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+index 965675c..6212c72 100644
+--- a/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
++++ b/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+@@ -60,6 +60,8 @@
+         </uniquenessConstraints>
+     </entity>
+     <entity name="HistoryGroupRecord" representedClassName="HistoryGroupRecord" syncable="YES" codeGenerationType="category">
++        <attribute name="previousUndoKey" optional="YES" attributeType="String"/>
++        <attribute name="nextRedoKey" optional="YES" attributeType="String"/>
+         <attribute name="compensationGroupID" optional="YES" attributeType="String"/>
+         <attribute name="key" attributeType="String"/>
+         <attribute name="kind" attributeType="String"/>
+@@ -148,6 +150,10 @@
+         </uniquenessConstraints>
+     </entity>
+     <entity name="HistoryScopeRecord" representedClassName="HistoryScopeRecord" syncable="YES" codeGenerationType="category">
++        <attribute name="undoHeadKey" optional="YES" attributeType="String"/>
++        <attribute name="redoHeadKey" optional="YES" attributeType="String"/>
++        <attribute name="redoDepth" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
++        <attribute name="positionTracked" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+         <attribute name="committedVersion" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+         <attribute name="currentBaselineSequence" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+         <attribute name="generationID" attributeType="String"/>

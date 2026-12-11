@@ -173,6 +173,20 @@ class XCFrameworkAssemblyContractTest < Minitest::Test
     end
   end
 
+  def test_framework_requires_both_the_migration_reader_and_the_active_model
+    target = Assembly::ARCHIVE_TARGETS.last
+    %w[HistoryV1 HistoryV2].each do |version|
+      with_framework_fixture(target) do |framework, symbols, _, runner|
+        model = File.join(Assembly.framework_resource_root(framework), "History.momd", "#{version}.mom")
+        File.unlink(model)
+        error = assert_raises(Assembly::VerificationError) do
+          Assembly.verify_framework!(framework, symbols, target, runner: runner)
+        end
+        assert_includes error.message, version
+      end
+    end
+  end
+
   def test_xcframework_metadata_resolves_symbols_inside_each_platform_variant
     Dir.mktmpdir("undokit-xcframework-contract-") do |temporary|
       xcframework = File.join(temporary, "UndoKit.xcframework")
@@ -244,7 +258,8 @@ class XCFrameworkAssemblyContractTest < Minitest::Test
     FileUtils.mkdir_p(module_directory)
     [binary, symbol_binary, File.join(framework, "Modules", "module.modulemap"),
      File.join(resource_root, "PrivacyInfo.xcprivacy"),
-     File.join(model_directory, "VersionInfo.plist"), File.join(model_directory, "HistoryV1.mom")].each do |path|
+     File.join(model_directory, "VersionInfo.plist"), File.join(model_directory, "HistoryV1.mom"),
+     File.join(model_directory, "HistoryV2.mom")].each do |path|
       FileUtils.mkdir_p(File.dirname(path))
       File.write(path, File.basename(path))
     end

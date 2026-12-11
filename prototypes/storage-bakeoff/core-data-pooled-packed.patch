@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+--- a/UndoKit/Modules/Storage/HistoryPayloadStorage.swift
++++ b/UndoKit/Modules/Storage/HistoryPayloadStorage.swift
+@@ -56,7 +56,7 @@
+             throw HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended)
+         }
+         return try validatedPayload(family: storedFamily(body.family), version: body.version,
+-                                    data: body.data, storedDigest: key)
++                                    data: StoredEffectFrame.unpack(body.data), storedDigest: key)
+     }
+
+     func presentationPayload(on row: HistoryOperationRecord) throws -> HistoryPayload {
+@@ -110,7 +110,7 @@
+         }
+         if let body = bodies[digest] {
+             guard body.family?.elementsEqual(payload.family.utf8) == true,
+-                  body.version == payload.version, body.data == payload.data else {
++                  body.version == payload.version, try StoredEffectFrame.unpack(body.data) == payload.data else {
+                 throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
+             }
+             return digest
+@@ -119,7 +119,7 @@
+         body.digest = digest
+         body.family = Data(payload.family.utf8)
+         body.version = Int64(payload.version)
+-        body.data = payload.data
++        body.data = try StoredEffectFrame.pack(payload.data)
+         bodies[digest] = body
+         return digest
+     }
+--- a/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
++++ b/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+@@ -96,7 +96,7 @@
+             </uniquenessConstraint>
+         </uniquenessConstraints>
+     </entity>
+-    <entity name="HistoryPayloadRecord" representedClassName="HistoryPayloadRecord" syncable="YES" codeGenerationType="category">
++    <entity name="HistoryPayloadRecord" versionHashModifier="packed-effects-v1" representedClassName="HistoryPayloadRecord" syncable="YES" codeGenerationType="category">
+         <attribute name="data" attributeType="Binary"/>
+         <attribute name="digest" attributeType="Binary"/>
+         <attribute name="family" attributeType="Binary"/>

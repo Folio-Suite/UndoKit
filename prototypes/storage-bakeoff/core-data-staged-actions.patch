@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+diff --git a/UndoKit/Modules/Transactions/HistoryFinalization.swift b/UndoKit/Modules/Transactions/HistoryFinalization.swift
+index e4a90ea..b8477c2 100644
+--- a/UndoKit/Modules/Transactions/HistoryFinalization.swift
++++ b/UndoKit/Modules/Transactions/HistoryFinalization.swift
+@@ -61,9 +61,23 @@ extension HistoryTransactionCoordinator {
+             suspend()
+             return .failure(HistoryFailure(.hostProtocol, stage: .reconciliation, disposition: .suspended))
+         }
++        let transactionKey = history.transactionKey(try transaction.uuid(transaction.commandID))
+         for (effect, member) in zip(effects, members) {
+-            history.put(effect.undo, on: member, role: .undo)
+-            history.put(effect.redo, on: member, role: .redo)
++            if transaction.recordsAction {
++                // The pending parent hides these rows from history until finalization commits.
++                let action = history.insert(HistoryActionRecord.self)
++                action.key = member.key
++                action.transactionKey = transactionKey
++                action.memberID = member.memberID
++                action.ordinal = member.ordinal
++                action.kind = transaction.kind
++                action.group = transaction
++                history.put(effect.undo, on: action, role: .undo)
++                history.put(effect.redo, on: action, role: .redo)
++            } else {
++                history.put(effect.undo, on: member, role: .undo)
++                history.put(effect.redo, on: member, role: .redo)
++            }
+             try history.addResourceReferences(effect.resources,
+                                       ownerType: transaction.recordsAction ? "action" : "session",
+                                       ownerKey: member.key ?? "")
+@@ -135,8 +149,8 @@ extension HistoryTransactionCoordinator {
+     func finalizeAccepted(_ group: HistoryOperationRecord) throws -> HistoryResult {
+         let kind = HistoryDeliveryKind(rawValue: group.kind ?? "") ?? .command
+         // Finalization turns the prepared operation into its retained Undo Group in the same save.
++        try validateStagedActionsAndReleaseInputs(for: group)
+         try linkCompensation(on: group, kind: kind)
+-        try materializeActions(for: group, kind: kind)
+         let retainedTarget: HistoryOperationRecord?
+         if let targetKey = group.targetGroupID {
+             retainedTarget = try history.groupRecord(key: targetKey)
+@@ -185,23 +199,29 @@ extension HistoryTransactionCoordinator {
+         return .accepted(HistoryReceipt(token: token, groupID: token.command))
+     }
+
+-    private func materializeActions(for group: HistoryOperationRecord, kind: HistoryDeliveryKind) throws {
++    private func validateStagedActionsAndReleaseInputs(for group: HistoryOperationRecord) throws {
+         let transactionKey = history.transactionKey(try group.uuid(group.commandID))
+-        let finalizedMembers = try history.transactionMembers(group)
+-        for member in finalizedMembers {
+-            let action = history.insert(HistoryActionRecord.self)
+-            action.key = member.key
+-            action.transactionKey = transactionKey
+-            action.memberID = member.memberID
+-            action.ordinal = member.ordinal
+-            action.kind = kind.rawValue
+-            history.put(try history.payload(on: member, role: .undo), on: action, role: .undo)
+-            history.put(try history.payload(on: member, role: .redo), on: action, role: .redo)
+-            action.group = group
++        let members = try history.transactionMembers(group)
++        let actions = try history.fetch(HistoryActionRecord.self,
++            predicate: NSPredicate(format: "%K == %@", #keyPath(HistoryActionRecord.group), group),
++            sort: [NSSortDescriptor(key: #keyPath(HistoryActionRecord.ordinal), ascending: true)])
++        guard group.stage == "acceptancePending", group.recordsAction,
++              let kind = group.kind, HistoryDeliveryKind(rawValue: kind) != nil,
++              !members.isEmpty, Int64(members.count) == group.memberCount, actions.count == members.count else {
++            throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
++        }
++        for (ordinal, action) in actions.enumerated() {
++            let member = members[ordinal]
++            guard action.ordinal == Int64(ordinal), member.ordinal == action.ordinal,
++                  let memberID = member.memberID, UUID(uuidString: memberID) != nil, action.memberID == memberID,
++                  action.transactionKey == transactionKey, action.kind == kind,
++                  member.key == "\(transactionKey):\(ordinal)", action.key == member.key else {
++                throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
++            }
++            _ = try history.payload(on: action, role: .undo)
++            _ = try history.payload(on: action, role: .redo)
+         }
+-        // Action payloads are the accepted historical material. The prepared
+-        // delivery members are terminal duplicates and no longer aid recovery.
+-        for member in finalizedMembers { context.delete(member) }
++        for member in members { context.delete(member) }
+     }
+
+     private func linkCompensation(on group: HistoryOperationRecord, kind: HistoryDeliveryKind) throws {
+diff --git a/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents b/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+index db6897c..f71667f 100644
+--- a/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
++++ b/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+@@ -156,7 +156,7 @@
+             </uniquenessConstraint>
+         </uniquenessConstraints>
+     </entity>
+-    <entity name="HistoryOperationRecord" representedClassName="HistoryOperationRecord" syncable="YES" codeGenerationType="category">
++    <entity name="HistoryOperationRecord" versionHashModifier="staged-actions-v1" representedClassName="HistoryOperationRecord" syncable="YES" codeGenerationType="category">
+         <attribute name="commandID" attributeType="String"/>
+         <attribute name="compensationGroupID" optional="YES" attributeType="String"/>
+         <attribute name="failureCause" optional="YES" attributeType="String"/>

@@ -5,9 +5,9 @@ import CoreData
 import Foundation
 
 extension HistoryTransactionCoordinator {
-    func finish(transactionKey key: String, outcome: HistoryHostOutcome) async -> HistoryResult {
+    func finish(commandID: UUID, outcome: HistoryHostOutcome) async -> HistoryResult {
         do {
-            guard let transaction = try history.fetchOne(HistoryTransactionRecord.self, keyPath: \.key, key: key) else {
+            guard let transaction = try history.operation(commandID: commandID.uuidString) else {
                 throw HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended)
             }
             switch outcome {
@@ -39,13 +39,9 @@ extension HistoryTransactionCoordinator {
         }
     }
 
-    private func accept(_ effects: [HistoryEffect], transaction: HistoryTransactionRecord) throws -> HistoryResult {
-        let members = try history.transactionMembers(transaction)
-        guard effects.count == members.count,
-              Set(effects.map(\.memberID)).count == members.count,
-              zip(effects, members).allSatisfy({
-                  $0.memberID.uuidString == $1.memberID
-              }),
+    private func accept(_ effects: [HistoryEffect], transaction: HistoryOperationRecord) throws -> HistoryResult {
+        let ids = try history.preparedIDs(transaction)
+        guard effects.map(\.memberID) == ids,
               effects.allSatisfy({
                   history.valid($0.undo) && history.valid($0.redo) && history.valid($0.resources)
               }),
@@ -61,12 +57,22 @@ extension HistoryTransactionCoordinator {
             suspend()
             return .failure(HistoryFailure(.hostProtocol, stage: .reconciliation, disposition: .suspended))
         }
-        for (effect, member) in zip(effects, members) {
-            history.put(effect.undo, on: member, role: .undo)
-            history.put(effect.redo, on: member, role: .redo)
+        let transactionKey = history.transactionKey(try transaction.uuid(transaction.commandID))
+        for (ordinal, effect) in effects.enumerated() {
+            let key = "\(transactionKey):\(ordinal):\(effect.memberID.uuidString)"
+            // The pending parent hides Actions until publish. Recording Off cascades
+            // these temporary effects when its compact receipt finalizes.
+            let action = history.insert(HistoryActionRecord.self)
+            action.key = key
+            action.transactionKey = transactionKey
+            action.memberID = effect.memberID.uuidString
+            action.ordinal = Int64(ordinal)
+            action.kind = transaction.kind
+            action.group = transaction
+            history.put(effect.undo, on: action, role: .undo)
+            history.put(effect.redo, on: action, role: .redo)
             try history.addResourceReferences(effect.resources,
-                                      ownerType: transaction.recordsAction ? "action" : "session",
-                                      ownerKey: member.key ?? "")
+                ownerType: transaction.recordsAction ? "action" : "session", ownerKey: key)
         }
         transaction.stage = "acceptancePending"
         try history.saveContext()
@@ -74,18 +80,14 @@ extension HistoryTransactionCoordinator {
             ? finalizeAccepted(transaction) : finalizeSessionAccepted(transaction)
     }
 
-    func finalizeSessionAccepted(_ transaction: HistoryTransactionRecord) throws -> HistoryResult {
+    func finalizeSessionAccepted(_ transaction: HistoryOperationRecord) throws -> HistoryResult {
         let token = try history.token(for: transaction)
-        let groupID = try transaction.uuid(transaction.groupID)
+        let groupID = token.command
         let kind = HistoryDeliveryKind(rawValue: transaction.kind ?? "") ?? .command
         let targetID = transaction.targetGroupID.flatMap(UUID.init(uuidString:))
-        let effects = try history.transactionMembers(transaction).map { member in
-            HistoryEffect(memberID: try member.uuid(member.memberID),
-                undo: try history.payload(on: member, role: .undo),
-                redo: try history.payload(on: member, role: .redo))
-        }
+        let effects = try stagedEffects(for: transaction)
         let receipt = history.insert(HistoryRetiredCommandRecord.self)
-        receipt.key = transaction.key
+        receipt.key = history.transactionKey(token.command)
         receipt.scopeKey = scope.uuidString
         receipt.generationID = token.generation.uuidString
         receipt.commandID = token.command.uuidString
@@ -98,7 +100,6 @@ extension HistoryTransactionCoordinator {
         gap.generationID = token.generation.uuidString
         gap.lowerExclusiveSequence = token.sequence - 1
         gap.upperInclusiveSequence = token.sequence
-        for member in try history.transactionMembers(transaction) { context.delete(member) }
         context.delete(transaction)
         let scopeRow = try history.scopeRecord()
         positionPolicy.acceptTransientBoundary(sequence: token.sequence, scopeRow: scopeRow)
@@ -116,7 +117,7 @@ extension HistoryTransactionCoordinator {
     }
 
     private func closeUsableFailure(_ failure: HistoryFailure,
-                                    transaction: HistoryTransactionRecord) throws -> HistoryResult {
+                                    transaction: HistoryOperationRecord) throws -> HistoryResult {
         // A usable failure proves no effect, but does not authoritatively
         // reject the target's semantic Undo/Redo eligibility.
         let recorded = HistoryFailure(
@@ -127,101 +128,117 @@ extension HistoryTransactionCoordinator {
         transaction.failureStage = recorded.stage.rawValue
         transaction.failureDescription = recorded.underlyingDescription
         transaction.stage = "cancelled"
+        transaction.preparedManifest = nil
         try history.saveContext()
         updateSnapshot()
         return .failure(recorded)
     }
 
-    func finalizeAccepted(_ transaction: HistoryTransactionRecord) throws -> HistoryResult {
-        let kind = HistoryDeliveryKind(rawValue: transaction.kind ?? "") ?? .command
-        let group = history.insert(HistoryGroupRecord.self)
-        let groupKey = transaction.groupID ?? UUID().uuidString
-        group.key = groupKey
-        group.scopeKey = scope.uuidString
-        group.sequence = transaction.sequence
-        group.kind = kind.rawValue
-        group.sourceGroupID = transaction.targetGroupID
-        try linkCompensation(on: group, transaction: transaction, kind: kind)
-        group.restorationOrigin = transaction.restorationOrigin
-        group.memberCount = transaction.memberCount
-        group.recordedAt = transaction.recordedAt
-        if transaction.presentationFamily != nil {
-            group.presentationFamily = transaction.presentationFamily
-            group.presentationVersion = transaction.presentationVersion
-            group.presentationPayload = transaction.presentationPayload
-            group.presentationDigest = transaction.presentationDigest
-        }
-        try materializeActions(for: transaction, in: group, kind: kind)
-        let retainedTarget: HistoryGroupRecord?
-        if let targetKey = transaction.targetGroupID {
+    func finalizeAccepted(_ group: HistoryOperationRecord) throws -> HistoryResult {
+        let kind = HistoryDeliveryKind(rawValue: group.kind ?? "") ?? .command
+        // Finalization turns the prepared operation into its retained Undo Group in the same save.
+        _ = try stagedEffects(for: group)
+        group.preparedManifest = nil
+        try linkCompensation(on: group, kind: kind)
+        let retainedTarget: HistoryOperationRecord?
+        if let targetKey = group.targetGroupID {
             retainedTarget = try history.groupRecord(key: targetKey)
         } else {
             retainedTarget = nil
         }
+        let scopeRow = try history.scopeRecord()
+        let tracksHeads = history.tracksHeads(scopeRow)
+        let cutsRedo = kind == .command && (!tracksHeads || scopeRow.redoHeadKey != nil)
         positionPolicy.acceptedRetained(
             kind: kind, group: group, target: retainedTarget,
-            redoBranch: kind == .command ? try history.ordinaryGroups(state: "undone") : [])
-        transaction.stage = "accepted"
-        transaction.presentationPayload = nil
-        transaction.presentationDigest = nil
-        let scopeRow = try history.scopeRecord()
+            redoBranch: cutsRedo ? try history.ordinaryGroups(state: "undone") : [])
+        if tracksHeads {
+            switch kind {
+            case .command:
+                group.previousUndoKey = scopeRow.undoHeadKey
+                scopeRow.undoHeadKey = group.commandID
+                scopeRow.redoHeadKey = nil
+                scopeRow.redoDepth = 0
+            case .undo:
+                guard let retainedTarget, scopeRow.undoHeadKey == retainedTarget.commandID else {
+                    throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
+                }
+                retainedTarget.nextRedoKey = scopeRow.redoHeadKey
+                scopeRow.undoHeadKey = retainedTarget.previousUndoKey
+                scopeRow.redoHeadKey = retainedTarget.commandID
+                scopeRow.redoDepth += 1
+            case .redo:
+                guard let retainedTarget, scopeRow.redoHeadKey == retainedTarget.commandID else {
+                    throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
+                }
+                scopeRow.undoHeadKey = retainedTarget.commandID
+                scopeRow.redoHeadKey = retainedTarget.nextRedoKey
+                scopeRow.redoDepth -= 1
+            }
+        } else {
+            scopeRow.positionTracked = false
+        }
+        group.stage = "accepted"
         group.previousAcceptedSequence = scopeRow.latestAcceptedSequence
-        scopeRow.latestAcceptedSequence = transaction.sequence
+        scopeRow.latestAcceptedSequence = group.sequence
         scopeRow.committedVersion += 1
         try history.saveContext()
         updateSnapshot()
-        let token = try history.token(for: transaction)
-        return .accepted(HistoryReceipt(token: token, groupID: try group.uuid(group.key)))
+        let token = try history.token(for: group)
+        return .accepted(HistoryReceipt(token: token, groupID: token.command))
     }
 
-    private func materializeActions(for transaction: HistoryTransactionRecord, in group: HistoryGroupRecord,
-                                    kind: HistoryDeliveryKind) throws {
-        let finalizedMembers = try history.transactionMembers(transaction)
-        for member in finalizedMembers {
-            let action = history.insert(HistoryActionRecord.self)
-            action.key = member.key
-            action.transactionKey = transaction.key
-            action.memberID = member.memberID
-            action.ordinal = member.ordinal
-            action.kind = kind.rawValue
-            history.put(try history.payload(on: member, role: .undo), on: action, role: .undo)
-            history.put(try history.payload(on: member, role: .redo), on: action, role: .redo)
-            action.group = group
+    private func stagedEffects(for group: HistoryOperationRecord) throws -> [HistoryEffect] {
+        let ids = try history.preparedIDs(group)
+        let transactionKey = history.transactionKey(try group.uuid(group.commandID))
+        let actions = try history.fetch(HistoryActionRecord.self,
+            predicate: NSPredicate(format: "%K == %@", #keyPath(HistoryActionRecord.group), group),
+            sort: [NSSortDescriptor(key: #keyPath(HistoryActionRecord.ordinal), ascending: true)])
+        guard group.stage == "acceptancePending", let kind = group.kind,
+              HistoryDeliveryKind(rawValue: kind) != nil, ids.count == actions.count else {
+            throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
         }
-        // Action payloads are the accepted historical material. The prepared
-        // delivery members are terminal duplicates and no longer aid recovery.
-        for member in finalizedMembers { context.delete(member) }
+        return try actions.enumerated().map { ordinal, action in
+            let id = ids[ordinal]
+            guard action.ordinal == Int64(ordinal), action.memberID == id.uuidString,
+                  action.transactionKey == transactionKey, action.kind == kind,
+                  action.key == "\(transactionKey):\(ordinal):\(id.uuidString)" else {
+                throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
+            }
+            return try HistoryEffect(memberID: id, undo: history.payload(on: action, role: .undo),
+                                     redo: history.payload(on: action, role: .redo))
+        }
     }
 
-    private func linkCompensation(on group: HistoryGroupRecord, transaction: HistoryTransactionRecord,
-                                  kind: HistoryDeliveryKind) throws {
-        if kind == .redo, let original = transaction.targetGroupID {
-            let request = HistoryGroupRecord.fetchRequest()
-            request.predicate = NSPredicate(format: "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.kind)) == %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.sourceGroupID)) == %@",
-                                            scope.uuidString, HistoryDeliveryKind.undo.rawValue, original)
-            request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryGroupRecord.sequence), ascending: false)]
+    private func linkCompensation(on group: HistoryOperationRecord, kind: HistoryDeliveryKind) throws {
+        if kind == .redo, let original = group.targetGroupID {
+            let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
+                NSPredicate(format: "%K == %@ AND %K == %@",
+                    #keyPath(HistoryOperationRecord.kind), HistoryDeliveryKind.undo.rawValue,
+                    #keyPath(HistoryOperationRecord.targetGroupID), original))
+            request.sortDescriptors = [
+                NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: false),
+            ]
             request.fetchLimit = 1
             guard let compensation = try context.fetch(request).first else {
                 throw HistoryFailure(.hostProtocol, stage: .finalization, disposition: .suspended)
             }
-            group.compensationGroupID = compensation.key
+            group.compensationGroupID = compensation.commandID
         }
     }
 
-    func finalizeRejected(_ transaction: HistoryTransactionRecord) throws -> HistoryResult {
+    func finalizeRejected(_ transaction: HistoryOperationRecord) throws -> HistoryResult {
         let kind = HistoryDeliveryKind(rawValue: transaction.kind ?? "") ?? .command
-        let retainedTarget: HistoryGroupRecord?
+        let retainedTarget: HistoryOperationRecord?
         if let targetKey = transaction.targetGroupID {
             retainedTarget = try history.groupRecord(key: targetKey)
         } else {
             retainedTarget = nil
         }
         positionPolicy.prepareRejection(kind: kind, retainedTarget: retainedTarget)
+        if retainedTarget != nil { try history.scopeRecord().positionTracked = false }
         transaction.stage = "rejected"
-        for member in try history.fetch(HistoryMemberRecord.self, predicate: NSPredicate(
-            format: "\(#keyPath(HistoryMemberRecord.transaction)) == %@", transaction)) { context.delete(member) }
+        transaction.preparedManifest = nil
         transaction.presentationPayload = nil
         transaction.presentationDigest = nil
         try history.saveContext()

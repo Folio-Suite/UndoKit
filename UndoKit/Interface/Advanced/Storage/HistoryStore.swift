@@ -105,12 +105,20 @@ public struct HistoryScopeInspection: Equatable, Sendable {
         }
     }
 
+    /// Upgrades a closed 0.2.0 history, then retires its original files to a sibling
+    /// directory named by appending ".retired" to the source filename. A retry with the
+    /// same URLs and identity completes an interrupted handoff. Coordinate the document
+    /// and both paths, and verify host receipts through the usual document session open.
+    public static func migrate(from source: URL, to destination: URL, workingIdentity: UUID) async throws {
+        try await migrate(from: source, to: destination, workingIdentity: workingIdentity, checkpoint: { _ in })
+    }
+
     /// Opens a physical store without substituting an empty database for missing history.
     /// Existing stores are validated on an isolated copy before writable loading.
     /// Read-only sessions inspect a snapshot and never change the original database,
-    /// sidecars or owner file. Reopen to inspect newer commits. No migration is
-    /// performed; an unsupported model is refused without alteration. The host
-    /// must quiesce any cross-process writer and coordinate file replacement
+    /// sidecars or owner file. Reopen to inspect newer commits. The published V1
+    /// format reports `migrationRequired`. Call `migrate(from:to:workingIdentity:)`
+    /// to authorize its upgrade. Quiesce other writers and coordinate file replacement
     /// while opening captures the database and its journals.
     /// - Parameters:
     ///   - requestedURL: Host-coordinated file location; no fallback store is created.
@@ -143,21 +151,31 @@ public struct HistoryScopeInspection: Equatable, Sendable {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
         }
         let url = requestedURL.standardizedFileURL.resolvingSymlinksInPath()
-        let manager = FileManager.default
         try prepareOpening(at: url, mode: opening.mode, access: access)
-        let descriptor = try acquireOwner(at: url, mode: opening.mode, access: access)
-        let artifacts = Self.storeArtifactURLs(at: url)
-        let preexistingArtifacts = Set(artifacts.filter { manager.fileExists(atPath: $0.path) })
+        var descriptor = try acquireOwner(at: url, mode: opening.mode, access: access,
+                                          createIfMissing: opening.mode == .create)
+        let preexistingArtifacts = Set(storeArtifactURLs(at: url).filter {
+            FileManager.default.fileExists(atPath: $0.path)
+        })
         var owned = descriptor >= 0
+        defer { if owned { flock(descriptor, LOCK_UN); Darwin.close(descriptor) } }
         var openedStore: HistoryStore?
         do {
-            switch opening.mode {
-            case .create: break
-            case .existing, .independentCopy:
+            if opening.mode != .create {
+                // A transferred file may have no local lease. Validate its identity and the host's
+                // receipts before creating one, then check that the validated source is still here.
+                let before = access == .readWrite && descriptor < 0 ? try openingArtifactStamps(at: url) : nil
                 let inspection = try await makeValidatedInspection(at: url, opening: opening,
                                                                    validate: validateInspection)
                 if access == .readOnly { return inspection }
                 try await inspection.close()
+                if let before {
+                    descriptor = try acquireOwner(at: url, mode: opening.mode, access: access)
+                    owned = true
+                    guard try openingArtifactStamps(at: url) == before else {
+                        throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
+                    }
+                }
             }
             let container = try makeContainer(at: url, readOnly: false)
             let store = HistoryStore(url: url, workingIdentity: opening.workingIdentity,
@@ -172,15 +190,18 @@ public struct HistoryScopeInspection: Equatable, Sendable {
                 do {
                     try cleanFailedOpening(at: url, openedStore: openedStore, preexisting: preexistingArtifacts)
                 } catch let cleanupError {
-                    if owned { flock(descriptor, LOCK_UN); Darwin.close(descriptor) }
                     throw HistoryFailure(.storage, stage: .admission, disposition: .suspended,
                         underlyingDescription: "Creation failed: \(error). " +
                             "Cleanup preserved artifacts: \(cleanupError)")
                 }
             }
-            if owned { flock(descriptor, LOCK_UN); Darwin.close(descriptor) }
             throw error
         }
+    }
+
+    private static func safePathComponent(_ value: String) -> Bool {
+        !value.isEmpty && value.utf8.count <= 255 && value != "." && value != ".." &&
+        !value.contains("/") && !value.contains("\\") && !value.contains("\0")
     }
 
     /// Stable Application Support placement for an app-owned history database.
@@ -229,17 +250,14 @@ extension HistoryStore {
             throw HistoryFailure(.capacity, stage: .admission, disposition: .usable)
         }
         _ = try inspectScope(scope)
-        let request = HistoryGroupRecord.fetchRequest()
-        request.predicate = NSPredicate(
-            format: "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.sequence)) > %@",
-            scope.uuidString, NSNumber(value: sequence ?? 0))
-        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryGroupRecord.sequence), ascending: true)]
+        let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
+            NSPredicate(format: "%K > %@", #keyPath(HistoryOperationRecord.sequence), NSNumber(value: sequence ?? 0)))
+        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: true)]
         request.fetchLimit = limit
         return try context.fetch(request).map { row in
-            HistoryEntry(groupID: try row.uuid(row.key), sequence: row.sequence,
+            HistoryEntry(groupID: try row.uuid(row.commandID), sequence: row.sequence,
                          kind: HistoryEntryKind(rawValue: row.kind ?? "") ?? .command,
-                         sourceGroupID: row.sourceGroupID.flatMap(UUID.init(uuidString:)),
+                         sourceGroupID: row.targetGroupID.flatMap(UUID.init(uuidString:)),
                          compensationGroupID: row.compensationGroupID.flatMap(UUID.init(uuidString:)),
                          restorationOrigin: row.restorationOrigin.flatMap(UUID.init(uuidString:)),
                          memberCount: Int(row.memberCount),
@@ -257,11 +275,11 @@ extension HistoryStore {
         guard let row = try context.fetch(scopeRequest).first else {
             throw HistoryFailure(.missingHistory, stage: .admission, disposition: .usable)
         }
-        let pending = HistoryTransactionRecord.fetchRequest()
-        pending.predicate = NSPredicate(format: "\(#keyPath(HistoryTransactionRecord.scopeKey)) == %@ AND " +
-            "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND " +
-            "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND " +
-            "\(#keyPath(HistoryTransactionRecord.stage)) != %@",
+        let pending = HistoryOperationRecord.fetchRequest()
+        pending.predicate = NSPredicate(format: "\(#keyPath(HistoryOperationRecord.scopeKey)) == %@ AND " +
+            "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
+            "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
+            "\(#keyPath(HistoryOperationRecord.stage)) != %@",
             scope.uuidString, "accepted", "rejected", "cancelled")
         let generation = try row.uuid(row.generationID)
         return HistoryScopeInspection(scope: scope, generation: generation,

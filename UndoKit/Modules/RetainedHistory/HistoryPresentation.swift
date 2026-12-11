@@ -9,12 +9,9 @@ extension RetainedHistory {
         guard !activity.closed else { throw HistoryFailure(.busy, stage: .admission, disposition: .usable) }
         let scopeRow = try history.scopeRecord()
         let floor = scopeRow.undoFloorSequence
-        let request = HistoryGroupRecord.fetchRequest()
-        request.predicate = NSPredicate(
-            format: "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.sequence)) >= %@",
-            scope.uuidString, NSNumber(value: floor))
-        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryGroupRecord.sequence), ascending: false)]
+        let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
+            NSPredicate(format: "%K >= %@", #keyPath(HistoryOperationRecord.sequence), NSNumber(value: floor)))
+        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: false)]
         request.fetchLimit = 1
         let latest = try context.fetch(request).first
         let currentAccepted = scopeRow.latestAcceptedSequence >= floor
@@ -25,15 +22,12 @@ extension RetainedHistory {
         return HistoryReadIdentity(scope: scope, generation: try scopeRow.uuid(scopeRow.generationID),
             committedVersion: scopeRow.committedVersion,
             latestAcceptedSequence: currentAccepted,
-            latestGroupID: try latest?.uuid(latest?.key))
+            latestGroupID: try latest?.uuid(latest?.commandID))
     }
 
     func presentation(forGroup id: UUID) throws -> HistoryPayload? {
         guard !activity.closed else { throw HistoryFailure(.busy, stage: .admission, disposition: .usable) }
-        let rows = try history.fetch(HistoryGroupRecord.self, predicate: NSPredicate(
-            format: "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryGroupRecord.key)) == %@", scope.uuidString, id.uuidString))
-        guard let row = rows.first else { return nil }
+        guard let row = try history.groupRecord(key: id.uuidString) else { return nil }
         guard row.presentationFamily != nil else { return nil }
         let value = try history.presentationPayload(on: row)
         guard value.data.count <= 4_096 else {
@@ -51,8 +45,8 @@ extension RetainedHistory {
             for: .undo, groups: retained.groups)
         let redoRow = retained.invalidated ? nil : HistoryPositionPolicy.retainedTarget(
             for: .redo, groups: retained.groups)
-        func name(_ row: HistoryGroupRecord?) throws -> String {
-            guard let row, let id = try? row.uuid(row.key),
+        func name(_ row: HistoryOperationRecord?) throws -> String {
+            guard let row, let id = try? row.uuid(row.commandID),
                   let presentation = try? presentation(forGroup: id) else { return "" }
             return (try? resolve(presentation)) ?? ""
         }

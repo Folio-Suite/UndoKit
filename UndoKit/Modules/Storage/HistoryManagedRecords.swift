@@ -10,7 +10,7 @@ protocol HistoryManagedRecord: NSManagedObject {
 }
 
 // These internal class shells keep managed objects inside UndoKit. Xcode generates
-// their properties from HistoryV1 using Category/Extension code generation.
+// their properties from the current model using Category/Extension code generation.
 
 @objc(HistoryScopeRecord)
 final class HistoryScopeRecord: NSManagedObject, HistoryManagedRecord {
@@ -18,16 +18,20 @@ final class HistoryScopeRecord: NSManagedObject, HistoryManagedRecord {
     func generationUUID() throws -> UUID { try uuid(generationID) }
 }
 
-@objc(HistoryTransactionRecord)
-final class HistoryTransactionRecord: NSManagedObject, HistoryManagedRecord {
-}
-
-@objc(HistoryMemberRecord)
-final class HistoryMemberRecord: NSManagedObject, HistoryManagedRecord {
-}
-
-@objc(HistoryGroupRecord)
-final class HistoryGroupRecord: NSManagedObject, HistoryManagedRecord {
+@objc(HistoryOperationRecord)
+final class HistoryOperationRecord: NSManagedObject, HistoryManagedRecord {
+    // Only a finalized, durably recorded operation is a retained Undo Group.
+    static func retainedGroups(in scope: UUID, matching filter: NSPredicate? = nil)
+        -> NSFetchRequest<HistoryOperationRecord> {
+        let request = fetchRequest()
+        let retained = NSPredicate(format: "%K == %@ AND %K == %@",
+            #keyPath(HistoryOperationRecord.scopeKey), scope.uuidString,
+            #keyPath(HistoryOperationRecord.stage), "accepted")
+        request.predicate = filter.map {
+            NSCompoundPredicate(andPredicateWithSubpredicates: [retained, $0])
+        } ?? retained
+        return request
+    }
 }
 
 @objc(HistoryActionRecord)

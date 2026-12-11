@@ -22,7 +22,7 @@ RELEASE = {
     "archiveSHA256": ARCHIVE_SHA256,
 }
 ROUTES = ("mac-shared", "mac-embedded", "mac-export", "ipad-17.5")
-FILES = {"History.sqlite", "History.sqlite-wal", "History.sqlite-shm", "History.sqlite.owner", "HostState.json"}
+READER_FILES = {"History.sqlite", "History.sqlite-wal", "History.sqlite-shm", "History.sqlite.owner", "HostState.json"}
 
 
 def check_digest(data, digest, name):
@@ -64,14 +64,14 @@ def verified_copies(evidence, work):
     # Ignore absolute writer paths. Only the fixed names below can enter a disposable copy.
     for route, fixture in zip(ROUTES, seal["fixtures"]):
         hashes = fixture["files"]
-        if set(hashes) != FILES | {"ConsumerReport.json"}:
+        if set(hashes) != READER_FILES | {"ConsumerReport.json"}:
             raise ValueError(f"Incomplete or unexpected seal for {route}")
         copy = work / route
         copy.mkdir()
         for name, digest in hashes.items():
             content = (evidence / route / name).read_bytes()
             check_digest(content, digest, f"{route}/{name}")
-            if name in FILES:
+            if name in READER_FILES:
                 (copy / name).write_bytes(content)
 
 

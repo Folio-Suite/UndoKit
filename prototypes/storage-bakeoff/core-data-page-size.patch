@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+diff --git a/UndoKit/Interface/Advanced/Storage/HistoryStore.swift b/UndoKit/Interface/Advanced/Storage/HistoryStore.swift
+index 239e68b..66b1d45 100644
+--- a/UndoKit/Interface/Advanced/Storage/HistoryStore.swift
++++ b/UndoKit/Interface/Advanced/Storage/HistoryStore.swift
+@@ -159,7 +159,7 @@ public struct HistoryScopeInspection: Equatable, Sendable {
+                 if access == .readOnly { return inspection }
+                 try await inspection.close()
+             }
+-            let container = try makeContainer(at: url, readOnly: false)
++            let container = try makeContainer(at: url, readOnly: false, openingMode: opening.mode)
+             let store = HistoryStore(url: url, workingIdentity: opening.workingIdentity,
+                                      storeIdentity: UUID(), access: access, limits: opening.limits,
+                                      container: container, lockDescriptor: descriptor)
+diff --git a/UndoKit/Modules/Storage/HistoryStoreStorage.swift b/UndoKit/Modules/Storage/HistoryStoreStorage.swift
+index 705e982..3a59ada 100644
+--- a/UndoKit/Modules/Storage/HistoryStoreStorage.swift
++++ b/UndoKit/Modules/Storage/HistoryStoreStorage.swift
+@@ -230,7 +230,7 @@ extension HistoryStore {
+         limits.maxRecoveryPlans > 0 && limits.maxRecoveryPlans <= 1_024
+     }
+
+-    static func makeContainer(at url: URL, readOnly: Bool) throws -> NSPersistentContainer {
++    static func makeContainer(at url: URL, readOnly: Bool, openingMode: HistoryOpenMode = .existing) throws -> NSPersistentContainer {
+         #if SWIFT_PACKAGE
+         let bundle = Bundle.module
+         #else
+@@ -250,6 +250,12 @@ extension HistoryStore {
+         description.shouldAddStoreAsynchronously = false
+         description.shouldMigrateStoreAutomatically = false
+         description.shouldInferMappingModelAutomatically = false
++        // Creation-only benchmark switch; subsequent openings inherit the on-disk layout.
++        if case .create = openingMode,
++           let size = ProcessInfo.processInfo.environment["UNDOKIT_BAKEOFF_PAGE_SIZE"],
++           ["4096", "8192", "16384"].contains(size) {
++            description.setOption(["page_size": size] as NSDictionary, forKey: NSSQLitePragmasOption)
++        }
+         if readOnly { description.setOption(true as NSNumber, forKey: NSReadOnlyPersistentStoreOption) }
+         container.persistentStoreDescriptions = [description]
+         var loadError: Error?
+diff --git a/prototypes/storage-bakeoff/Sources/Bakeoff/Probe.swift b/prototypes/storage-bakeoff/Sources/Bakeoff/Probe.swift
+index 68111d2..1fad6cd 100644
+--- a/prototypes/storage-bakeoff/Sources/Bakeoff/Probe.swift
++++ b/prototypes/storage-bakeoff/Sources/Bakeoff/Probe.swift
+@@ -52,6 +52,15 @@ struct Probe {
+         let mode = args[2], directory = URL(fileURLWithPath: args[3], isDirectory: true)
+         let root = directory.appendingPathComponent("history", isDirectory: true)
+         if mode == "seed" { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
++        if mode == "readonly-check" {
++            let store = try await HistoryStore.open(at: root.appendingPathComponent("History.sqlite"),
++                workingIdentity: benchWorking, mode: .existing, access: .readOnly)
++            let rows = try store.historyPage(scope: benchScope, limit: depth)
++            guard rows.count == depth else { throw BenchError("Unexpected read-only row count") }
++            try await store.close()
++            print("{\"valueVerified\":true}")
++            return
++        }
+         let start = DispatchTime.now().uptimeNanoseconds
+         let host = try BenchHost(url: directory.appendingPathComponent("host.sqlite"), create: mode == "seed",
+                                  stopAfterHostCommit: mode == "crash")

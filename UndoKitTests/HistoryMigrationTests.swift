@@ -32,6 +32,8 @@ import XCTest
         try await HistoryStore.migrate(from: source, to: dest, workingIdentity: Fixture.working)
         XCTAssertEqual(try Data(contentsOf: dest), published)
         try assertOriginalsRetired(originals, source: source)
+        // After adoption, ordinary reopening and grouped Undo/Redo use the new store alone.
+        try FileManager.default.removeItem(at: source.appendingPathExtension("retired"))
         try await Check.verifySettled(at: dest, domain: dir)
     }
 

@@ -121,7 +121,8 @@ There is no promised migration from `0.1.0` or experimental stores. Unsupported
 stores are preserved and refused. The published `0.2.0` baseline establishes the
 supported persisted-history contract. This development version upgrades that
 format explicitly, validates the replacement and automatically archives the old
-history. See the [migration and recovery instructions](docs/history-compatibility.md#migration-and-continuity-promises).
+history. See the [migration and recovery instructions](docs/history-compatibility.md#migration-and-continuity-promises)
+and [when to delete the retired archive](docs/history-compatibility.md#when-to-delete-a-retired-archive).
 
 Use [GitHub Issues](https://github.com/Folio-Suite/UndoKit/issues) with a small
 sanitized reproduction and version/source, route, architecture, OS and tooling.

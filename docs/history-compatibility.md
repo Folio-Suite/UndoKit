@@ -64,9 +64,8 @@ and any WAL, shared memory or rollback journal together, byte-for-byte, in a
 sibling directory named after the original file with `.retired` appended. Only
 then does it remove those files from their active paths. Leave the archive paired
 with the corresponding pre-upgrade document if you need to restore the old app.
-Allow temporary room for the source snapshot and converted history, and permanent
-room for the retired original. An archive kept inside an iCloud Drive document
-can also transfer with that document.
+Allow room for the source snapshot and converted history during migration, and
+for the retired original until cleanup.
 
 Retry an interrupted handoff with the same paths and working identity. The
 replacement carries the fingerprints of its source. UndoKit refuses unrelated
@@ -76,6 +75,28 @@ The host continues to own its document format, file coordination and choice of
 active history URL. Unknown formats, including unsupported experimental models,
 remain untouched. If a legacy payload already disagrees with the checksum stored
 by 0.2.0, migration refuses it and leaves the original active.
+
+### When to delete a `.retired` archive
+
+For an original file named `History.sqlite`, UndoKit creates a sibling folder
+named `History.sqlite.retired`. Keep the whole folder while migration is in
+progress or awaiting a retry. It contains the pre-upgrade history. To return to
+that point with 0.2.0, restore a copy of its contents together with the matching
+pre-upgrade host document and resources. Later edits exist only in the newer
+document and history. The migration tests exercised this restore with the
+published 0.2.0 framework. [Rollback verification](../scripts/migration/README.md)
+
+The host can remove this specific folder once migration has returned
+successfully, a normal session has reopened the new history with the document's
+receipts, and the host has durably switched to that history URL for future opens.
+Keep the archive longer if you still want the rollback point. Once it is gone,
+open the new history directly on subsequent launches. Retrying the migration
+uses the archive to verify the handoff.
+
+Remove the **entire archive folder** under the host's usual document file
+coordination. In iCloud Drive, that deletion syncs to other devices. Confirm the
+upgraded document is usable wherever the old copy is still needed, or preserve
+a separate copy of the matched pre-upgrade document and history first.
 
 The published `0.2.0` beta establishes the supported persisted-history baseline.
 Patches preserve public source

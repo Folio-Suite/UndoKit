@@ -33,6 +33,18 @@ same paths after interruption. Open the destination with the document's existing
 receipts before accepting edits. The host retains its document format, codecs
 and resources.
 
+### Cleaning up after migration
+
+Keep the entire `.retired` folder through any migration retry. It can restore
+the pre-upgrade history when paired with the host document and resources from
+the same point in time. It contains no later edits.
+
+Once migration succeeds, the document reopens with its receipts, and the app
+has saved the new history location, the host can delete that specific folder
+when it no longer needs the rollback point. Use the document's normal file
+coordination. Deleting an archive in iCloud Drive also removes it on other
+synced devices. Future launches should open the new history directly.
+
 ## Release identity and evidence
 
 A published release uses an immutable plain three-part annotated tag, matching

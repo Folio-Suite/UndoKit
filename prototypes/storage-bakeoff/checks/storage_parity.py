@@ -178,7 +178,7 @@ def writer_lock(exe, fixture):
     return {"contender":contender, "owner":json.loads(stdout), "freshOwner":run(exe,"recover",fixture)}
 
 
-def check(layout, exes, root, published):
+def check(layout, exes, root, published, *, inspect_store=inspect):
     exe = exes[layout]
     directory = root / (layout+"-fixtures")
     directory.mkdir()
@@ -189,7 +189,7 @@ def check(layout, exes, root, published):
     results = {}
     first = fixture("domain-commit")
     host_exit = run(exe,"crash-host",first,77)
-    before = inspect(layout,first)
+    before = inspect_store(layout,first)
     assert before["stage"] == "deliveryStarted" and not before["effects"] and before["inputRows"] > 0
     host = digest(first / "host.json")
     results["exitAfterDomainCommit"] = {"interruption":host_exit, "pending":before,
@@ -200,7 +200,7 @@ def check(layout, exes, root, published):
     pending = fixture("accepted-evidence")
     stage_exit = run(exe,"crash-acceptance",pending,78)
     assert (pending / "History.sqlite-wal").stat().st_size > 0
-    before = inspect(layout,pending)
+    before = inspect_store(layout,pending)
     assert before["stage"] == "acceptancePending" and before["effects"] and before["inputRows"] > 0
     results["pendingCorruption"] = corrupt(layout,exe,pending)
     for other, reader in exes.items():
@@ -214,7 +214,7 @@ def check(layout, exes, root, published):
     host = digest(pending / "host.json")
     foreign = run(exe,"foreign-prune",pending)
     ready = run(exe,"recover",pending)
-    after = inspect(layout,pending)
+    after = inspect_store(layout,pending)
     assert after["stage"] == "accepted" and after["effects"] == before["effects"] and after["inputRows"] == 0
     assert digest(pending / "host.json") == host
     results["publishedCorruption"] = committed_corruption(layout,exe,pending)

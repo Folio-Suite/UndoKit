@@ -41,7 +41,7 @@ private func accepted(_ result: HistoryResult) throws -> HistoryReceipt {
     var suspended: Bool { engine.snapshot.isSuspended }
     #endif
 
-    init(_ directory: URL, create: Bool, foreign: Bool = false, stageCrash: Bool = false,
+    init(_ directory: URL, create: Bool, foreign: Bool = false, crashStage: String? = nil,
          identitiesOnly: Bool = false, publishedIDs: Bool = false, recordingOffFixture: Bool = false) async throws {
         let url = directory.appendingPathComponent("History.sqlite")
         let scope = publishedIDs ? UUID(uuidString: "02A65AD2-FBDD-40C8-82B5-479D50FB475B")! :
@@ -55,7 +55,7 @@ private func accepted(_ result: HistoryResult) throws -> HistoryReceipt {
         #if DIRECT_ENGINE_PARITY
         engine = try await DirectStore.open(url: url, create: create, scope: scope, working: working,
                                             host: host, limits: limits, acceptedTokens: host.tokens,
-                                            onCommit: { if stageCrash && $0 == "acceptancePending" { _exit(78) } })
+                                            onCommit: { if $0 == crashStage { _exit($0 == "prepared" ? 76 : 78) } })
         #else
         let newFile = !FileManager.default.fileExists(atPath: url.path)
         let mode: HistoryOpenMode = create && newFile ? .create : .existing
@@ -64,12 +64,13 @@ private func accepted(_ result: HistoryResult) throws -> HistoryReceipt {
             if !create { try inspected.validateHostReceipts(for: scope, acceptedTokens: host.tokens) }
         }
         engine = try await core.openScope(scope, mode: create ? .create : .existing, host: host)
-        if stageCrash {
+        if let crashStage {
             _ = NotificationCenter.default.addObserver(forName: .NSManagedObjectContextDidSave,
                                                          object: nil, queue: nil) { event in
                 let updated = event.userInfo?[NSUpdatedObjectsKey] as? Set<NSManagedObject> ?? []
-                if updated.contains(where: { $0.entity.name == "HistoryOperationRecord" &&
-                    $0.value(forKey: "stage") as? String == "acceptancePending" }) { _exit(78) }
+                let inserted = event.userInfo?[NSInsertedObjectsKey] as? Set<NSManagedObject> ?? []
+                if updated.union(inserted).contains(where: { $0.entity.name == "HistoryOperationRecord" &&
+                    $0.value(forKey: "stage") as? String == crashStage }) { _exit(crashStage == "prepared" ? 76 : 78) }
             }
         }
         #endif
@@ -78,6 +79,32 @@ private func accepted(_ result: HistoryResult) throws -> HistoryReceipt {
     static func ref(_ scope: UUID) -> HistoryObjectReference {
         HistoryObjectReference(storeID: resourceStore, objectKey: scope.uuidString, versionKey: "1")
     }
+
+    static let sharedReferences = [
+        HistoryObjectReference(storeID: fixed(6), objectKey: "same", versionKey: nil),
+        HistoryObjectReference(storeID: fixed(6), objectKey: "same", versionKey: "2"),
+        HistoryObjectReference(storeID: fixed(6), objectKey: "zzz", versionKey: nil),
+        HistoryObjectReference(storeID: fixed(7), objectKey: "same", versionKey: nil)
+    ]
+
+    #if !DIRECT_ENGINE_PARITY
+    func checkResourcePages(count: Int) throws {
+        for id in [fixed(6), fixed(7), fixed(8)] {
+            var cursor: HistoryObjectReference?
+            var seen: [HistoryObjectReference] = []
+            repeat {
+                let page = try core.requiredObjects(in: id, after: cursor, limit: 1)
+                try requireParity(page.objects.count <= 1 && page.objects.allSatisfy { $0.referenceCount == count },
+                                  "Wrong grouped reference count")
+                seen += page.objects.map(\.reference)
+                cursor = page.nextCursor
+                try requireParity(seen.count <= Self.sharedReferences.count, "Resource cursor loop")
+            } while cursor != nil
+            let expected = Self.sharedReferences.filter { $0.storeID == id }
+            try requireParity(seen == expected, "Missing, duplicated, or out-of-order resource")
+        }
+    }
+    #endif
 
     func entries() throws -> [HistoryEntry] {
         #if DIRECT_ENGINE_PARITY
@@ -148,24 +175,37 @@ private func accepted(_ result: HistoryResult) throws -> HistoryReceipt {
             }
             return
         }
-        let create = ["crash-host", "crash-acceptance", "foreign-prune", "seed", "reject", "off", "unknown", "prune", "owner"].contains(phase)
-        let blockedLookup = ["suspended","corrupt","recover","traverse","retry-pruned","off-reopen","race-cold"].contains(phase)
+        let create = ["crash-host", "crash-acceptance", "foreign-prune", "seed", "reject", "off", "unknown", "prune", "owner", "off-crash-acceptance", "resource-crash-acceptance", "resource-foreign", "crash-prepared"].contains(phase)
+        let blockedLookup = ["suspended","corrupt","recover","traverse","retry-pruned","off-reopen","race-cold","probe-pending"].contains(phase)
         let s: Store
         do {
-            s = try await Store(root, create: create, foreign: phase == "foreign-prune",
-                                stageCrash: phase == "crash-acceptance", identitiesOnly: blockedLookup,
-                                recordingOffFixture: phase == "off" || phase == "off-reopen")
+            s = try await Store(root, create: create, foreign: phase == "foreign-prune" || phase == "resource-foreign",
+                                crashStage: phase == "crash-prepared" ? "prepared" : (phase.hasSuffix("crash-acceptance") ? "acceptancePending" : nil), identitiesOnly: blockedLookup,
+                                recordingOffFixture: phase.hasPrefix("off"))
         } catch let failure as HistoryFailure where phase == "corrupt" && failure.cause == .corruptHistory {
             print("{\"verified\":true,\"corruptOpenRefused\":true}")
             return
         }
         let h = s.host
+        if phase.hasPrefix("resource-") { h.additionalResources = Store.sharedReferences }
         let group = request(10, [4,7])
         switch phase {
-        case "crash-host","crash-acceptance":
+        case "crash-prepared","crash-host","crash-acceptance","off-crash-acceptance","resource-crash-acceptance":
+            if phase == "off-crash-acceptance" { try s.recordingOff() }
             h.stopAfterDomainCommit = phase == "crash-host"
             _ = await s.engine.submit(group)
             throw ParityError("Did not interrupt the write")
+        case "cancelled-preparation":
+            try requireParity(!s.suspended && !s.readyToUndo && !s.readyToRedo && (try s.entries()).isEmpty,
+                              "Prepared command survived as a usable inverse")
+            guard case .failure(let failure) = await s.engine.submit(group), failure.cause == .busy else {
+                throw ParityError("Retry redelivered a cancelled preparation")
+            }
+            try requireParity(h.deliveries == 0 && h.document.receipts.isEmpty && h.lookups == 0, "Prepared operation reached host")
+        case "damaged-host-input":
+            try requireParity(s.suspended && !s.readyToUndo && !s.readyToRedo && (try s.entries()).isEmpty,
+                              "Damaged prepared input was published from host outcome")
+            try requireParity(h.document.value == 7 && h.document.receipts.count == 1 && h.deliveries == 0, "Damaged recovery changed host")
         case "suspended","corrupt":
             try requireParity(s.suspended && !s.readyToUndo && !s.readyToRedo && (try s.entries()).isEmpty, "Unsafe suspended group")
             try requireParity(h.deliveries == 0 && h.document.receipts.count <= 1, "Recovery delivered an edit")
@@ -191,6 +231,21 @@ private func accepted(_ result: HistoryResult) throws -> HistoryReceipt {
                               replay.groupID == group.id && h.deliveries == 0, "Retry applied the original again")
             try requireParity(phase == "recover-from-host" ? h.lookups > 0 : h.lookups == 0, "Wrong host recovery path")
             if phase == "traverse" { try await traverse(s, group) }
+        #if !DIRECT_ENGINE_PARITY
+        case "resource-foreign":
+            try s.checkResourcePages(count: 2)
+            for n in 1...5 { _ = try accepted(await s.engine.submit(request(20+n,[n]))) }
+            try s.checkResourcePages(count: 7)
+            try requireParity(try s.prune(holding: fixed(21)) == 3, "Wrong foreign pruning count")
+            try s.checkResourcePages(count: 4)
+            for storeID in [fixed(6), fixed(7)] {
+                try requireParity(try s.core.cleanupPending(for: storeID), "Missing cleanup marker")
+                do {
+                    try await s.core.withRequiredObjects(in: storeID) { _ in throw ParityError("Cleanup escaped unresolved barrier") }
+                    throw ParityError("Cleanup ran while a foreign group was pending")
+                } catch let error as HistoryFailure { try requireParity(error.cause == .unresolved, "Wrong cleanup failure") }
+            }
+        #endif
         case "foreign-prune","prune":
             if phase == "foreign-prune" {
                 try requireParity(try s.resources().contains(Store.ref(Store.mainScope)), "Foreign scope lost pending resource")
@@ -223,6 +278,15 @@ private func accepted(_ result: HistoryResult) throws -> HistoryReceipt {
                               "Indeterminate stale edit recovered without an authoritative outcome")
             try requireParity(try s.entries().map(\.groupID) == [fixed(50)] && h.document.value == 1,
                               "Indeterminate stale edit became visible")
+        case "probe-pending":
+            let visible = try s.entries().map(\.groupID)
+            let observed = !s.suspended || s.readyToUndo || !visible.isEmpty
+            let report: [String: Any] = ["verified":true, "safeRefusal":!observed && h.deliveries == 0 && h.lookups == 0,
+                "canUndo":s.readyToUndo, "suspended":s.suspended,"visibleGroups":visible.map(\.uuidString),
+                "value":h.document.value,"hostDeliveries":h.deliveries,"outcomeLookups":h.lookups]
+            try await s.close()
+            print(String(decoding: try JSONSerialization.data(withJSONObject:report,options:[.sortedKeys]),as:UTF8.self))
+            return
         case "probe-damaged-undo":
             let before = try Data(contentsOf: h.url)
             let result = await s.engine.undo()

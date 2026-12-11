@@ -36,6 +36,7 @@ func requireParity(_ passed: Bool, _ message: String) throws {
     let resource: HistoryObjectReference
     private(set) var original: Data?
     private(set) var document: Document
+    var additionalResources: [HistoryObjectReference] = []
     var deliveries = 0
     var lookups = 0
     var fullOutcomeAvailable = true
@@ -77,7 +78,7 @@ func requireParity(_ passed: Bool, _ message: String) throws {
         guard receipt.accepted else { return .rejected }
         return .accepted(receipt.members.map { member in
             HistoryEffect(memberID: member.id, undo: Self.payload(member.before), redo: Self.payload(member.after),
-                          resources: [resource])
+                          resources: [resource] + additionalResources)
         })
     }
 

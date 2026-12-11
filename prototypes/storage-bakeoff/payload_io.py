@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+"""Count retained payloads and observe SQLite journal traffic separately from timed runs."""
+
+import argparse
+import hashlib
+import json
+import shutil
+import sqlite3
+import struct
+import subprocess
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+
+def layout(seed, shared):
+    file = seed / "history/History.sqlite"
+    with sqlite3.connect(file.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
+        if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
+            raise ValueError(f"damaged seed: {file}")
+        tables = dict(db.execute("""
+            SELECT s.tbl_name, sum(d.pgsize) FROM dbstat d JOIN sqlite_schema s ON s.name=d.name
+            GROUP BY s.tbl_name ORDER BY s.tbl_name
+        """))
+        actions, = db.execute("SELECT count(*) FROM ZHISTORYACTIONRECORD").fetchone()
+        if shared:
+            bodies, payload_bytes = db.execute("SELECT count(*), sum(length(ZDATA)) FROM ZHISTORYPAYLOADRECORD").fetchone()
+            missing, = db.execute("""
+                SELECT count(*) FROM ZHISTORYACTIONRECORD a
+                LEFT JOIN ZHISTORYPAYLOADRECORD u ON a.ZUNDOBODY=u.Z_PK
+                LEFT JOIN ZHISTORYPAYLOADRECORD r ON a.ZREDOBODY=r.Z_PK
+                WHERE u.Z_PK IS NULL OR r.Z_PK IS NULL
+            """).fetchone()
+            orphan, = db.execute("""
+                SELECT count(*) FROM ZHISTORYPAYLOADRECORD p
+                WHERE NOT EXISTS (SELECT 1 FROM ZHISTORYACTIONRECORD WHERE ZUNDOBODY=p.Z_PK)
+                  AND NOT EXISTS (SELECT 1 FROM ZHISTORYACTIONRECORD WHERE ZREDOBODY=p.Z_PK)
+            """).fetchone()
+            if missing or orphan:
+                raise ValueError(f"{missing} Actions missing a body, {orphan} orphaned bodies")
+        else:
+            bodies = 2 * actions
+            payload_bytes, = db.execute("""
+                SELECT sum(length(ZUNDOPAYLOAD) + length(ZREDOPAYLOAD)) FROM ZHISTORYACTIONRECORD
+            """).fetchone()
+        return {"actions": actions, "storedBodies": bodies, "encodedBodyBytes": payload_bytes,
+                "historyFileBytes": file.stat().st_size, "allocatedBytesByTableIncludingIndexes": tables}
+
+
+def journal_pages(wal, page_bytes):
+    data = wal.read_bytes()
+    if not data:
+        return {"pagesWritten": 0, "distinctPageNumbers": 0, "commitFrames": 0, "walBytes": 0}
+    magic, version, encoded_page = struct.unpack_from(">III", data)
+    frame_size = page_bytes + 24
+    if (magic not in (0x377f0682, 0x377f0683) or version != 3007000
+            or encoded_page != page_bytes or (len(data) - 32) % frame_size):
+        raise ValueError("unexpected SQLite WAL header or incomplete frame")
+    pages = []
+    commits = 0
+    for i in range(32, len(data), frame_size):
+        page, end_size = struct.unpack_from(">II", data, i)
+        if page == 0 or data[i + 8:i + 16] != data[16:24]:
+            raise ValueError("unexpected reused frame in previously empty WAL")
+        pages.append(page)
+        commits += bool(end_size)
+    if not pages or end_size == 0:
+        raise ValueError("expected a committed WAL")
+    return {"pagesWritten": len(pages), "distinctPageNumbers": len(set(pages)),
+            "commitFrames": commits, "walBytes": len(data)}
+
+
+def observe(worker, seed, mode, args):
+    with tempfile.TemporaryDirectory(prefix="undokit-payload-io-") as temp:
+        copy = shutil.copytree(seed, Path(temp) / "fixture")
+        history = copy / "history/History.sqlite"
+        wal = history.with_name(history.name + "-wal")
+        with sqlite3.connect(history.as_uri() + "?mode=ro", uri=True) as db:
+            db.execute("BEGIN")
+            db.execute("SELECT count(*) FROM sqlite_schema").fetchone()
+            page_bytes, = db.execute("PRAGMA page_size").fetchone()
+            if db.execute("PRAGMA journal_mode").fetchone() != ("wal",) or wal.stat().st_size:
+                raise ValueError("WAL probe requires a checkpointed seed")
+            result = subprocess.check_output([worker, "core", mode, copy, str(args.depth), "1",
+                                              str(args.payload_bytes)], text=True)
+            if not json.loads(result.splitlines()[-1]).get("valueVerified"):
+                raise ValueError("worker did not verify host state")
+            return journal_pages(wal, page_bytes)
+
+
+def statements(worker, seed, args):
+    with tempfile.TemporaryDirectory(prefix="undokit-payload-sql-") as temp:
+        copy = shutil.copytree(seed, Path(temp) / "fixture")
+        run = subprocess.run([worker, "core", "trace", copy, str(args.depth), "1", str(args.payload_bytes),
+                              "-com.apple.CoreData.SQLDebug", "1"], text=True, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, check=True)
+        lines = run.stdout
+        if '"valueVerified":true' not in lines:
+            raise ValueError("unverified SQL trace")
+        counts = {}
+        for phase in ("EDIT", "UNDO"):
+            segment = lines.split(f"BAKEOFF-SQL {phase} BEGIN\n")[1].split(f"BAKEOFF-SQL {phase} END\n")[0]
+            counts[phase] = dict(Counter(line.split()[2] for line in segment.splitlines() if line.startswith("CoreData: sql: ")))
+            if not counts[phase].get("COMMIT"):
+                raise ValueError("missing SQL trace")
+        return counts
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--worker-paths", type=Path, required=True)
+    parser.add_argument("--seeds", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--depth", type=int, default=10000)
+    parser.add_argument("--payload-bytes", type=int, default=2048)
+    args = parser.parse_args()
+    workers = json.loads(args.worker_paths.read_text())
+    evidence = {"method": "Each diagnostic uses an independent copy of a checkpointed seed. An open read transaction "
+                          "pins a previously empty history WAL across the public open, operation and close. Frames "
+                          "count writes to SQLite's history journal, including repeated page numbers. SQLDebug is "
+                          "separate and traces warmed edit/Undo. Timed workloads have neither diagnostic enabled.",
+                "depth": args.depth, "payloadBytes": args.payload_bytes, "backends": {}}
+    for name in ("operation", "shared"):
+        worker = Path(workers[name])
+        seed = (args.seeds / name).resolve()
+        info = layout(seed, name == "shared")
+        if info["actions"] != args.depth:
+            raise ValueError("wrong seed depth")
+        evidence["backends"][name] = {
+            "layout": info, "workerSHA256": hashlib.sha256(worker.read_bytes()).hexdigest(),
+            "sql": statements(worker, seed, args),
+            "wal": {op: [observe(worker, seed, op, args) for _ in range(3)]
+                    for op in ("open-only", "edit-one", "undo-one")},
+        }
+    args.output.write_text(json.dumps(evidence, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

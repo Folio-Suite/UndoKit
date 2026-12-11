@@ -120,8 +120,9 @@ def observe(name, executable, args):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--stock-bin", required=True, type=Path)
-    cli.add_argument("--pointer-bin", required=True, type=Path)
+    cli.add_argument("--worker-paths", type=Path, help="read the workers from run.py --build-only JSON")
+    cli.add_argument("--stock-bin", type=Path)
+    cli.add_argument("--pointer-bin", type=Path)
     cli.add_argument("--reopen-bin", type=Path, help="include the pointer worker with the receipt fetch index")
     cli.add_argument("--read-ahead-bin", type=Path, help="include the pointer worker that hints inspection reads")
     cli.add_argument("--operation-bin", type=Path, help="include the worker with merged operation records")
@@ -133,18 +134,23 @@ def main():
     args = cli.parse_args()
     if args.depth < 3 or args.payload_bytes < 13 or args.repeats < 1:
         cli.error("expected depth >= 3, payload >= 13 bytes, and at least one observation")
-    stock, pointers = args.stock_bin.resolve(), args.pointer_bin.resolve()
-    binaries = {"core": stock, "pointers": pointers, "objects": stock}
-    if args.reopen_bin:
-        binaries["reopen"] = args.reopen_bin.resolve()
-    if args.read_ahead_bin:
-        binaries["readAhead"] = args.read_ahead_bin.resolve()
-    if args.operation_bin:
-        binaries["operation"] = args.operation_bin.resolve()
+    if args.worker_paths:
+        if any((args.stock_bin, args.pointer_bin, args.reopen_bin, args.read_ahead_bin, args.operation_bin)):
+            cli.error("--worker-paths already supplies the worker binaries")
+        binaries = {name: Path(path).resolve() for name, path in json.loads(args.worker_paths.read_text()).items()}
+        if not binaries or binaries.keys() - {"core", "pointers", "reopen", "readAhead", "operation", "shared", "objects"}:
+            cli.error("expected named bake-off workers")
+    else:
+        if not args.stock_bin or not args.pointer_bin:
+            cli.error("supply --worker-paths or both --stock-bin and --pointer-bin")
+        binaries = {name: path.resolve() for name, path in {
+            "core": args.stock_bin, "pointers": args.pointer_bin, "objects": args.stock_bin,
+            "reopen": args.reopen_bin, "readAhead": args.read_ahead_bin, "operation": args.operation_bin,
+        }.items() if path}
     hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in binaries.items()}
     libraries = {name: hashlib.sha256((path.parent / "libUndoKit.dylib").read_bytes()).hexdigest()
                  for name, path in binaries.items()}
-    if libraries["core"] == libraries["pointers"]:
+    if "core" in libraries and "pointers" in libraries and libraries["core"] == libraries["pointers"]:
         cli.error("supply workers linked to distinct stock and pointer UndoKit builds")
     models = {}
     for name, worker in binaries.items():
@@ -153,11 +159,11 @@ def main():
                         for p in sorted(bundle.rglob("*")) if p.suffix in (".mom", ".omo")}
         if not models[name]:
             cli.error(f"missing compiled model in {bundle}")
-    if args.reopen_bin and models["pointers"] == models["reopen"]:
+    if "reopen" in models and "pointers" in models and models["pointers"] == models["reopen"]:
         cli.error("the reopen worker must use the indexed model")
-    if args.read_ahead_bin and models["pointers"] != models["readAhead"]:
+    if "readAhead" in models and "pointers" in models and models["pointers"] != models["readAhead"]:
         cli.error("the read-ahead worker must use the pointer model")
-    if args.operation_bin and any(models["operation"] == model for name, model in models.items() if name != "operation"):
+    if "operation" in models and any(models["operation"] == model for name, model in models.items() if name != "operation"):
         cli.error("the operation worker must use the merged operation model")
     results = {"startedUTC": datetime.now(timezone.utc).isoformat(), "depth": args.depth,
                "payloadBytes": args.payload_bytes, "repeatsPerOperation": args.repeats,

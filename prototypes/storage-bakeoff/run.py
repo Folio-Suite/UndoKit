@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
+from itertools import permutations
 from pathlib import Path
 
 
@@ -27,6 +28,8 @@ REOPEN_PATCH = HERE / "core-data-reopen.patch"
 READ_AHEAD_PATCH = HERE / "core-data-read-ahead.patch"
 OPERATION_PATCH = HERE / "core-data-operation.patch"
 COMMAND_FIRST_PATCH = HERE / "core-data-command-first.patch"
+SHARED_PATCH = HERE / "core-data-shared-payload.patch"
+PAYLOAD_BACKENDS = ("operation", "shared", "objects")
 # Rotating the six-treatment Williams row places each backend in every slot once
 # and places every directed pair of distinct backends in adjacent slots once.
 ORDERS = tuple(
@@ -45,11 +48,13 @@ def positive(value):
 def options():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true", help="use a small verification workload")
+    parser.add_argument("--payload-sharing", action="store_true",
+                        help="compare merged Core Data, shared Action payloads and the object store")
     parser.add_argument("--output", type=Path, help="write evidence JSON here (default: stdout)")
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
     parser.add_argument("--edits", type=positive, help="edits per repeat, followed by one more Undo")
-    parser.add_argument("--repeats", type=positive, help="six-backend repeats per case (default: six balanced orders)")
+    parser.add_argument("--repeats", type=positive, help="repeats per case (default: six balanced orders)")
     parser.add_argument("--reopens", type=positive, help="fresh-process reopens per backend per repeat")
     parser.add_argument("--scratch-path", type=Path,
                         default=Path.home() / "Library/Developer/Xcode/DerivedData/UndoKit/StorageBakeoff")
@@ -57,6 +62,7 @@ def options():
     parser.add_argument("--traffic-seeds", type=Path, metavar="NEW_DIR",
                         help="retain closed seeds from the last case for separate sync traffic estimates")
     args = parser.parse_args()
+    args.orders = tuple(permutations(PAYLOAD_BACKENDS)) if args.payload_sharing else ORDERS
     args.depths = args.depths or ([8] if args.smoke else [100, 1000, 10000])
     args.payload_bytes = args.payload_bytes or ([64] if args.smoke else [64, 2048])
     args.edits = args.edits or (3 if args.smoke else 32)
@@ -109,7 +115,7 @@ def build_variant(variant, inputs, patches):
     return build(source / HERE.relative_to(REPO), variant / "build")
 
 
-def build_executables(scratch):
+def build_executables(scratch, backends):
     inputs = [REPO / "Package.swift", HERE / "Package.swift"]
     for folder in (REPO / "UndoKit", REPO / "UndoKitTests", REPO / "scripts/scale/Workload",
                    REPO / "scripts/scale/Probe", HERE / "Sources"):
@@ -119,21 +125,26 @@ def build_executables(scratch):
     digest = hashlib.sha256(POINTER_PATCH.read_bytes())
     for path in inputs:
         digest.update(str(path.relative_to(REPO)).encode() + b"\0" + bytes.fromhex(sha256(path)))
-    pointer_dir = scratch / "pointer-variants" / digest.hexdigest()
     stock = build(HERE, scratch / "stock")
-    exes = {"core": stock, "pointers": build_variant(pointer_dir, inputs, [POINTER_PATCH])}
+    exes = {"core": stock, "objects": stock}
+    operation = [READ_AHEAD_PATCH, OPERATION_PATCH, COMMAND_FIRST_PATCH]
     variants = {
+        "pointers": [],
         "reopen": [REOPEN_PATCH],
         "readAhead": [READ_AHEAD_PATCH],
-        "operation": [READ_AHEAD_PATCH, OPERATION_PATCH, COMMAND_FIRST_PATCH],
+        "operation": operation,
+        "shared": [*operation, SHARED_PATCH],
     }
     for name, patches in variants.items():
+        if name not in backends:
+            continue
         variant_digest = digest.copy()
         for patch in patches:
             variant_digest.update(patch.read_bytes())
-        variant_dir = scratch / f"{name}-variants" / variant_digest.hexdigest()
+        cache_name = "pointer" if name == "pointers" else name
+        variant_dir = scratch / f"{cache_name}-variants" / variant_digest.hexdigest()
         exes[name] = build_variant(variant_dir, inputs, [POINTER_PATCH, *patches])
-    return {**exes, "objects": stock}
+    return {name: exes[name] for name in backends}
 
 
 def environment(exes):
@@ -141,8 +152,13 @@ def environment(exes):
               COMMAND_FIRST_PATCH,
               *sorted((HERE / "Sources").rglob("*.swift"))]
     artifacts = {}
-    for name in ("core", "pointers", "reopen", "readAhead", "operation"):
-        exe = exes[name]
+    if "shared" in exes:
+        inputs.append(SHARED_PATCH)
+    backend_build = {name: "core" if name == "objects" else name for name in exes}
+    for backend, exe in exes.items():
+        name = backend_build[backend]
+        if name in artifacts:
+            continue
         model = exe.parent / "UndoKit_UndoKit.bundle"
         compiled = sorted(p for p in model.rglob("*") if p.suffix in (".mom", ".omo"))
         if not compiled:
@@ -156,7 +172,7 @@ def environment(exes):
         "workingTreeStatus": output("git", "status", "--porcelain=v1", "--untracked-files=all").splitlines(),
         "productionTree": output("git", "rev-parse", "HEAD:UndoKit"),
         "sourceSHA256": {str(p.relative_to(HERE)): sha256(p) for p in inputs},
-        "artifacts": artifacts, "backendBuild": {name: "core" if name == "objects" else name for name in BACKENDS},
+        "artifacts": artifacts, "backendBuild": backend_build,
         "build": "release", "compiler": output("swift", "--version"),
         "xcode": output("xcodebuild", "-version"), "os": output("sw_vers", "-productVersion"),
         "osBuild": output("sw_vers", "-buildVersion"), "arch": platform.machine(),
@@ -236,7 +252,7 @@ def verify_recovery(exes, backend):
             change = """UPDATE events SET command=? WHERE seq=(SELECT seq FROM events WHERE stage='accepted'
                         ORDER BY seq LIMIT 1 OFFSET 1)"""
         else:
-            table = "ZHISTORYOPERATIONRECORD" if backend == "operation" else "ZHISTORYTRANSACTIONRECORD"
+            table = "ZHISTORYOPERATIONRECORD" if backend in ("operation", "shared") else "ZHISTORYTRANSACTIONRECORD"
             change = f"""UPDATE {table} SET ZCOMMANDID=?, Z_OPT=Z_OPT+1
                          WHERE Z_PK=(SELECT Z_PK FROM {table} WHERE ZSTAGE='accepted'
                          ORDER BY ZSEQUENCE LIMIT 1 OFFSET 1)"""
@@ -285,7 +301,8 @@ def summary(samples):
 
 def measure_case(exes, directory, case_index, depth, size, args):
     result = {"depth": depth, "payloadBytes": size, "backends": {}}
-    first_order = ORDERS[case_index % len(ORDERS)]
+    orders = args.orders
+    first_order = orders[case_index % len(orders)]
     result["seedOrder"] = first_order
     for name in first_order:
         seed = directory / name
@@ -294,7 +311,7 @@ def measure_case(exes, directory, case_index, depth, size, args):
         result["backends"][name] = {"seedFootprint": footprint(seed), "runs": []}
 
     for i in range(args.repeats):
-        order = ORDERS[(case_index + i) % len(ORDERS)]
+        order = orders[(case_index + i) % len(orders)]
         print(f"Depth {depth}, {size} bytes, repeat {i + 1}/{args.repeats}: {' then '.join(order)}",
               file=sys.stderr, flush=True)
         with tempfile.TemporaryDirectory(dir=directory) as tmp:
@@ -309,7 +326,7 @@ def measure_case(exes, directory, case_index, depth, size, args):
                     "closedFootprint": footprint(fixture), "reopenNS": [], "reopenOrder": [],
                 })
             for j in range(args.reopens):
-                reopen_order = ORDERS[(case_index + i + j) % len(ORDERS)]
+                reopen_order = orders[(case_index + i + j) % len(orders)]
                 for position, name in enumerate(reopen_order):
                     # Reopen's untimed semantic check changes the copy. Always start the
                     # next fresh process from the untouched, partially undone fixture.
@@ -330,7 +347,7 @@ def measure_case(exes, directory, case_index, depth, size, args):
 
 def main():
     args = options()
-    exes = build_executables(args.scratch_path.expanduser().resolve())
+    exes = build_executables(args.scratch_path.expanduser().resolve(), args.orders[0])
     if args.build_only:
         print(json.dumps({name: str(exe) for name, exe in exes.items()}))
         return
@@ -340,13 +357,13 @@ def main():
                      "editsPerRepeat": args.edits, "undosPerRepeat": args.edits + 1,
                      "pairedRepeats": args.repeats, "freshReopensPerRepeat": args.reopens},
         "method": "Each backend seeds once per case. Each repeat measures edits then Undo on an independent "
-                  "copy. All six backends finish before fresh-process reopen measurements, each on its own "
-                  "copy. Measurement order cycles through a balanced six-row Williams design. Reopen order rotates by sample "
+                  "copy. All backends finish before fresh-process reopen measurements, each on its own "
+                  "copy. Measurement order cycles through six balanced orders. Reopen order rotates by sample "
                   "and repeat. All file copying and process "
                   "launches are outside timers. OS and filesystem caches are warm or uncontrolled. "
                   "Footprints are logical file lengths after process exit. Medians pool raw samples "
                   "per operation and case, with nearest-rank p95.",
-        "correctness": {name: verify_recovery(exes, name) for name in BACKENDS},
+        "correctness": {name: verify_recovery(exes, name) for name in exes},
         "cases": [],
     }
     for depth in args.depths:

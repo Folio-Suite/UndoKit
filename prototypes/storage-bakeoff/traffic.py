@@ -88,7 +88,7 @@ def differences(before, after):
 
 
 def observe(name, executable, args):
-    route = "objects" if name == "objects" else "core"
+    route = name if name in ("objects", "direct") else "core"
 
     def run(phase, fixture):
         command = [str(executable), route, phase, str(fixture), str(args.depth), "1", str(args.payload_bytes)]
@@ -139,7 +139,7 @@ def main():
             cli.error("--worker-paths already supplies the worker binaries")
         binaries = {name: Path(path).resolve() for name, path in json.loads(args.worker_paths.read_text()).items()}
         if not binaries or binaries.keys() - {"core", "pointers", "reopen", "readAhead", "operation", "shared",
-                                               "inline", "links", "digests", "packed", "packedDigests", "staged", "objects"}:
+                                               "inline", "links", "digests", "packed", "packedDigests", "staged", "objects", "direct"}:
             cli.error("expected named bake-off workers")
     else:
         if not args.stock_bin or not args.pointer_bin:

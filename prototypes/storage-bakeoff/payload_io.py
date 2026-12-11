@@ -99,7 +99,18 @@ def journal_pages(wal, page_bytes):
             "commitFrames": commits, "walBytes": len(data)}
 
 
-def observe(worker, seed, mode, args, edits=1):
+def physical_schema(seed):
+    path = seed / "history/History.sqlite"
+    with sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
+        if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
+            raise ValueError(f"Damaged seed: {path}")
+        tables = {name: [col for col, in db.execute("SELECT name FROM pragma_table_info(?) ORDER BY cid", (name,))]
+                  for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name")}
+        indexes = [name for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='index' ORDER BY name")]
+        return {"tables": tables, "indexes": indexes, "historyFileBytes": path.stat().st_size}
+
+
+def observe(worker, seed, mode, args, edits=1, route="core"):
     with tempfile.TemporaryDirectory(prefix="undokit-payload-io-") as temp:
         copy = shutil.copytree(seed, Path(temp) / "fixture")
         history = copy / "history/History.sqlite"
@@ -110,14 +121,22 @@ def observe(worker, seed, mode, args, edits=1):
             page_bytes, = db.execute("PRAGMA page_size").fetchone()
             if db.execute("PRAGMA journal_mode").fetchone() != ("wal",) or wal.stat().st_size:
                 raise ValueError("WAL probe requires a checkpointed seed")
-            result = subprocess.check_output([worker, "core", mode, copy, str(args.depth), str(edits),
+            result = subprocess.check_output([worker, route, mode, copy, str(args.depth), str(edits),
                                               str(args.payload_bytes)], text=True)
             report = json.loads(result.splitlines()[-1])
             if not report.get("valueVerified"):
                 raise ValueError("worker did not verify host state")
-            if mode == "measure" and (len(report["editNS"]) != edits or len(report["undoNS"]) != edits + 1):
-                raise ValueError("worker did not complete the requested edit and Undo burst")
-            return journal_pages(wal, page_bytes)
+            result = journal_pages(wal, page_bytes)
+            if mode in ("measure", "journal-session"):
+                if len(report["editNS"]) != edits or len(report["undoNS"]) != edits + 1:
+                    raise ValueError("worker did not complete the requested edit and Undo burst")
+            if mode == "journal-session":
+                opened, edited, undone = report["walSizeAfterOpenEditsUndos"]
+                if not 0 <= opened < edited < undone <= result["walBytes"]:
+                    raise ValueError("expected monotonic pinned journal positions")
+                result.update(openBytes=opened, editBytes=edited-opened, undoBytes=undone-edited,
+                              closeBytes=result["walBytes"]-undone)
+            return result
 
 
 def writes_by_stage(statements):
@@ -182,26 +201,32 @@ def main():
         evidence["sqlMethod"] = ("Four successive commits containing history-row writes mark prepare, delivery start, "
                                  "acceptance and finalization. SQLDebug prints parameterized statements, including "
                                  "unpopulated columns in INSERT statements. The independent WAL probe measures bytes.")
-    for name in (k for k in workers if k in ("operation", "shared", "inline", "links", "digests", "packed", "packedDigests", "staged")):
+    for name in (k for k in workers if k in ("operation", "shared", "inline", "links", "digests", "packed", "packedDigests", "staged", "direct")):
         worker = Path(workers[name])
         seed = (args.seeds / name).resolve()
-        info = layout(seed, name not in ("operation", "inline", "packed", "staged"), name in ("digests", "packedDigests"),
-                      name in ("packed", "packedDigests"))
-        if info["actions"] != args.depth:
-            raise ValueError("wrong seed depth")
-        evidence["backends"][name] = {
-            "layout": info, "workerSHA256": hashlib.sha256(worker.read_bytes()).hexdigest(),
-            "sql": statements(worker, seed, args, trace_stages="staged" in workers),
-            "wal": {op: [observe(worker, seed, op, args) for _ in range(3)]
+        route = "direct" if name == "direct" else "core"
+        result = {
+            "workerSHA256": hashlib.sha256(worker.read_bytes()).hexdigest(),
+            "wal": {op: [observe(worker, seed, op, args, route=route) for _ in range(3)]
                     for op in ("open-only", "edit-one", "undo-one")},
         }
+        if "direct" in workers:
+            result["physicalSchema"] = physical_schema(seed)
+        if name != "direct":
+            result["layout"] = layout(seed, name not in ("operation", "inline", "packed", "staged"),
+                                      name in ("digests", "packedDigests"), name in ("packed", "packedDigests"))
+            if result["layout"]["actions"] != args.depth:
+                raise ValueError("wrong seed depth")
+            result["sql"] = statements(worker, seed, args, trace_stages="staged" in workers)
+        evidence["backends"][name] = result
     if args.burst_edits:
         names = tuple(evidence["backends"])
         burst = {"edits": args.burst_edits, "undos": args.burst_edits + 1, "runs": []}
         for repeat in range(3):
             order = names if repeat % 2 == 0 else names[::-1]
             journal = {name: observe(Path(workers[name]), (args.seeds / name).resolve(),
-                                    "measure", args, edits=args.burst_edits) for name in order}
+                                    "journal-session" if "direct" in workers else "measure", args, edits=args.burst_edits,
+                                    route="direct" if name == "direct" else "core") for name in order}
             burst["runs"].append({"order": order, "journal": journal})
         evidence["sessionWAL"] = burst
     args.output.write_text(json.dumps(evidence, indent=2) + "\n")

@@ -41,12 +41,13 @@ struct Probe {
         let tracing = args.count == 9 && args[2] == "trace" && Array(args.suffix(2)) == ["-com.apple.CoreData.SQLDebug", "1"]
         guard (args.count == 7 || tracing), let depth = Int(args[4]), depth >= 2, let edits = Int(args[5]), edits >= 1,
               let bytes = Int(args[6]), bytes >= 13 else {
-            throw BenchError("Bakeoff core|objects seed|measure|reopen <directory> <depth>=2+ <edits>=1+ <bytes>=13+")
+            throw BenchError("Bakeoff core|objects|direct seed|measure|reopen <directory> <depth>=2+ <edits>=1+ <bytes>=13+")
         }
         let type: any BenchHistory.Type
         switch args[1] {
         case "core": type = CoreHistory.self
         case "objects": type = ObjectHistory.self
+        case "direct": type = DirectHistory.self
         default: throw BenchError("Unknown backend")
         }
         let mode = args[2], directory = URL(fileURLWithPath: args[3], isDirectory: true)
@@ -120,10 +121,20 @@ struct Probe {
             try await session.redo()
             try verify(host, value: field(depth + 1, bytes: bytes), count: depth + 8)
             guard (session.canUndo, session.canRedo) == (true, false) else { throw BenchError("Branch traversal") }
-        case "measure":
+        case "measure", "journal-session":
             guard availability == (true, false) else { throw BenchError("Initial position") }
             try verify(host, value: field(depth, bytes: bytes), count: depth)
             var editNS: [UInt64] = [], undoNS: [UInt64] = []
+            var journal: [Int] = []
+            func sampleJournal() throws {
+                guard mode == "journal-session" else { return }
+                let file = root.appendingPathComponent("History.sqlite-wal")
+                guard let bytes = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+                    throw BenchError("Missing pinned history journal")
+                }
+                journal.append(bytes)
+            }
+            try sampleJournal()
             for i in 1...edits {
                 let value = field(depth + i, bytes: bytes)
                 let tick = DispatchTime.now().uptimeNanoseconds
@@ -131,15 +142,18 @@ struct Probe {
                 editNS.append(DispatchTime.now().uptimeNanoseconds - tick)
                 try verify(host, value: value, count: depth + i)
             }
+            try sampleJournal()
             for i in 1...(edits + 1) {
                 let tick = DispatchTime.now().uptimeNanoseconds
                 try await session.undo()
                 undoNS.append(DispatchTime.now().uptimeNanoseconds - tick)
                 try verify(host, value: field(depth + edits - i, bytes: bytes), count: depth + edits + i)
             }
+            try sampleJournal()
             guard (session.canUndo, session.canRedo) == (true, true) else { throw BenchError("Measured position") }
             json["editNS"] = editNS
             json["undoNS"] = undoNS
+            if !journal.isEmpty { json["walSizeAfterOpenEditsUndos"] = journal }
         case "reopen":
             guard availability == (true, true) else { throw BenchError("Reopened position") }
             let count = depth + 2 * edits + 1

@@ -67,6 +67,8 @@ def options():
                             help="include compact inline effects in the comparison of corrected stores")
     comparison.add_argument("--staged-actions", action="store_true",
                             help="compare inline effects copied at finalization or stored once at acceptance")
+    comparison.add_argument("--direct-sqlite", action="store_true",
+                            help="compare staged Core Data and direct SQLite using the same Release process image")
     parser.add_argument("--output", type=Path, help="write evidence JSON here (default: stdout)")
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
@@ -86,10 +88,12 @@ def options():
         args.orders = tuple(tuple(COMPACT_BACKENDS[(i + j) % 4] for j in (0, 1, 3, 2)) for i in range(4))
     if args.staged_actions:
         args.orders = (("inline", "staged"), ("staged", "inline"))
+    if args.direct_sqlite:
+        args.orders = (("staged", "direct"), ("direct", "staged"))
     args.depths = args.depths or ([8] if args.smoke else [100, 1000, 10000])
     args.payload_bytes = args.payload_bytes or ([64] if args.smoke else [64, 2048])
     args.edits = args.edits or (3 if args.smoke else 32)
-    default_repeats = 8 if args.compact_payloads or args.staged_actions else len(ORDERS)
+    default_repeats = 8 if args.compact_payloads or args.staged_actions or args.direct_sqlite else len(ORDERS)
     args.repeats = args.repeats or (2 if args.smoke else default_repeats)
     args.reopens = args.reopens or (1 if args.smoke else 5)
     if min(args.depths) < 3:
@@ -179,6 +183,8 @@ def build_executables(scratch, backends):
         cache_name = "pointer" if name == "pointers" else name
         variant_dir = scratch / f"{cache_name}-variants" / variant_digest.hexdigest()
         exes[name] = build_variant(variant_dir, inputs, [POINTER_PATCH, *patches])
+    if "direct" in backends:
+        exes["direct"] = exes["staged"]
     return {name: exes[name] for name in backends}
 
 
@@ -193,7 +199,7 @@ def environment(exes):
         inputs.append(FAMILY_PATCH)
     if "digests" in exes or "packedDigests" in exes:
         inputs.append(DIGEST_PATCH)
-    if "inline" in exes or "packed" in exes:
+    if "inline" in exes or "packed" in exes or "staged" in exes:
         inputs.append(INLINE_FAMILY_PATCH)
     if "packed" in exes or "staged" in exes:
         inputs.append(INLINE_PRUNE_PATCH)
@@ -206,6 +212,8 @@ def environment(exes):
     if "packedDigests" in exes:
         inputs.append(POOLED_PACKED_PATCH)
     backend_build = {name: "core" if name == "objects" else name for name in exes}
+    if "direct" in exes:
+        backend_build["direct"] = "staged"
     for backend, exe in exes.items():
         name = backend_build[backend]
         if name in artifacts:
@@ -232,7 +240,7 @@ def environment(exes):
 
 
 def worker_command(exes, backend, phase, directory, depth, edits, size):
-    selector = "objects" if backend == "objects" else "core"
+    selector = backend if backend in ("objects", "direct") else "core"
     return [str(exes[backend]), selector, phase, str(directory), str(depth), str(edits), str(size)]
 
 
@@ -299,7 +307,10 @@ def verify_recovery(exes, backend):
         # Preserve the complete host document and change only an interior accepted
         # history identity on a closed copy, independently of the host-side controls.
         divergent_history = shutil.copytree(a, root / "history-middle")
-        if backend == "objects":
+        if backend == "direct":
+            change = """UPDATE op SET command=? WHERE (scope,seq)=(SELECT scope,seq FROM op
+                        WHERE stage='accepted' ORDER BY seq LIMIT 1 OFFSET 1)"""
+        elif backend == "objects":
             change = """UPDATE events SET command=? WHERE seq=(SELECT seq FROM events WHERE stage='accepted'
                         ORDER BY seq LIMIT 1 OFFSET 1)"""
         else:
@@ -423,7 +434,7 @@ def main():
             with tempfile.TemporaryDirectory(prefix="undokit-bakeoff-") as tmp:
                 case = measure_case(exes, Path(tmp), len(results["cases"]), depth, size, args)
                 if args.traffic_seeds:
-                    if args.staged_actions:
+                    if args.staged_actions or args.direct_sqlite:
                         shutil.copytree(tmp, args.traffic_seeds / f"{depth}-{size}")
                     elif len(results["cases"]) + 1 == len(args.depths) * len(args.payload_bytes):
                         shutil.copytree(tmp, args.traffic_seeds)

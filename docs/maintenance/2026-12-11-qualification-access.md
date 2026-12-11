@@ -8,9 +8,9 @@ SPDX-License-Identifier: MIT
 [Issue #77](https://github.com/Folio-Suite/UndoKit/issues/77) · 2026-12-11 ·
 [`e69715a`](https://github.com/Folio-Suite/UndoKit/commit/e69715a84b0cbedaa3dc8d736034a49d4602eb30)
 
-**Two immediate gaps** are a signing Mac with the pinned toolchain and enough
-free space for the full scale runs. Both families of 17.5 simulators are now
-available. The Sonoma VM still needs a boot check. This inventory assigns the
+**The signing Mac needs the pinned toolchain.** Both families of 17.5
+simulators are available. Host space passed a second check and the Sonoma VM
+still needs a boot check. This inventory assigns the
 follow-up to the maintainer (`ctwelve`) through the gates below. It grants no
 waiver or candidate approval.
 
@@ -72,12 +72,12 @@ by the maintainer.
 
 ## Capacity for #90
 
-The local volume had about **12 GiB free** at inventory (`statvfs`, available
-blocks). The shared Package cache alone occupied about 468 MiB (`du -sk`).
-The full Mac and simulator routes both fail the host free-space requirement.
-Before #90 the maintainer must provision space for evidence and caches on a
-suitable volume or move to a prepared runner. Remeasure all volumes, guest
-space and installed app size before running.
+Available space changed from about 12 GiB at the initial check to **51 GiB**
+on recheck (`statvfs` and the runner's `df -k` on the Package and temporary
+volumes). The shared Package cache occupied about 468 MiB (`du -sk`).
+The second reading clears the host free-space guard. Before #90 the maintainer
+must remeasure evidence and cache volumes, guest space and installed app size.
+If headroom falls short, provision space or move to a prepared runner.
 
 | [Production route](../production-scale.md) | Time and peak RSS | Owned storage and free space |
 | --- | --- | --- |

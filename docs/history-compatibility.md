@@ -110,6 +110,10 @@ holds and resource references after conversion. On macOS it also ends the
 migrating process at four handoff boundaries and finishes each upgrade in a
 fresh process. [Fixture provenance and reproduction](../scripts/migration/README.md)
 
+A live iCloud Drive check transferred a newly created history and a migrated
+0.2.0 history from Mac to iPhone and back. Each device verified document receipts
+and refused a deliberately mismatched pair. [Live iCloud qualification](diagnostics/2026-12-11-history-v2-icloud.md)
+
 ## Reproducible development baseline
 
 [The recipe](../UndoKitTests/Fixtures/preview-baseline.json),

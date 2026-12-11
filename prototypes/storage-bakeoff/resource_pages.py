@@ -7,6 +7,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+from itertools import permutations
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -70,8 +71,9 @@ def main():
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-parse-as-library", "-O",
                             "-module-cache-path", root / "modules", "-I", products, "-L", products,
                             "-Xlinker", "-rpath", "-Xlinker", products, "-lUndoKit", source, "-o", probes[name]], check=True)
+        orders = list(permutations(probes))
         for repeat in range(6):
-            order = list(probes) if repeat % 2 == 0 else list(reversed(probes))
+            order = orders[repeat % len(orders)]
             for position, name in enumerate(order, 1):
                 with tempfile.TemporaryDirectory(dir=root) as case:
                     data = observe(probes[name], Path(case) / "History.sqlite")

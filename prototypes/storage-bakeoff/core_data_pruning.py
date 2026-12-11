@@ -6,6 +6,7 @@
 import argparse
 import hashlib
 import json
+from itertools import permutations
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -33,8 +34,9 @@ def main():
             subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-parse-as-library", "-O",
                             "-module-cache-path", temp / "modules", "-I", products, "-L", products,
                             "-Xlinker", "-rpath", "-Xlinker", products, "-lUndoKit", *inputs, "-o", probes[name]], check=True)
+        orders = list(permutations(workers))
         for i, seed in enumerate((11, 17, 23, 29, 31, 37)):
-            order = list(workers) if i % 2 == 0 else list(reversed(workers))
+            order = orders[i % len(orders)]
             for position, name in enumerate(order, 1):
                 with tempfile.TemporaryDirectory(dir=temp) as directory:
                     fixture = Path(directory) / "fixture"

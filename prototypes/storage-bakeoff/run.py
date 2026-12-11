@@ -21,17 +21,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-BACKENDS = ("core", "pointers", "reopen", "readAhead", "objects")
+BACKENDS = ("core", "pointers", "reopen", "readAhead", "operation", "objects")
 POINTER_PATCH = HERE / "core-data-pointers.patch"
 REOPEN_PATCH = HERE / "core-data-reopen.patch"
 READ_AHEAD_PATCH = HERE / "core-data-read-ahead.patch"
-# Rotate the five-treatment Williams row, then reverse each row. Across ten repeats
-# each backend occupies every slot twice and follows each other backend twice.
-WILLIAMS_ROWS = tuple(
-    tuple(BACKENDS[(offset + step) % len(BACKENDS)] for step in (0, 1, 4, 2, 3))
+OPERATION_PATCH = HERE / "core-data-operation.patch"
+# Rotating the six-treatment Williams row places each backend in every slot once
+# and places every directed pair of distinct backends in adjacent slots once.
+ORDERS = tuple(
+    tuple(BACKENDS[(offset + step) % len(BACKENDS)] for step in (0, 1, 5, 2, 4, 3))
     for offset in range(len(BACKENDS))
 )
-ORDERS = WILLIAMS_ROWS + tuple(row[::-1] for row in WILLIAMS_ROWS)
 
 
 def positive(value):
@@ -48,7 +48,7 @@ def options():
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
     parser.add_argument("--edits", type=positive, help="edits per repeat, followed by one more Undo")
-    parser.add_argument("--repeats", type=positive, help="five-backend repeats per case (default: ten balanced orders)")
+    parser.add_argument("--repeats", type=positive, help="six-backend repeats per case (default: six balanced orders)")
     parser.add_argument("--reopens", type=positive, help="fresh-process reopens per backend per repeat")
     parser.add_argument("--scratch-path", type=Path,
                         default=Path.home() / "Library/Developer/Xcode/DerivedData/UndoKit/StorageBakeoff")
@@ -121,19 +121,25 @@ def build_executables(scratch):
     pointer_dir = scratch / "pointer-variants" / digest.hexdigest()
     stock = build(HERE, scratch / "stock")
     exes = {"core": stock, "pointers": build_variant(pointer_dir, inputs, [POINTER_PATCH])}
-    for name, patch in (("reopen", REOPEN_PATCH), ("readAhead", READ_AHEAD_PATCH)):
+    variants = {
+        "reopen": [REOPEN_PATCH],
+        "readAhead": [READ_AHEAD_PATCH],
+        "operation": [READ_AHEAD_PATCH, OPERATION_PATCH],
+    }
+    for name, patches in variants.items():
         variant_digest = digest.copy()
-        variant_digest.update(patch.read_bytes())
+        for patch in patches:
+            variant_digest.update(patch.read_bytes())
         variant_dir = scratch / f"{name}-variants" / variant_digest.hexdigest()
-        exes[name] = build_variant(variant_dir, inputs, [POINTER_PATCH, patch])
+        exes[name] = build_variant(variant_dir, inputs, [POINTER_PATCH, *patches])
     return {**exes, "objects": stock}
 
 
 def environment(exes):
-    inputs = [HERE / "Package.swift", HERE / "run.py", POINTER_PATCH, REOPEN_PATCH, READ_AHEAD_PATCH,
+    inputs = [HERE / "Package.swift", HERE / "run.py", POINTER_PATCH, REOPEN_PATCH, READ_AHEAD_PATCH, OPERATION_PATCH,
               *sorted((HERE / "Sources").rglob("*.swift"))]
     artifacts = {}
-    for name in ("core", "pointers", "reopen", "readAhead"):
+    for name in ("core", "pointers", "reopen", "readAhead", "operation"):
         exe = exes[name]
         model = exe.parent / "UndoKit_UndoKit.bundle"
         compiled = sorted(p for p in model.rglob("*") if p.suffix in (".mom", ".omo"))
@@ -228,9 +234,10 @@ def verify_recovery(exes, backend):
             change = """UPDATE events SET command=? WHERE seq=(SELECT seq FROM events WHERE stage='accepted'
                         ORDER BY seq LIMIT 1 OFFSET 1)"""
         else:
-            change = """UPDATE ZHISTORYTRANSACTIONRECORD SET ZCOMMANDID=?, Z_OPT=Z_OPT+1
-                        WHERE Z_PK=(SELECT Z_PK FROM ZHISTORYTRANSACTIONRECORD WHERE ZSTAGE='accepted'
-                        ORDER BY ZSEQUENCE LIMIT 1 OFFSET 1)"""
+            table = "ZHISTORYOPERATIONRECORD" if backend == "operation" else "ZHISTORYTRANSACTIONRECORD"
+            change = f"""UPDATE {table} SET ZCOMMANDID=?, Z_OPT=Z_OPT+1
+                         WHERE Z_PK=(SELECT Z_PK FROM {table} WHERE ZSTAGE='accepted'
+                         ORDER BY ZSEQUENCE LIMIT 1 OFFSET 1)"""
         db = sqlite3.connect(divergent_history / "history" / "History.sqlite")
         try:
             if db.execute(change, (other_command,)).rowcount != 1:
@@ -331,8 +338,8 @@ def main():
                      "editsPerRepeat": args.edits, "undosPerRepeat": args.edits + 1,
                      "pairedRepeats": args.repeats, "freshReopensPerRepeat": args.reopens},
         "method": "Each backend seeds once per case. Each repeat measures edits then Undo on an independent "
-                  "copy. All five backends finish before fresh-process reopen measurements, each on its own "
-                  "copy. Measurement order cycles through a balanced ten-row Williams design. Reopen order rotates by sample "
+                  "copy. All six backends finish before fresh-process reopen measurements, each on its own "
+                  "copy. Measurement order cycles through a balanced six-row Williams design. Reopen order rotates by sample "
                   "and repeat. All file copying and process "
                   "launches are outside timers. OS and filesystem caches are warm or uncontrolled. "
                   "Footprints are logical file lengths after process exit. Medians pool raw samples "

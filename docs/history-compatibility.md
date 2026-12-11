@@ -125,7 +125,11 @@ migration is not a distributed atomic transaction with host data.
 
 ## Verifying a 0.2.0 upgrade
 
-The migration suite starts from nine sealed histories created by the tagged
+The [release baseline check](../scripts/migration/README.md#original-release-fixtures)
+reopens copies of the four histories sealed at 0.2.0 qualification with the
+published reader. These preserve the original grouped edits and host receipts.
+
+The migration suite starts from nine separate sealed histories created by the tagged
 0.2.0 writer. It compares persistent receipts, grouped Undo and Redo, checkpoints,
 holds and resource references after conversion. On macOS it also ends the
 migrating process at four handoff boundaries and finishes each upgrade in a

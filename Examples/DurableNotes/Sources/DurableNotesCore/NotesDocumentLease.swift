@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 the Folio Project
 // SPDX-License-Identifier: MIT
 
+import CryptoKit
 import Foundation
 import UndoKit
 
@@ -41,8 +42,9 @@ import UndoKit
         self.host = host
         operation = try HistoryOperation(operation: "durable-notes.change", commandCodec: .json(),
             effectCodec: .json(), handler: host, fingerprint: { changes in
-                let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-                return try encoder.encode(changes)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys]
+                return Data(SHA256.hash(data: try encoder.encode(changes)))
             }, metadata: { changes in
                 HistoryOperationMetadata(presentation: HistoryPayload(
                     family: "durable-notes.action", data: Data((changes.count == 1 ? changes[0].field.rawValue : "note").utf8)))

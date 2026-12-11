@@ -24,6 +24,7 @@ handler and canonical Intent Fingerprint. This excerpt is the sample's declarati
 created after opening its domain host:
 
 ```swift
+import CryptoKit
 import Foundation
 import DurableNotesCore
 import UndoKit
@@ -38,7 +39,7 @@ where Handler.Command == NoteChange, Handler.Effect == NoteChange {
         fingerprint: { changes in
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
-            return try encoder.encode(changes)
+            return Data(SHA256.hash(data: try encoder.encode(changes)))
         },
         metadata: { changes in
             let name = changes.count == 1 ? changes[0].field.rawValue : "note"
@@ -56,8 +57,10 @@ without interpreting it.
 Keep this declaration and its handler for the session lifetime. Recreating a
 lookalike operation for each button press does not preserve registration identity.
 Get `session.commands(for: operation)` once, then pass that typed handle to your
-editing code. Fingerprints represent canonical intent; they are not a fresh UUID
-or a claim that a previous request succeeded.
+editing code. Durable Notes hashes the ordered changes, including each field and
+its expected and replacement values. Sorting the JSON keys gives repeatable input
+to SHA-256, and the fingerprint stays 32 bytes for any note length. Retries of a
+prepared Command must retain its original fingerprint.
 
 ## Apply effects and receipts together
 

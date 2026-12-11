@@ -17,7 +17,7 @@ It contains no AppKit routing or UI code.
 
 ## Shared typed integration
 
-The application retains a `HistorySessions` collection. `NotesDocumentLease` acquires only the domain file and exclusive writer lock. Session setup declares `HistoryOperation<NoteChange>` once, binding the typed host handler, JSON codecs and canonical intent fingerprint. UndoKit acquires and closes its own history resources before releasing that domain lease.
+The application retains a `HistorySessions` collection. `NotesDocumentLease` acquires only the domain file and exclusive writer lock. Session setup declares `HistoryOperation<NoteChange>` once, binding the typed host handler and JSON codecs. Its intent fingerprint is the 32-byte SHA-256 digest of the ordered changes encoded with sorted JSON keys. UndoKit acquires and closes its own history resources before releasing that domain lease.
 
 ```swift
 let lease = NotesDocumentLease(directory: directory)

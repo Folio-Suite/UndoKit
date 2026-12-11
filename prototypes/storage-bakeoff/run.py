@@ -42,6 +42,7 @@ BOUND_MEMBER = HERE / "core-data-bound-member-id.patch"
 PREPARED_MANIFEST = HERE / "core-data-prepared-manifest.patch"
 RESOURCE_FETCH = HERE / "core-data-resource-fetch.patch"
 OBJECT_ID = HERE / "core-data-resource-object-id.patch"
+MATERIAL_CHECK = HERE / "core-data-recovery-material-check.patch"
 SCHEMA_BACKENDS = ("guarded", "manifest", "leanManifest")
 PAYLOAD_BACKENDS = ("operation", "shared", "objects")
 DIGEST_BACKENDS = ("inline", "links", "digests")
@@ -173,9 +174,9 @@ def build_executables(scratch, backends):
         inline.append(INLINE_PRUNE_PATCH)
     guarded = [*inline, STAGED_PATCH, GROUP_GUARD, BOUND_MEMBER]
     variants = {
-        "guarded": guarded,
-        "manifest": [*guarded, PREPARED_MANIFEST, RESOURCE_FETCH],
-        "leanManifest": [*guarded, PREPARED_MANIFEST, RESOURCE_FETCH, OBJECT_ID],
+        "guarded": [*guarded, MATERIAL_CHECK],
+        "manifest": [*guarded, PREPARED_MANIFEST, RESOURCE_FETCH, MATERIAL_CHECK],
+        "leanManifest": [*guarded, PREPARED_MANIFEST, RESOURCE_FETCH, OBJECT_ID, MATERIAL_CHECK],
         "pointers": [],
         "reopen": [REOPEN_PATCH],
         "readAhead": [READ_AHEAD_PATCH],
@@ -220,7 +221,7 @@ def environment(exes):
     if set(exes).intersection(("staged", *SCHEMA_BACKENDS)):
         inputs.append(STAGED_PATCH)
     if set(exes).intersection(SCHEMA_BACKENDS):
-        inputs.extend([GROUP_GUARD, BOUND_MEMBER])
+        inputs.extend([GROUP_GUARD, BOUND_MEMBER, MATERIAL_CHECK])
     if set(exes).intersection(("manifest", "leanManifest")):
         inputs.extend([PREPARED_MANIFEST, RESOURCE_FETCH])
     if "leanManifest" in exes:

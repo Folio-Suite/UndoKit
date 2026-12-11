@@ -60,7 +60,7 @@ import UndoKit
     private(set) var documentURL: URL
     @Published private(set) var protectedDataAvailable = UIApplication.shared.isProtectedDataAvailable
     private var lifecycleTail: Task<Void, Never>?
-    private var foreground = true
+    private(set) var foreground = true
     weak var windowScene: UIWindowScene?
 
     init(id: String, registry: SwiftUINotesRegistry) {
@@ -183,7 +183,9 @@ import UndoKit
 
     private func recordLifecycle(_ filename: String) {
         guard ProcessInfo.processInfo.environment["UNDOKIT_SWIFTUI_CHECK"] == "1",
-              FileManager.default.fileExists(atPath: Self.fixtureRoot.appendingPathComponent("Stage.json").path) else { return }
+              let data = try? Data(contentsOf: Self.fixtureRoot.appendingPathComponent("Stage.json")),
+              let stage = try? JSONDecoder().decode([String: String].self, from: data),
+              stage["sceneID"] == id else { return }
         if filename == "BackgroundClosed.json", session?.status.phase != .closed { return }
         if filename == "ForegroundReady.json", session?.status.phase != .ready { return }
         let payload = ["sceneID": id, "phase": status]

@@ -304,7 +304,55 @@ import UndoKit
             observations.append("Debug failed finalization required clean existing-only reopening, finalized the original group and preserved exact receipt bytes with zero new host delivery callbacks.")
             #endif
 
+            let beforeProtection = try await lease.read()
+            let originalPosition = session.snapshot
+            owner.protectedDataChanged(false)
+            try require(!owner.protectedDataAvailable, "Protected-data transition did not hide the document")
+            await owner.closeForBackground()
+            try require(session.status.phase == .closed, "Protected-data closure did not fully close the store")
+            owner.protectedDataChanged(true)
+            await owner.open()
+            session = owner.session!; binding = owner.binding!
+            try require(session.status.phase == .ready && (session.attachmentCount > 0),
+                "Protected-data recovery failed to reopen the same retained session")
+            let afterProtection = try await lease.read()
+            try require(afterProtection.note == beforeProtection.note
+                && afterProtection.receiptCount == beforeProtection.receiptCount
+                && afterProtection.applicationCount == beforeProtection.applicationCount,
+                "Protected-data restoration replaced original content or replayed accepted work")
+            observations.append("Injected protected-data unavailability hides the editor, drains and closes, then reopens the original receipt set.")
+
+            await owner.closeForBackground()
+            try require(session.status.phase == .closed,
+                "Original session did not close before its directory moved: \(session.status)")
+            let movedDirectory = owner.documentURL.deletingLastPathComponent()
+                .appendingPathComponent("Preserved-\(owner.id)", isDirectory: true)
+            let originalHostData = try Data(contentsOf: owner.documentURL.appendingPathComponent("Note.json"))
+            try FileManager.default.moveItem(at: owner.documentURL, to: movedDirectory)
+            await owner.open()
+            let preservedHostData = try Data(contentsOf: movedDirectory.appendingPathComponent("Note.json"))
+            session = owner.session!
+            try require(session.status.phase == .blocked && session.status.issue?.cause == .missingHistory
+                && !FileManager.default.fileExists(atPath: owner.documentURL.path)
+                && preservedHostData == originalHostData,
+                "Unavailable original storage was replaced or its original host data changed")
+            try FileManager.default.moveItem(at: movedDirectory, to: owner.documentURL)
+            await owner.open()
+            guard let restored = owner.session, restored.status.phase == .ready, let restoredBinding = owner.binding else {
+                throw Failure.check("Returning original storage failed: \(owner.status), " +
+                    "issue=\(String(describing: owner.session?.status.issue))")
+            }
+            session = restored; binding = restoredBinding
+            let restoredData = try Data(contentsOf: owner.documentURL.appendingPathComponent("Note.json"))
+            let restoredHost = try await lease.read()
+            try require(session.snapshot.scope == originalPosition.scope
+                && session.snapshot.generation == originalPosition.generation
+                && restoredData == originalHostData && restoredHost.deliveryCount == 0,
+                "Restoring the original storage changed its history or replayed a host edit")
+            observations.append("Existing-only reopen refuses unavailable original storage and preserves the exact host file; restoring it recovers the same owner.")
+
             if UIDevice.current.userInterfaceIdiom == .pad {
+                // Exercise real scene switching immediately before the runner backgrounds the app.
                 let beforePeer = try await lease.read()
                 let priorIDs = Set(owner.registry.activeScenes.map(\.id))
                 let activity = NSUserActivity(activityType: "app.foliosuite.UndoKit.DurableNotesSwiftUI.new")
@@ -315,7 +363,7 @@ import UndoKit
                 try await waitUntil("A second active SwiftUI scene did not finish attaching its editor") {
                     openedPeer = owner.registry.activeScenes.first {
                         !priorIDs.contains($0.id) && $0.session?.status.phase == .ready &&
-                            $0.binding != nil && $0.windowScene?.activationState == .foregroundActive
+                            $0.binding != nil && $0.foreground && $0.windowScene?.activationState == .foregroundActive
                     }
                     return openedPeer != nil
                 }
@@ -334,7 +382,8 @@ import UndoKit
                     activationFailure = String(describing: error)
                 }
                 try await waitUntil("Original iPad scene did not reactivate: \(activationFailure ?? "no activation callback")") {
-                    originalScene.activationState == .foregroundActive && owner.session?.status.phase == .ready &&
+                    originalScene.activationState == .foregroundActive && owner.foreground
+                        && owner.session?.status.phase == .ready &&
                         owner.binding != nil
                 }
                 try require(activationFailure == nil, "Original iPad scene activation failed: \(activationFailure ?? "unknown error")")
@@ -349,41 +398,6 @@ import UndoKit
             } else {
                 observations.append("Actual second-window isolation is checked on iPad; this run used an iPhone runtime.")
             }
-
-            let beforeProtection = try await lease.read()
-            owner.protectedDataChanged(false)
-            try require(!owner.protectedDataAvailable, "Protected-data transition did not hide the document")
-            await owner.closeForBackground()
-            try require(session.status.phase == .closed, "Protected-data closure did not fully close the store")
-            owner.protectedDataChanged(true)
-            await owner.open()
-            session = owner.session!; binding = owner.binding!
-            try require(session.status.phase == .ready && (session.attachmentCount > 0),
-                "Protected-data recovery failed to reopen the same retained session")
-            let afterProtection = try await lease.read()
-            try require(afterProtection.note == beforeProtection.note
-                && afterProtection.receiptCount == beforeProtection.receiptCount
-                && afterProtection.applicationCount == beforeProtection.applicationCount,
-                "Protected-data restoration replaced original content or replayed accepted work")
-            observations.append("Injected protected-data unavailability hides the editor, drains and closes, then reopens the original receipt set.")
-
-            await owner.closeForBackground()
-            let movedDirectory = owner.documentURL.deletingLastPathComponent()
-                .appendingPathComponent("Preserved-\(owner.id)", isDirectory: true)
-            let originalHostData = try Data(contentsOf: owner.documentURL.appendingPathComponent("Note.json"))
-            try FileManager.default.moveItem(at: owner.documentURL, to: movedDirectory)
-            await owner.open()
-            let preservedHostData = try Data(contentsOf: movedDirectory.appendingPathComponent("Note.json"))
-            session = owner.session!
-            try require(session.status.phase != .ready
-                && !FileManager.default.fileExists(atPath: owner.documentURL.path)
-                && preservedHostData == originalHostData,
-                "Unavailable original storage was replaced or its original host data changed")
-            try FileManager.default.moveItem(at: movedDirectory, to: owner.documentURL)
-            await owner.open()
-            session = owner.session!; binding = owner.binding!
-            try require(session.status.phase == .ready, "Returning original storage did not recover the same owner")
-            observations.append("Existing-only reopen refuses unavailable original storage and preserves the exact host file; restoring it recovers the same owner.")
 
             let stage = ["phase": "background", "sceneID": owner.id]
             try JSONEncoder().encode(stage).write(to: fixtureRoot.appendingPathComponent("Stage.json"), options: .atomic)

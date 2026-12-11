@@ -63,15 +63,10 @@ projects and reports, without duplicating the shared build caches. Build-product
 paths in reports describe that run and may be overwritten by the next run.
 Use Xcode's default Derived Data location in workspace settings. Avoid
 checkout-local build caches and retain large consumer artifacts only when needed.
-To use a particular installed iOS runtime, add `--device UDID` with `--platform
-both` or `ios-simulator`. The consumer runner refuses other booted simulators,
-boots the selected device only when needed, and shuts it down on exit only if
-it booted it. It never deletes a supplied device. Each launch uses fresh isolated
-stores and reports. Without `--device`, CI creates and deletes its own simulator.
-It prefers the newest available iPhone runtime up through the selected Xcode SDK
-version, falling back to the newest installed version. At the same version, it
-prefers the image supporting the most device types. For the tracked iPadOS 27 simulator
-failure (FB25165352), use the available 26.5 device for local runtime checks.
+Simulator checks use CoreSimulator’s runtime match for the selected Xcode and
+an available device from that runtime. If the matched image is missing, the
+runner uses an installed iOS runtime from CoreSimulator’s inventory. Each launch uses isolated stores and
+reports. A check that boots a simulator restores it to shutdown afterward.
 CI repeats both configurations. Debug-only injected failure cases do not exist
 in Release; all ordinary durability and consumer cases run in both. Clean builds
 covering declared architectures satisfy CPU coverage without dedicated Intel

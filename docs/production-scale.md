@@ -225,11 +225,12 @@ as false. A changed or missing executable/resource inventory fails this inspecti
 
 ## iOS Simulator production fixture
 
-`scripts/check-scale-simulator.rb --device UDID` runs the full iOS Simulator
-fixture by default: seeds 11–13, 10,000 groups per fixture, and ten fresh app
-processes for reopen measurements. It refuses when another simulator is booted.
-It boots the selected simulator only when needed, then restores its original
-boot state. The runner never erases or uninstalls an app, refuses existing
+`ruby scripts/check-scale-simulator.rb` runs the full fixture on the simulator
+selected automatically from the active Xcode installation. It records the device
+and runtime build in `RunnerReport.json` and uses that device for seeds 11–13,
+10,000 groups per fixture, and ten fresh app processes per fixture for reopen
+measurements. If the runner boots the selected simulator, it shuts it down on
+exit. The runner never erases or uninstalls an app, refuses existing
 fixture evidence or an already running Scale app, and keeps a copy of the exact
 installed app and build manifest. Each operation has a 900-second limit. The embedded simulator-full
 profile declares a 2 GiB app RSS ceiling, 2 GiB fixture plus installed-app

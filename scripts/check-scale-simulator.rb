@@ -9,11 +9,11 @@ require 'time'
 require 'digest'
 require 'timeout'
 require_relative 'build-support'
+require_relative 'standard-simulator'
 
 options = {configuration: 'Release', groups: 10_000, repetitions: 3, reopens: 10}
 OptionParser.new do |parser|
-  parser.banner = 'Usage: scripts/check-scale-simulator.rb --device UDID [--output NEW_DIRECTORY] (full simulator evidence: 3 x 10,000 groups + 10 fresh-process reopens)'
-  parser.on('--device UDID') { |v| options[:device] = v }
+  parser.banner = 'Usage: scripts/check-scale-simulator.rb [--output NEW_DIRECTORY] (full simulator evidence: 3 x 10,000 groups + 10 fresh-process reopens)'
   parser.on('--output PATH') { |v| options[:output] = File.expand_path(v) }
   parser.on('--configuration NAME', %w[Debug Release]) { |v| options[:configuration] = v }
   parser.on('--groups N', Integer) { |v| options[:groups] = v }
@@ -21,7 +21,6 @@ OptionParser.new do |parser|
   parser.on('--reopens N', Integer) { |v| options[:reopens] = v }
   parser.on('-h', '--help') { puts parser; exit 0 }
 end.parse!
-abort '--device UDID is required' unless options[:device]
 abort 'Invalid simulator workload dimensions' unless (100..10_000).cover?(options[:groups]) && (1..3).cover?(options[:repetitions]) && (1..10).cover?(options[:reopens])
 full = options.values_at(:groups, :repetitions, :reopens) == [10_000, 3, 10]
 root = File.expand_path('..', __dir__)
@@ -33,7 +32,7 @@ build_lock.flock(File::LOCK_EX)
 evidence = options[:output] || File.join(scale, "simulator-evidence-#{Time.now.utc.strftime('%Y%m%dT%H%M%S')}-#{Process.pid}")
 abort 'Evidence directory already exists; choose a fresh output path' if File.exist?(evidence)
 FileUtils.mkdir_p(evidence)
-report = {result: 'incomplete', capturedAtUTC: Time.now.utc.iso8601, device: options[:device], groups: options[:groups],
+report = {result: 'incomplete', capturedAtUTC: Time.now.utc.iso8601, groups: options[:groups],
           repetitions: options[:repetitions], reopens: options[:reopens], profile: full ? 'simulator-full' : 'simulator-smoke', runs: []}
 write = -> { File.write(File.join(evidence, 'RunnerReport.json'), JSON.pretty_generate(report) + "\n") }
 write.call
@@ -96,24 +95,19 @@ begin
   owned_cache += allocated.call(evidence) unless evidence.start_with?(UndoKitBuild.directory('Scale') + File::SEPARATOR)
   raise 'Xcode build/evidence cache exceeds 12 GiB guard' if owned_cache > 12 * 1024**3
   raise 'Host free space below 20 GiB guard' if free.call(evidence) < 20 * 1024**3
-  booted = run.call('xcrun', 'simctl', 'list', 'devices', 'booted', '-j')
-  booted_ids = JSON.parse(booted).fetch('devices').values.flatten.map { |d| d['udid'] }
-  raise 'Refusing when another simulator is booted' unless booted_ids.empty? || booted_ids == [options[:device]]
-  devices = JSON.parse(run.call('xcrun', 'simctl', 'list', 'devices', '-j')).fetch('devices').values.flatten
-  device = devices.find { |d| d['udid'] == options[:device] }
-  raise 'Selected simulator UDID was not found' unless device
-  raise 'Selected simulator has unsupported state' unless %w[Booted Shutdown].include?(device['state'])
-  initially_booted = device['state'] == 'Booted'
-  if !initially_booted
-    run.call('xcrun', 'simctl', 'boot', options[:device])
+  selected = UndoKitSimulator.standard
+  udid = selected.fetch('udid')
+  report[:device] = udid
+  report[:runtime] = {
+    runtime: {identifier: selected.fetch('runtimeIdentifier'), version: selected.fetch('runtimeVersion'),
+              buildversion: selected.fetch('runtimeBuild')},
+    device: selected
+  }
+  if selected.fetch('state') == 'Shutdown'
+    run.call('xcrun', 'simctl', 'boot', udid)
     booted_by_runner = true
-    run.call('xcrun', 'simctl', 'bootstatus', options[:device], '-b')
   end
-  runtime_key = JSON.parse(run.call('xcrun', 'simctl', 'list', 'devices', '-j')).fetch('devices').find { |_runtime, rows| rows.any? { |row| row['udid'] == options[:device] } }.first
-  runtimes = JSON.parse(run.call('xcrun', 'simctl', 'list', 'runtimes', '-j')).fetch('runtimes')
-  runtime = runtimes.find { |entry| entry.fetch('identifier') == runtime_key }
-  raise 'Exact simulator runtime version/build unavailable' unless runtime && runtime['version'] && runtime['buildversion']
-  report[:runtime] = {runtime: runtime, device: device}
+  run.call('xcrun', 'simctl', 'bootstatus', udid, '-b')
   toolchain = run.call('xcodebuild', '-version')
   raise 'Pinned Xcode 27.1 (27A9275) is required' unless toolchain.match?(/\AXcode 27\.1\nBuild version 27A9275\s*\z/)
   swift = run.call('swift', '--version')
@@ -132,17 +126,17 @@ begin
   manifest_path = evidence_manifest
   report[:buildManifest] = manifest_path
   report[:buildManifestSHA256] = Digest::SHA256.file(manifest_path).hexdigest
-  existing_container, existing_status = run.call('xcrun', 'simctl', 'get_app_container', options[:device], bundle, 'data', allow_failure: true)
+  existing_container, existing_status = run.call('xcrun', 'simctl', 'get_app_container', udid, bundle, 'data', allow_failure: true)
   if existing_status.success?
     existing_fixtures = File.join(existing_container.strip, 'Library', 'Application Support', 'UndoKitScaleEvidence')
     raise 'Refusing pre-existing simulator fixture evidence; no app data is removed' if File.exist?(existing_fixtures)
   end
-  running = run.call('xcrun', 'simctl', 'spawn', options[:device], 'launchctl', 'list')
+  running = run.call('xcrun', 'simctl', 'spawn', udid, 'launchctl', 'list')
   raise 'Refusing to replace an already-running scale app' if running.include?(bundle)
-  run.call('xcrun', 'simctl', 'install', options[:device], app)
-  container = run.call('xcrun', 'simctl', 'get_app_container', options[:device], bundle, 'data')
+  run.call('xcrun', 'simctl', 'install', udid, app)
+  container = run.call('xcrun', 'simctl', 'get_app_container', udid, bundle, 'data')
   fixture_root = File.join(container, 'Library', 'Application Support', 'UndoKitScaleEvidence')
-  installed_app = run.call('xcrun', 'simctl', 'get_app_container', options[:device], bundle, 'app')
+  installed_app = run.call('xcrun', 'simctl', 'get_app_container', udid, bundle, 'app')
   installed_inventory = Dir.glob(File.join(installed_app, '**/*'), File::FNM_DOTMATCH).select { |p| File.file?(p) }.to_h { |p| [p.delete_prefix(installed_app + '/'), Digest::SHA256.file(p).hexdigest] }
   raise 'Installed simulator app identity differs from exact build manifest' unless installed_inventory == manifest.fetch('artifactSHA256')
   observed_pids = []
@@ -152,7 +146,7 @@ begin
     base = {seed: seed, phase: 'create', pids: [], samples: []}
     report[:runs] << base; write.call
     launch = lambda do |operation, sample|
-      args = ['xcrun', 'simctl', 'launch', options[:device], bundle, '--scale-profile', full ? 'simulator-full' : 'smoke', '--scale-operation', operation, '--scale-seed', seed.to_s, '--scale-groups', options[:groups].to_s, '--scale-sample', sample.to_s]
+      args = ['xcrun', 'simctl', 'launch', udid, bundle, '--scale-profile', full ? 'simulator-full' : 'smoke', '--scale-operation', operation, '--scale-seed', seed.to_s, '--scale-groups', options[:groups].to_s, '--scale-sample', sample.to_s]
       pid = Integer(run.call(*args).scan(/: (\d+)/).last.first)
       raise 'Fresh app launch PID repeated' if base[:pids].include?(pid)
       active_pid = pid
@@ -184,7 +178,7 @@ begin
       rss_kib = Integer(run.call('ps', '-p', pid.to_s, '-o', 'rss='))
       base[:peakRSSBytes] = [base.fetch(:peakRSSBytes, 0), rss_kib * 1024].max
       raise 'Launched app exceeded 2 GiB RSS budget' if base[:peakRSSBytes] > 2 * 1024**3
-      run.call('xcrun', 'simctl', 'terminate', options[:device], bundle)
+      run.call('xcrun', 'simctl', 'terminate', udid, bundle)
       active_pid = nil
       pid
     end
@@ -207,10 +201,10 @@ rescue StandardError, Interrupt => error
   report[:result] = 'failed'; report[:failure] = "#{error.class}: #{error.message}"
 ensure
   if active_pid
-    Open3.capture2e('xcrun', 'simctl', 'terminate', options[:device], bundle) rescue nil
+    Open3.capture2e('xcrun', 'simctl', 'terminate', udid, bundle) rescue nil
   end
   if booted_by_runner
-    Open3.capture2e('xcrun', 'simctl', 'shutdown', options[:device]) rescue nil
+    Open3.capture2e('xcrun', 'simctl', 'shutdown', udid) rescue nil
   end
   build_lock.close if build_lock && !build_lock.closed?
   lock.close if lock && !lock.closed?

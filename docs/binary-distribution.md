@@ -73,17 +73,16 @@ its own `BinaryConsumerEvidence.json`, so a combined platform run preserves all
 three installation contexts.
 
 Pass `--platform ios-simulator` to build, install, and launch the independent
-host on an available iOS simulator; `--platform both` runs macOS followed by
-the simulator. Both options require an explicit `--device UDID` naming an
-available iOS simulator. The harness refuses to start a second booted
-simulator and shuts down only a device it booted itself. Simulator evidence is
-always for the embedded installation; shared-framework loading is a macOS-only
-route. For example:
+host on the standard iOS simulator for the selected Xcode. The harness prefers
+Apple's recommended iOS runtime match and records the device and runtime in its
+evidence. It removes the test app after launch and shuts down the simulator if
+it booted it. The following command exercises the two macOS installations and
+then the embedded iOS installation.
 
 ```sh
 ruby scripts/check-binary-consumer.rb \
   --xcframework "$HOME/Library/Developer/Xcode/DerivedData/UndoKit/XCFramework/Candidates/<candidate>/UndoKit.xcframework" \
-  --platform both --installation both --device YOUR_SIMULATOR_UDID
+  --platform both --installation both
 ```
 
 To exercise an actual local macOS archive and export, add `--export-macos`,

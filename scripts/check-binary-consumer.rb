@@ -10,6 +10,7 @@ require "rbconfig"
 require "securerandom"
 require "time"
 require_relative "build-support"
+require_relative "standard-simulator"
 require_relative "xcframework/assembly"
 
 module UndoKit
@@ -19,7 +20,7 @@ module UndoKit
     Assembly = XCFrameworkAssembly
     FIXTURE = File.expand_path("consumer/HostFixture.swift", __dir__)
 
-    def run(xcframework, run_id, platforms, installations, device, export_options, mixed_runtime)
+    def run(xcframework, run_id, platforms, installations, export_options, mixed_runtime)
       xcframework = File.expand_path(xcframework)
       raise Assembly::VerificationError, "XCFramework directory is missing: #{xcframework}" unless File.directory?(xcframework)
       producer_identity = selected_provenance!(xcframework)
@@ -41,18 +42,15 @@ module UndoKit
         raise Assembly::VerificationError, "binary consumer evidence already exists: #{evidence_root}"
       end
       lock_path = File.join(UndoKitBuild.directory("XCFramework"), "Build.lock")
-      simulator = platforms.include?("ios-simulator") ? prepare_simulator!(device) : nil
-      begin
-        File.open(lock_path, File::RDWR | File::CREAT, 0o600) do |lock|
-          lock.flock(File::LOCK_EX)
-          platforms.each do |platform|
+      File.open(lock_path, File::RDWR | File::CREAT, 0o600) do |lock|
+        lock.flock(File::LOCK_EX)
+        platforms.each do |platform|
+          with_simulator(platform) do |simulator|
             selected_installations = platform == "ios-simulator" ? ["embedded"] : installations
             build_consumer!(evidence_root, build_root, xcframework, mac_framework, toolchain,
                             producer_identity, platform, selected_installations, simulator, run_id, export_options, mixed_runtime)
           end
         end
-      ensure
-        cleanup_simulator!(simulator) if simulator
       end
     end
 
@@ -104,28 +102,19 @@ module UndoKit
       raise Assembly::VerificationError, "invalid candidate provenance: #{error.message}"
     end
 
-    def prepare_simulator!(udid)
-      raise Assembly::VerificationError, "--device is required when --platform includes ios-simulator" if udid.to_s.empty?
-      devices = JSON.parse(Assembly.capture!("xcrun", "simctl", "list", "devices", "available", "--json")).fetch("devices")
-      runtimes = JSON.parse(Assembly.capture!("xcrun", "simctl", "list", "runtimes", "--json")).fetch("runtimes")
-      runtime_id, runtime_devices = devices.find { |_id, entries| entries.any? { |entry| entry["udid"] == udid } }
-      target = runtime_devices&.find { |entry| entry["udid"] == udid }
-      runtime = runtimes.find { |entry| entry["identifier"] == runtime_id && entry["isAvailable"] }
-      unless target && target["isAvailable"] && runtime && runtime_id.start_with?("com.apple.CoreSimulator.SimRuntime.iOS-")
-        raise Assembly::VerificationError, "requested simulator is not an available iOS device: #{udid}"
-      end
-      booted = devices.values.flatten.select { |entry| entry["state"] == "Booted" }
-      other = booted.find { |entry| entry["udid"] != udid }
-      raise Assembly::VerificationError, "another simulator is booted: #{other['udid']}; shut it down before binary validation" if other
-      state = {udid: udid, name: target["name"], runtimeIdentifier: runtime_id,
-               runtimeVersion: runtime["version"], bundleIDs: [], bootedHere: target["state"] != "Booted"}
-      if state[:bootedHere]
+    def with_simulator(platform)
+      return yield(nil) unless platform == "ios-simulator"
+      selected = UndoKitSimulator.standard
+      simulator = selected.transform_keys(&:to_sym).merge(bundleIDs: [], bootedHere: false)
+      udid = simulator.fetch(:udid)
+      if simulator.fetch(:state) == "Shutdown"
         Assembly.capture!("xcrun", "simctl", "boot", udid)
-        Assembly.capture!("xcrun", "simctl", "bootstatus", udid, "-b")
+        simulator[:bootedHere] = true
       end
-      state
-    rescue JSON::ParserError, KeyError => error
-      raise Assembly::VerificationError, "could not inspect requested iOS simulator: #{error.message}"
+      Assembly.capture!("xcrun", "simctl", "bootstatus", udid)
+      yield simulator
+    ensure
+      cleanup_simulator!(simulator) if simulator
     end
 
     def cleanup_simulator!(simulator)
@@ -303,8 +292,7 @@ module UndoKit
         "swiftVersion" => toolchain.fetch(:swift).lines.map(&:strip),
         "hostOSVersion" => `sw_vers -productVersion`.strip,
         "runtimeReport" => report,
-        "simulator" => ios ? {"udid" => device.fetch(:udid), "name" => device.fetch(:name),
-          "runtimeIdentifier" => device.fetch(:runtimeIdentifier), "runtimeVersion" => device.fetch(:runtimeVersion)} : nil,
+        "simulator" => ios ? device.slice(:udid, :name, :runtimeIdentifier, :runtimeVersion, :runtimeBuild) : nil,
         "buildLog" => log,
         "runLog" => File.join(installed_root, ios ? "simulator-launch.log" : "binary-consumer-run.log")
       })
@@ -528,32 +516,29 @@ module UndoKit
   end
 end
 
-options = {xcframework: nil, run_id: nil, installation: "embedded", platform: "macos", device: nil, export_macos: false, team: nil, identity: nil, mixed_runtime: nil}
+return unless $PROGRAM_NAME == __FILE__
+
+options = {xcframework: nil, run_id: nil, installation: "embedded", platform: "macos", export_macos: false, team: nil, identity: nil, mixed_runtime: nil}
 parser = OptionParser.new do |arguments|
-  arguments.banner = "Usage: ruby scripts/check-binary-consumer.rb --xcframework PATH [--platform macos|ios-simulator|both] [--installation embedded|shared-macos|both] [--device UDID]"
+  arguments.banner = "Usage: ruby scripts/check-binary-consumer.rb --xcframework PATH [--platform macos|ios-simulator|both] [--installation embedded|shared-macos|both]"
   arguments.on("--xcframework PATH", "Assembled UndoKit.xcframework to install in an independent app") { |value| options[:xcframework] = value }
   arguments.on("--run-id ID", "Unique evidence-run name") { |value| options[:run_id] = value }
   arguments.on("--platform PLATFORM", %w[macos ios-simulator both], "macos, ios-simulator, or both (default macos)") { |value| options[:platform] = value }
   arguments.on("--installation MODE", %w[embedded shared-macos both], "embedded, shared-macos, or both (default embedded)") { |value| options[:installation] = value }
-  arguments.on("--device UDID", "required for ios-simulator; reuse this available iOS simulator") { |value| options[:device] = value }
   arguments.on("--export-macos", "archive and export the macOS fixture for local debugging (requires team and identity)") { options[:export_macos] = true }
   arguments.on("--development-team ID", "local export's Apple Developer team") { |value| options[:team] = value }
   arguments.on("--signing-identity IDENTITY", "local export's installed Apple Development identity or SHA-1") { |value| options[:identity] = value }
   arguments.on("--probe-mixed-runtime PATH", "macOS only: require rejection after loading this source-built libUndoKit.dylib") { |value| options[:mixed_runtime] = value }
   arguments.on("-h", "--help", "Show this help") { puts arguments; exit 0 }
 end
-parser.parse!
-options[:run_id] ||= "#{Time.now.utc.strftime('%Y%m%dT%H%M%SZ')}-#{SecureRandom.hex(4)}"
-
 begin
+  parser.parse!
+  options[:run_id] ||= "#{Time.now.utc.strftime('%Y%m%dT%H%M%SZ')}-#{SecureRandom.hex(4)}"
   raise UndoKit::XCFrameworkAssembly::VerificationError, "--xcframework is required" unless options[:xcframework]
   unless options[:run_id].match?(/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/)
     raise UndoKit::XCFrameworkAssembly::VerificationError, "--run-id must contain only letters, numbers, dot, underscore, and hyphen"
   end
   platform_names = options[:platform] == "both" ? %w[macos ios-simulator] : [options[:platform]]
-  if platform_names.include?("ios-simulator") && options[:device].to_s.empty?
-    raise UndoKit::XCFrameworkAssembly::VerificationError, "--device is required when --platform includes ios-simulator"
-  end
   if options[:installation] == "shared-macos" && options[:platform] == "ios-simulator"
     raise UndoKit::XCFrameworkAssembly::VerificationError, "--installation shared-macos requires --platform macos or both"
   end
@@ -572,8 +557,8 @@ begin
   export_options = options[:export_macos] ? {team: options[:team], identity: options[:identity]} : nil
   installations = options[:installation] == "both" ? %w[embedded shared-macos] : [options[:installation]]
   UndoKit::BinaryConsumer.run(options[:xcframework], options[:run_id], platform_names, installations,
-                              options[:device], export_options, options[:mixed_runtime])
-rescue UndoKit::XCFrameworkAssembly::VerificationError => error
+                              export_options, options[:mixed_runtime])
+rescue UndoKit::XCFrameworkAssembly::VerificationError, RuntimeError, OptionParser::ParseError => error
   warn "Binary consumer check failed: #{error.message}"
   exit 1
 end

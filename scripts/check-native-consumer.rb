@@ -10,8 +10,9 @@ require "securerandom"
 require "digest"
 require "time"
 require_relative "build-support"
+require_relative "standard-simulator"
 
-Options = Struct.new(:route, :platform, :configuration, :installation, :keep, :device, keyword_init: true)
+Options = Struct.new(:route, :platform, :configuration, :installation, :keep, keyword_init: true)
 options = Options.new(route: "package", platform: "macos", configuration: "Debug", installation: "embedded", keep: false)
 OptionParser.new do |parser|
   parser.banner = "Usage: scripts/check-consumer.sh [options]"
@@ -19,11 +20,9 @@ OptionParser.new do |parser|
   parser.on("--platform PLATFORM", %w[macos ios-simulator both], "macos, ios-simulator, or both (default macos)") { |v| options.platform = v }
   parser.on("--configuration CONFIG", %w[Debug Release], "Debug or Release (default Debug)") { |v| options.configuration = v }
   parser.on("--installation MODE", %w[embedded shared-macos both], "embedded, shared-macos, or both (default embedded)") { |v| options.installation = v }
-  parser.on("--device UDID", "reuse an available iOS simulator; refuse other booted simulators") { |v| options.device = v }
   parser.on("--keep", "retain generated projects, builds, stores, and reports") { options.keep = true }
   parser.on("-h", "--help") { puts parser; exit 0 }
 end.parse!
-abort "--device requires --platform ios-simulator or both" if options.device && options.platform == "macos"
 abort "--installation shared-macos requires --platform macos or both" if options.installation == "shared-macos" && options.platform == "ios-simulator"
 abort "--installation both requires --platform macos or both" if options.installation == "both" && options.platform == "ios-simulator"
 installation_names = options.installation == "both" ? %w[embedded shared-macos] : [options.installation]
@@ -279,7 +278,6 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
     "runs" => []
   }
   selected_simulator = nil
-  simulator_created = false
   simulator_booted_here = false
   consumer_run_id = "#{Time.now.utc.strftime('%Y%m%d%H%M%S')}-#{SecureRandom.hex(4)}"
   simulator_evidence = []
@@ -297,9 +295,7 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
       # This exact UUID directory was allocated by this invocation, not a user container.
       FileUtils.rm_rf(directory)
     end
-    if simulator_created && selected_simulator
-      system("xcrun", "simctl", "delete", selected_simulator["udid"], out: File::NULL, err: File::NULL)
-    elsif simulator_booted_here && selected_simulator
+    if simulator_booted_here && selected_simulator
       system("xcrun", "simctl", "shutdown", selected_simulator["udid"], out: File::NULL, err: File::NULL)
     end
   end
@@ -308,38 +304,8 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
     platform_names.each do |platform|
       app_route = route == "native" || platform == "ios-simulator"
       if platform == "ios-simulator" && !selected_simulator
-        runtimes = JSON.parse(`xcrun simctl list runtimes --json`).fetch("runtimes")
-        if options.device
-          devices = JSON.parse(run!("xcrun", "simctl", "list", "devices", "available", "--json")).fetch("devices")
-          runtime_id, entries = devices.find { |_key, values| values.any? { |entry| entry["udid"] == options.device } }
-          device = entries&.find { |entry| entry["udid"] == options.device }
-          runtime = runtimes.find { |entry| entry["identifier"] == runtime_id && entry["isAvailable"] }
-          unless device && device["isAvailable"] && runtime && runtime_id.start_with?("com.apple.CoreSimulator.SimRuntime.iOS-")
-            raise "requested simulator is not an available iOS device: #{options.device}"
-          end
-          other = devices.values.flatten.find { |entry| entry["state"] == "Booted" && entry["udid"] != options.device }
-          raise "another simulator is booted: #{other['udid']}; shut it down before --device validation" if other
-          selected_simulator = {"udid" => device["udid"], "name" => device["name"], "runtimeIdentifier" => runtime_id,
-                                "runtimeVersion" => runtime["version"], "reused" => true}
-          puts "Selected existing iOS simulator: #{device['name']} / #{runtime['name']} / #{device['udid']}"
-        else
-          choices = runtimes.map do |entry|
-            next unless entry["isAvailable"] && entry["identifier"].start_with?("com.apple.CoreSimulator.SimRuntime.iOS-")
-            phone = entry.fetch("supportedDeviceTypes").find { |type| type["productFamily"] == "iPhone" }
-            [entry, phone] if phone
-          end
-          sdk = Gem::Version.new(run!("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version").strip)
-          runtime, device_type = choices.compact.max_by do |entry, _phone|
-            version = Gem::Version.new(entry.fetch("version"))
-            [version <= sdk ? 1 : 0, version, entry.fetch("supportedDeviceTypes").size]
-          end
-          raise "no available iOS runtime supports an iPhone" unless runtime
-          udid = run!("xcrun", "simctl", "create", "UndoKit Consumer #{SecureRandom.hex(4)}",
-                      device_type.fetch("identifier"), runtime.fetch("identifier")).strip
-          selected_simulator = {"udid" => udid, "name" => "UndoKit Consumer", "runtimeIdentifier" => runtime["identifier"], "runtimeVersion" => runtime["version"]}
-          simulator_created = true
-          puts "Owned iOS simulator: #{device_type['name']} / #{runtime['name']} (#{runtime['version']}) / #{udid}"
-        end
+        selected_simulator = UndoKitSimulator.standard
+        puts "Selected simulator: #{selected_simulator.fetch('name')} / iOS #{selected_simulator.fetch('runtimeVersion')}"
       end
       scratch = File.join(temporary, "#{route}-#{platform}")
       FileUtils.mkdir_p(scratch)
@@ -438,12 +404,9 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
       bundle_id = "org.foliosuite.undokit.consumer.#{route == 'native' ? 'nativeframework' : 'package'}.#{platform.gsub('-', '')}.#{consumer_run_id}"
       if platform == "ios-simulator"
         booted = JSON.parse(run!("xcrun", "simctl", "list", "devices", "booted", "--json")).fetch("devices").values.flatten
-        if options.device && booted.any? { |entry| entry["udid"] != selected_simulator["udid"] }
-          raise "another simulator became booted; refusing to start a second simulator"
-        end
         unless booted.any? { |entry| entry["udid"] == selected_simulator["udid"] }
-          simulator_booted_here = true
           run!("xcrun", "simctl", "boot", selected_simulator["udid"])
+          simulator_booted_here = true
         end
         run!("xcrun", "simctl", "bootstatus", selected_simulator["udid"], "-b")
         run!("xcrun", "simctl", "install", selected_simulator["udid"], app)

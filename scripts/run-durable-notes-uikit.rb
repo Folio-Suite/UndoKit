@@ -10,17 +10,16 @@ require 'securerandom'
 require 'digest'
 require 'timeout'
 require_relative 'build-support'
+require_relative 'standard-simulator'
 
 invocation = ARGV.dup
-options = { configuration: 'Debug', device: nil, check: true }
+options = { configuration: 'Debug', check: true }
 OptionParser.new do |parser|
-  parser.banner = 'Usage: ruby scripts/run-durable-notes-uikit.rb [--device UDID] [--configuration Debug|Release] [--launch]'
-  parser.on('--device UDID') { |value| options[:device] = value }
+  parser.banner = 'Usage: ruby scripts/run-durable-notes-uikit.rb [--configuration Debug|Release] [--launch]'
   parser.on('--configuration NAME', %w[Debug Release]) { |value| options[:configuration] = value }
   parser.on('--launch', 'Launch interactive sample instead of checks') { options[:check] = false }
 end.parse!
 abort 'Unexpected arguments' unless ARGV.empty?
-abort 'Provide --device UDID from xcrun simctl list devices available' unless options[:device]
 repository = File.expand_path('..', __dir__)
 cache = UndoKitBuild.directory('UIKitNotes')
 evidence = UndoKitBuild.directory('Evidence', 'UIKitNotes', "#{Time.now.utc.strftime('%Y%m%dT%H%M%SZ')}-#{SecureRandom.hex(3)}")
@@ -201,11 +200,14 @@ def check_uikit_fixture(root, fixture, process_id, device, bundle_id, log)
 end
 
 File.open(File.join(cache, '.runner.lock'), 'w') do |lock|
+  booted_here = false
   abort 'Another UIKit Notes runner owns the shared cache' unless lock.flock(File::LOCK_EX | File::LOCK_NB)
+  selected = UndoKitSimulator.standard(interactive: !options[:check])
+  device = selected.fetch('udid')
   project = File.join(repository, 'Examples', 'DurableNotes', 'UIKit', 'DurableNotesUIKit.xcodeproj')
   identity_settings = options[:check] ? ["UNDOKIT_UIKIT_BUNDLE_IDENTIFIER=#{bundle_id}"] : []
   run!(['xcodebuild', '-project', project, '-scheme', 'DurableNotesUIKit', '-configuration', options[:configuration],
-        '-sdk', 'iphonesimulator', '-destination', "id=#{options[:device]}", '-derivedDataPath', cache,
+        '-sdk', 'iphonesimulator', '-destination', "id=#{device}", '-derivedDataPath', cache,
         'CODE_SIGN_IDENTITY=-', 'ONLY_ACTIVE_ARCH=YES', 'ALWAYS_SEARCH_USER_PATHS=NO', *identity_settings, 'build'], File.join(evidence, 'Build.log'))
   app = File.join(cache, 'Build', 'Products', "#{options[:configuration]}-iphonesimulator", 'DurableNotesUIKit.app')
   install_log = File.join(evidence, 'InstalledClosure.log')
@@ -230,36 +232,38 @@ File.open(File.join(cache, '.runner.lock'), 'w') do |lock|
   end.compact.to_h
   File.write(File.join(evidence, 'Setup.json'), JSON.pretty_generate(source: source.strip, dirty_paths: dirty.lines.map(&:chomp),
     changed_source_sha256: hashes, xcode: xcode.strip, swift: swift.strip, configuration: options[:configuration],
-    simulator: options[:device], command: ['ruby', 'scripts/run-durable-notes-uikit.rb', *invocation],
+    simulator: selected, command: ['ruby', 'scripts/run-durable-notes-uikit.rb', *invocation],
     base_bundle_id: base_bundle_id, bundle_id: bundle_id, app: app, executable_sha256: Digest::SHA256.file(executable).hexdigest,
     undokit_sha256: Digest::SHA256.file(File.join(embedded, 'UndoKit')).hexdigest))
   simulation_log = File.join(evidence, 'Simulator.log')
-  devices = JSON.parse(run!(['xcrun', 'simctl', 'list', 'devices', '--json'], simulation_log))
-  device = devices.fetch('devices').values.flatten.find { |entry| entry['udid'] == options[:device] }
-  raise 'Requested simulator is unavailable' unless device && device['isAvailable']
-  run!(['xcrun', 'simctl', 'boot', options[:device]], simulation_log) unless device['state'] == 'Booted'
-  run!(['xcrun', 'simctl', 'bootstatus', options[:device], '-b'], simulation_log)
-  jobs = run!(['xcrun', 'simctl', 'spawn', options[:device], 'launchctl', 'list'], simulation_log)
+  if selected.fetch('state') == 'Shutdown'
+    run!(['xcrun', 'simctl', 'boot', device], simulation_log)
+    booted_here = true
+  end
+  run!(['xcrun', 'simctl', 'bootstatus', device, '-b'], simulation_log)
+  jobs = run!(['xcrun', 'simctl', 'spawn', device, 'launchctl', 'list'], simulation_log)
   if options[:check] && jobs.lines.any? { |line| line.include?(base_bundle_id) && line.split.first.to_s.match?(/\A\d+\z/) }
     raise 'The sample is already running; finish its graceful close before starting a fresh check fixture'
   end
-  run!(['xcrun', 'simctl', 'install', options[:device], app], simulation_log)
-  container = run!(['xcrun', 'simctl', 'get_app_container', options[:device], bundle_id, 'data'], simulation_log).strip
+  run!(['xcrun', 'simctl', 'install', device, app], simulation_log)
+  container = run!(['xcrun', 'simctl', 'get_app_container', device, bundle_id, 'data'], simulation_log).strip
   root = File.join(container, 'Library', 'Application Support', 'DurableNotesUIKit', fixture)
   raise 'Refusing pre-existing check fixture' if options[:check] && File.exist?(root)
-  arguments = ['xcrun', 'simctl', 'launch', options[:device], bundle_id]
+  arguments = ['xcrun', 'simctl', 'launch', device, bundle_id]
   arguments += ['--undokit-uikit-check', '--undokit-uikit-fixture', fixture] if options[:check]
   launch = run!(arguments, simulation_log,
     {'SIMCTL_CHILD_UNDOKIT_UIKIT_FIXTURE' => fixture, 'SIMCTL_CHILD_UNDOKIT_UIKIT_CHECK' => options[:check] ? '1' : '0'})
   if options[:check]
     begin
       process_id = Integer(launch.match(/#{Regexp.escape(bundle_id)}: (\d+)/)&.captures&.first || raise('Missing launched app PID'))
-      check_uikit_fixture(root, fixture, process_id, options[:device], bundle_id, simulation_log)
+      check_uikit_fixture(root, fixture, process_id, device, bundle_id, simulation_log)
     ensure
       FileUtils.cp_r(root, File.join(evidence, 'Fixture')) if File.directory?(root)
     end
     puts "UIKit installed native checks passed: #{evidence}"
   else
-    puts "Interactive UIKit app launched on #{options[:device]}: #{app}"
+    puts "Interactive UIKit app launched on #{device}: #{app}"
   end
+ensure
+  run!(['xcrun', 'simctl', 'shutdown', device], simulation_log) if booted_here && options[:check]
 end

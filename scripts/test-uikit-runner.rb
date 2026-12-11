@@ -10,7 +10,7 @@ require 'rbconfig'
 require 'timeout'
 
 class UIKitRunnerCLITest < Minitest::Test
-  def with_tools(mode = 'complete')
+  def with_tools(mode = 'complete', initial_state: 'Booted', launch: false)
     Dir.mktmpdir('uikit-runner-') do |directory|
       bin = File.join(directory, 'bin'); FileUtils.mkdir_p(bin)
       tool = <<~'TOOL'
@@ -31,11 +31,27 @@ class UIKitRunnerCLITest < Minitest::Test
         when 'swift'; puts 'Apple Swift version 6.4'
         when 'otool', 'codesign', 'install_name_tool'; exit
         when 'xcrun'
+          if ARGV == %w[simctl runtime match list -j]
+            puts JSON.generate('iphoneos27.2' => {platform: 'com.apple.platform.iphoneos', chosenRuntimeBuild: '24B1'})
+            exit
+          end
+          if ARGV == %w[simctl list -j]
+            runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-27-2'
+            previous = 'com.apple.CoreSimulator.SimRuntime.iOS-27-1'
+            puts JSON.generate(runtimes: [
+              {identifier: previous, isAvailable: true, buildversion: '24A1', version: '27.1'},
+              {identifier: runtime, isAvailable: true, buildversion: '24B1', version: '27.2'}
+            ], devices: {
+              runtime => [{name: 'Standard', udid: 'SIM-1', state: ENV.fetch('UIKIT_TARGET_STATE'), isAvailable: true}],
+              previous => [{name: 'Other', udid: 'SIM-2', state: 'Booted', isAvailable: true}]
+            })
+            exit
+          end
+          abort "Wrong destination: #{ARGV.inspect}" unless ARGV[2] == 'SIM-1'
           case ARGV[1]
-          when 'list'; puts JSON.generate(devices: { iOS: [{udid: 'SIM-1', isAvailable: true, state: 'Booted'}] })
           when 'spawn'
             puts "1001 0 application.#{File.read(File.join(home, 'built-bundle-id'))}" if File.exist?(File.join(home, 'actor-started'))
-          when 'bootstatus', 'install'; exit
+          when 'boot', 'bootstatus', 'install', 'shutdown'; exit
           when 'get_app_container'; puts File.join(home, 'data')
           when 'launch'
             if ARGV.include?('com.apple.Preferences')
@@ -46,8 +62,10 @@ class UIKitRunnerCLITest < Minitest::Test
               fixture_index = ARGV.index('--undokit-uikit-fixture')
               fixture = fixture_index ? ARGV[fixture_index + 1] : ENV.fetch('SIMCTL_CHILD_UNDOKIT_UIKIT_FIXTURE')
               File.write(File.join(home, 'launch-arguments.json'), JSON.generate(ARGV))
-              pid = Process.spawn(RbConfig.ruby, File.join(home, 'actor.rb'), fixture, ARGV.fetch(3), out: File::NULL, err: File::NULL)
-              Process.detach(pid)
+              if fixture_index
+                pid = Process.spawn(RbConfig.ruby, File.join(home, 'actor.rb'), fixture, ARGV.fetch(3), out: File::NULL, err: File::NULL)
+                Process.detach(pid)
+              end
             else
               count_path = File.join(home, 'foreground-count')
               count = File.exist?(count_path) ? Integer(File.read(count_path)) : 0
@@ -132,9 +150,10 @@ class UIKitRunnerCLITest < Minitest::Test
         end
       ACTOR
       env = {'PATH' => "#{bin}:#{ENV.fetch('PATH')}", 'UNDOKIT_DERIVED_DATA' => File.join(directory, 'build'),
-             'UIKIT_TOOL_HOME' => directory, 'UIKIT_ACTOR_MODE' => mode}
+             'UIKIT_TOOL_HOME' => directory, 'UIKIT_ACTOR_MODE' => mode, 'UIKIT_TARGET_STATE' => initial_state}
       output = nil; status = nil
-      Open3.popen2e(env, RbConfig.ruby, File.join(__dir__, 'run-durable-notes-uikit.rb'), '--device', 'SIM-1', pgroup: true) do |input, stream, process|
+      args = launch ? ['--launch'] : []
+      Open3.popen2e(env, RbConfig.ruby, File.join(__dir__, 'run-durable-notes-uikit.rb'), *args, pgroup: true) do |input, stream, process|
         input.close
         begin
           Timeout.timeout(12) { output = stream.read; status = process.value }
@@ -160,6 +179,11 @@ class UIKitRunnerCLITest < Minitest::Test
       assert_match(/\Aapp\.foliosuite\.UndoKit\.DurableNotesUIKit\.check\.[0-9a-f]{16}\z/, bundle_id)
       assert_equal bundle_id, File.read(File.join(directory, 'built-bundle-id'))
       setup = JSON.parse(File.read(Dir.glob(File.join(directory, 'build/Evidence/UIKitNotes/*/Setup.json')).fetch(0)))
+      assert_equal 'SIM-1', setup.fetch('simulator').fetch('udid')
+      assert_equal 'SIM-1', arguments.fetch(2)
+      calls = File.read(File.join(directory, 'calls'))
+      assert_includes calls, '-destination id=SIM-1'
+      refute_includes calls, 'shutdown'
       assert_equal bundle_id, setup.fetch('bundle_id')
       assert_equal 'app.foliosuite.UndoKit.DurableNotesUIKit', setup.fetch('base_bundle_id')
       bootstrap = JSON.parse(File.read(Dir.glob(File.join(directory, 'build/Evidence/UIKitNotes/*/Fixture/Bootstrap.json')).fetch(0)))
@@ -174,11 +198,25 @@ class UIKitRunnerCLITest < Minitest::Test
     end
   end
   def test_external_runner_refuses_an_orphan_completion_without_dispatch
-    with_tools('orphan') do |directory, output, status|
+    with_tools('orphan', initial_state: 'Shutdown') do |directory, output, status|
       refute status.success?, output
       assert_includes output, 'Orphan transition authorization without request'
       assert Dir.glob(File.join(directory, 'build/Evidence/UIKitNotes/*/Fixture/Transitions/*/Complete.json')).any?, 'Failure evidence must be retained'
-      refute_includes File.read(File.join(directory, 'calls')), 'terminate'
+      calls = File.read(File.join(directory, 'calls'))
+      assert_includes calls, 'xcrun simctl boot SIM-1'
+      assert_includes calls, 'xcrun simctl shutdown SIM-1'
+      refute_includes calls, 'terminate'
+    end
+  end
+
+  def test_interactive_launch_leaves_its_standard_simulator_running
+    with_tools(initial_state: 'Shutdown', launch: true) do |directory, output, status|
+      assert status.success?, output
+      calls = File.read(File.join(directory, 'calls'))
+      assert_includes calls, 'xcrun simctl boot SIM-1'
+      refute_includes calls, 'shutdown'
+      arguments = JSON.parse(File.read(File.join(directory, 'launch-arguments.json')))
+      assert_equal %w[simctl launch SIM-1 app.foliosuite.UndoKit.DurableNotesUIKit], arguments
     end
   end
 

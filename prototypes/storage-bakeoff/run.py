@@ -37,6 +37,11 @@ PACKED_PATCH = HERE / "core-data-inline-packed.patch"
 FRAME_PATCH = HERE / "core-data-effect-frame.patch"
 POOLED_PACKED_PATCH = HERE / "core-data-pooled-packed.patch"
 STAGED_PATCH = HERE / "core-data-staged-actions.patch"
+GROUP_GUARD = HERE / "core-data-retained-group-check.patch"
+BOUND_MEMBER = HERE / "core-data-bound-member-id.patch"
+PREPARED_MANIFEST = HERE / "core-data-prepared-manifest.patch"
+RESOURCE_FETCH = HERE / "core-data-resource-fetch.patch"
+SCHEMA_BACKENDS = ("guarded", "manifest")
 PAYLOAD_BACKENDS = ("operation", "shared", "objects")
 DIGEST_BACKENDS = ("inline", "links", "digests")
 COMPACT_BACKENDS = ("inline", "digests", "packed", "packedDigests")
@@ -69,6 +74,8 @@ def options():
                             help="compare inline effects copied at finalization or stored once at acceptance")
     comparison.add_argument("--direct-sqlite", action="store_true",
                             help="compare staged Core Data and direct SQLite using the same Release process image")
+    comparison.add_argument("--core-data-schema", action="store_true",
+                            help="compare guarded staged Actions with the prepared manifest and resource indexes")
     parser.add_argument("--output", type=Path, help="write evidence JSON here (default: stdout)")
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
@@ -90,10 +97,12 @@ def options():
         args.orders = (("inline", "staged"), ("staged", "inline"))
     if args.direct_sqlite:
         args.orders = (("staged", "direct"), ("direct", "staged"))
+    if args.core_data_schema:
+        args.orders = (SCHEMA_BACKENDS, tuple(reversed(SCHEMA_BACKENDS)))
     args.depths = args.depths or ([8] if args.smoke else [100, 1000, 10000])
     args.payload_bytes = args.payload_bytes or ([64] if args.smoke else [64, 2048])
     args.edits = args.edits or (3 if args.smoke else 32)
-    default_repeats = 8 if args.compact_payloads or args.staged_actions or args.direct_sqlite else len(ORDERS)
+    default_repeats = 8 if args.compact_payloads or args.staged_actions or args.direct_sqlite or args.core_data_schema else len(ORDERS)
     args.repeats = args.repeats or (2 if args.smoke else default_repeats)
     args.reopens = args.reopens or (1 if args.smoke else 5)
     if min(args.depths) < 3:
@@ -159,9 +168,12 @@ def build_executables(scratch, backends):
         exes.update(core=stock, objects=stock)
     operation = [READ_AHEAD_PATCH, OPERATION_PATCH, COMMAND_FIRST_PATCH]
     inline = [*operation, INLINE_FAMILY_PATCH]
-    if "packed" in backends or "staged" in backends:
+    if set(backends).intersection(("packed", "staged", *SCHEMA_BACKENDS)):
         inline.append(INLINE_PRUNE_PATCH)
+    guarded = [*inline, STAGED_PATCH, GROUP_GUARD, BOUND_MEMBER]
     variants = {
+        "guarded": guarded,
+        "manifest": [*guarded, PREPARED_MANIFEST, RESOURCE_FETCH],
         "pointers": [],
         "reopen": [REOPEN_PATCH],
         "readAhead": [READ_AHEAD_PATCH],
@@ -199,12 +211,16 @@ def environment(exes):
         inputs.append(FAMILY_PATCH)
     if "digests" in exes or "packedDigests" in exes:
         inputs.append(DIGEST_PATCH)
-    if "inline" in exes or "packed" in exes or "staged" in exes:
+    if set(exes).intersection(("inline", "packed", "staged", *SCHEMA_BACKENDS)):
         inputs.append(INLINE_FAMILY_PATCH)
-    if "packed" in exes or "staged" in exes:
+    if set(exes).intersection(("packed", "staged", *SCHEMA_BACKENDS)):
         inputs.append(INLINE_PRUNE_PATCH)
-    if "staged" in exes:
+    if set(exes).intersection(("staged", *SCHEMA_BACKENDS)):
         inputs.append(STAGED_PATCH)
+    if set(exes).intersection(SCHEMA_BACKENDS):
+        inputs.extend([GROUP_GUARD, BOUND_MEMBER])
+    if "manifest" in exes:
+        inputs.extend([PREPARED_MANIFEST, RESOURCE_FETCH])
     if "packed" in exes:
         inputs.append(PACKED_PATCH)
     if "packed" in exes or "packedDigests" in exes:
@@ -314,7 +330,7 @@ def verify_recovery(exes, backend):
             change = """UPDATE events SET command=? WHERE seq=(SELECT seq FROM events WHERE stage='accepted'
                         ORDER BY seq LIMIT 1 OFFSET 1)"""
         else:
-            table = ("ZHISTORYOPERATIONRECORD" if backend in ("operation", "shared", *COMPACT_BACKENDS, "links", "staged")
+            table = ("ZHISTORYOPERATIONRECORD" if backend in ("operation", "shared", *COMPACT_BACKENDS, "links", "staged", *SCHEMA_BACKENDS)
                      else "ZHISTORYTRANSACTIONRECORD")
             change = f"""UPDATE {table} SET ZCOMMANDID=?, Z_OPT=Z_OPT+1
                          WHERE Z_PK=(SELECT Z_PK FROM {table} WHERE ZSTAGE='accepted'
@@ -434,7 +450,7 @@ def main():
             with tempfile.TemporaryDirectory(prefix="undokit-bakeoff-") as tmp:
                 case = measure_case(exes, Path(tmp), len(results["cases"]), depth, size, args)
                 if args.traffic_seeds:
-                    if args.staged_actions or args.direct_sqlite:
+                    if args.staged_actions or args.direct_sqlite or args.core_data_schema:
                         shutil.copytree(tmp, args.traffic_seeds / f"{depth}-{size}")
                     elif len(results["cases"]) + 1 == len(args.depths) * len(args.payload_bytes):
                         shutil.copytree(tmp, args.traffic_seeds)

@@ -5,7 +5,9 @@ SPDX-License-Identifier: MIT
 
 # UndoKit storage bake-off
 
-The latest experiment merges Transaction and Group into one durable operation. It compares speed and closed history size against the pointer and read-ahead baseline, including a separate workload with multi-member commands and pruning. [Merged operation measurements](operation.md)
+The latest experiment asks when sharing or compressing accepted Undo and Redo payloads pays for its cost. Four stores ran the same edit, Undo, reopen, and pruning workloads. Separate controls varied reuse and measured the cost of trying to compress ciphertext. [Payload storage results and recommendation](payloads.md)
+
+The previous experiment merges Transaction and Group into one durable operation. It compares speed and closed history size against the pointer and read-ahead baseline, including a separate workload with multi-member commands and pruning. [Merged operation measurements](operation.md)
 
 The preceding experiment profiles verified reopen and compares five workers, including two Core Data variants that retain the Undo/Redo pointers. [Reopen profile and five-way measurements](reopen.md) · [Schema simplification opportunities](schema-notes.md)
 

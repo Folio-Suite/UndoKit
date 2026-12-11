@@ -135,6 +135,14 @@ A live iCloud Drive check transferred a newly created history and a migrated
 0.2.0 history from Mac to iPhone and back. Each device verified document receipts
 and refused a deliberately mismatched pair. [Live iCloud qualification](diagnostics/2026-12-11-history-v2-icloud.md)
 
+In a separate test, both devices published divergent edits from the same base.
+iCloud briefly supplied one device's note with the other's history. UndoKit
+suspended opening before delivering an edit. During resolution the iPhone also
+observed a mixed pair while iCloud reported zero unresolved versions. Check the
+document's receipts when reopening after a provider update, even when the
+provider says the conflict is resolved. Both devices ultimately reopened the
+complete branch chosen by the host. [Conflict and resolution evidence](diagnostics/2026-12-11-history-v2-icloud-conflict.md)
+
 ## Reproducible development baseline
 
 [The recipe](../UndoKitTests/Fixtures/preview-baseline.json),

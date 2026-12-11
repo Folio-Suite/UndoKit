@@ -363,7 +363,8 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
 
       project = generated_project(scratch, ROOT, route == "native" ? "native-framework" : "source-package",
                                   platform, options.configuration, framework_path, run_id: consumer_run_id)
-      derived = File.join(build_root, "Host")
+      # Both installations embed an UndoKit.framework, but only the native one contains the model.
+      derived = File.join(build_root, "Host", route)
       destination = platform == "ios-simulator" ? "id=#{selected_simulator['udid']}" : "generic/platform=macOS"
       run!("xcodebuild", "-project", project, "-scheme", "Consumer", "-configuration", options.configuration,
            "-destination", destination, "-derivedDataPath", derived,

@@ -36,6 +36,7 @@ DIGEST_PATCH = HERE / "core-data-payload-digests.patch"
 PACKED_PATCH = HERE / "core-data-inline-packed.patch"
 FRAME_PATCH = HERE / "core-data-effect-frame.patch"
 POOLED_PACKED_PATCH = HERE / "core-data-pooled-packed.patch"
+STAGED_PATCH = HERE / "core-data-staged-actions.patch"
 PAYLOAD_BACKENDS = ("operation", "shared", "objects")
 DIGEST_BACKENDS = ("inline", "links", "digests")
 COMPACT_BACKENDS = ("inline", "digests", "packed", "packedDigests")
@@ -64,27 +65,31 @@ def options():
                             help="compare merged inline storage and two ways to address shared bodies")
     comparison.add_argument("--compact-payloads", action="store_true",
                             help="include compact inline effects in the comparison of corrected stores")
+    comparison.add_argument("--staged-actions", action="store_true",
+                            help="compare inline effects copied at finalization or stored once at acceptance")
     parser.add_argument("--output", type=Path, help="write evidence JSON here (default: stdout)")
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
     parser.add_argument("--edits", type=positive, help="edits per repeat, followed by one more Undo")
-    parser.add_argument("--repeats", type=positive, help="repeats per case (default: six, or eight with --compact-payloads)")
+    parser.add_argument("--repeats", type=positive, help="repeats per case (default: six, or eight for compact/staged effects)")
     parser.add_argument("--reopens", type=positive, help="fresh-process reopens per backend per repeat")
     parser.add_argument("--scratch-path", type=Path,
                         default=Path.home() / "Library/Developer/Xcode/DerivedData/UndoKit/StorageBakeoff")
     parser.add_argument("--build-only", action="store_true", help="build and print backend executable paths as JSON")
     parser.add_argument("--traffic-seeds", type=Path, metavar="NEW_DIR",
-                        help="retain closed seeds from the last case for separate sync traffic estimates")
+                        help="retain closed seeds for I/O estimates (last case, or each GROUPS-BYTES case with --staged-actions)")
     args = parser.parse_args()
     args.orders = tuple(permutations(PAYLOAD_BACKENDS)) if args.payload_sharing else ORDERS
     if args.payload_addresses:
         args.orders = tuple(permutations(DIGEST_BACKENDS))
     if args.compact_payloads:
         args.orders = tuple(tuple(COMPACT_BACKENDS[(i + j) % 4] for j in (0, 1, 3, 2)) for i in range(4))
+    if args.staged_actions:
+        args.orders = (("inline", "staged"), ("staged", "inline"))
     args.depths = args.depths or ([8] if args.smoke else [100, 1000, 10000])
     args.payload_bytes = args.payload_bytes or ([64] if args.smoke else [64, 2048])
     args.edits = args.edits or (3 if args.smoke else 32)
-    default_repeats = 8 if args.compact_payloads else len(ORDERS)
+    default_repeats = 8 if args.compact_payloads or args.staged_actions else len(ORDERS)
     args.repeats = args.repeats or (2 if args.smoke else default_repeats)
     args.reopens = args.reopens or (1 if args.smoke else 5)
     if min(args.depths) < 3:
@@ -144,11 +149,13 @@ def build_executables(scratch, backends):
     digest = hashlib.sha256(POINTER_PATCH.read_bytes())
     for path in inputs:
         digest.update(str(path.relative_to(REPO)).encode() + b"\0" + bytes.fromhex(sha256(path)))
-    stock = build(HERE, scratch / "stock")
-    exes = {"core": stock, "objects": stock}
+    exes = {}
+    if "core" in backends or "objects" in backends:
+        stock = build(HERE, scratch / "stock")
+        exes.update(core=stock, objects=stock)
     operation = [READ_AHEAD_PATCH, OPERATION_PATCH, COMMAND_FIRST_PATCH]
     inline = [*operation, INLINE_FAMILY_PATCH]
-    if "packed" in backends:
+    if "packed" in backends or "staged" in backends:
         inline.append(INLINE_PRUNE_PATCH)
     variants = {
         "pointers": [],
@@ -157,6 +164,7 @@ def build_executables(scratch, backends):
         "operation": operation,
         "shared": [*operation, SHARED_PATCH],
         "inline": inline,
+        "staged": [*inline, STAGED_PATCH],
         "packed": [*inline, FRAME_PATCH, PACKED_PATCH],
         "links": [*operation, SHARED_PATCH, FAMILY_PATCH],
         "digests": [*operation, SHARED_PATCH, FAMILY_PATCH, DIGEST_PATCH],
@@ -187,8 +195,12 @@ def environment(exes):
         inputs.append(DIGEST_PATCH)
     if "inline" in exes or "packed" in exes:
         inputs.append(INLINE_FAMILY_PATCH)
+    if "packed" in exes or "staged" in exes:
+        inputs.append(INLINE_PRUNE_PATCH)
+    if "staged" in exes:
+        inputs.append(STAGED_PATCH)
     if "packed" in exes:
-        inputs.extend([INLINE_PRUNE_PATCH, PACKED_PATCH])
+        inputs.append(PACKED_PATCH)
     if "packed" in exes or "packedDigests" in exes:
         inputs.append(FRAME_PATCH)
     if "packedDigests" in exes:
@@ -291,7 +303,7 @@ def verify_recovery(exes, backend):
             change = """UPDATE events SET command=? WHERE seq=(SELECT seq FROM events WHERE stage='accepted'
                         ORDER BY seq LIMIT 1 OFFSET 1)"""
         else:
-            table = ("ZHISTORYOPERATIONRECORD" if backend in ("operation", "shared", *COMPACT_BACKENDS, "links")
+            table = ("ZHISTORYOPERATIONRECORD" if backend in ("operation", "shared", *COMPACT_BACKENDS, "links", "staged")
                      else "ZHISTORYTRANSACTIONRECORD")
             change = f"""UPDATE {table} SET ZCOMMANDID=?, Z_OPT=Z_OPT+1
                          WHERE Z_PK=(SELECT Z_PK FROM {table} WHERE ZSTAGE='accepted'
@@ -410,8 +422,11 @@ def main():
         for size in args.payload_bytes:
             with tempfile.TemporaryDirectory(prefix="undokit-bakeoff-") as tmp:
                 case = measure_case(exes, Path(tmp), len(results["cases"]), depth, size, args)
-                if args.traffic_seeds and len(results["cases"]) + 1 == len(args.depths) * len(args.payload_bytes):
-                    shutil.copytree(tmp, args.traffic_seeds)
+                if args.traffic_seeds:
+                    if args.staged_actions:
+                        shutil.copytree(tmp, args.traffic_seeds / f"{depth}-{size}")
+                    elif len(results["cases"]) + 1 == len(args.depths) * len(args.payload_bytes):
+                        shutil.copytree(tmp, args.traffic_seeds)
             results["cases"].append(case)
     evidence = json.dumps(results, indent=2) + "\n"
     if args.output:

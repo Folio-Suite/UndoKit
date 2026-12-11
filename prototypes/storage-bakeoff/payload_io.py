@@ -117,7 +117,26 @@ def observe(worker, seed, mode, args):
             return journal_pages(wal, page_bytes)
 
 
-def statements(worker, seed, args):
+def writes_by_stage(statements):
+    """Keep each committed set of history-row writes from one verified, warmed call."""
+    commits = []
+    writes = []
+    for sql in statements:
+        if sql.startswith(("INSERT ", "UPDATE ", "DELETE ")) and "ZHISTORY" in sql:
+            writes.append(sql)
+        elif sql == "COMMIT" and writes:
+            commits.append(writes)
+            writes = []
+    stages = ("prepare", "deliveryStarted", "acceptedEvidence", "finalize")
+    if writes or len(commits) != len(stages) or any(
+        not any("ZHISTORYOPERATIONRECORD" in sql and "ZSTAGE" in sql for sql in commit)
+        for commit in commits
+    ):
+        raise ValueError("expected four committed history stage changes")
+    return dict(zip(stages, commits))
+
+
+def statements(worker, seed, args, trace_stages=False):
     with tempfile.TemporaryDirectory(prefix="undokit-payload-sql-") as temp:
         copy = shutil.copytree(seed, Path(temp) / "fixture")
         run = subprocess.run([worker, "core", "trace", copy, str(args.depth), "1", str(args.payload_bytes),
@@ -129,9 +148,12 @@ def statements(worker, seed, args):
         counts = {}
         for phase in ("EDIT", "UNDO"):
             segment = lines.split(f"BAKEOFF-SQL {phase} BEGIN\n")[1].split(f"BAKEOFF-SQL {phase} END\n")[0]
-            counts[phase] = dict(Counter(line.split()[2] for line in segment.splitlines() if line.startswith("CoreData: sql: ")))
+            sql = [line[len("CoreData: sql: "):] for line in segment.splitlines() if line.startswith("CoreData: sql: ")]
+            counts[phase] = dict(Counter(statement.split()[0] for statement in sql))
             if not counts[phase].get("COMMIT"):
                 raise ValueError("missing SQL trace")
+            if trace_stages:
+                counts[phase] = {"statementCounts": counts[phase], "writesByStage": writes_by_stage(sql)}
         return counts
 
 
@@ -149,16 +171,20 @@ def main():
                           "count writes to SQLite's history journal, including repeated page numbers. SQLDebug is "
                           "separate and traces warmed edit/Undo. Timed workloads have neither diagnostic enabled.",
                 "depth": args.depth, "payloadBytes": args.payload_bytes, "backends": {}}
-    for name in (k for k in workers if k in ("operation", "shared", "inline", "links", "digests", "packed", "packedDigests")):
+    if "staged" in workers:
+        evidence["sqlMethod"] = ("Four successive commits containing history-row writes mark prepare, delivery start, "
+                                 "acceptance and finalization. SQLDebug prints parameterized statements, including "
+                                 "unpopulated columns in INSERT statements. The independent WAL probe measures bytes.")
+    for name in (k for k in workers if k in ("operation", "shared", "inline", "links", "digests", "packed", "packedDigests", "staged")):
         worker = Path(workers[name])
         seed = (args.seeds / name).resolve()
-        info = layout(seed, name not in ("operation", "inline", "packed"), name in ("digests", "packedDigests"),
+        info = layout(seed, name not in ("operation", "inline", "packed", "staged"), name in ("digests", "packedDigests"),
                       name in ("packed", "packedDigests"))
         if info["actions"] != args.depth:
             raise ValueError("wrong seed depth")
         evidence["backends"][name] = {
             "layout": info, "workerSHA256": hashlib.sha256(worker.read_bytes()).hexdigest(),
-            "sql": statements(worker, seed, args),
+            "sql": statements(worker, seed, args, trace_stages="staged" in workers),
             "wal": {op: [observe(worker, seed, op, args) for _ in range(3)]
                     for op in ("open-only", "edit-one", "undo-one")},
         }

@@ -33,11 +33,13 @@ Keep [ADR 0008](../adr/0008-os-behavioral-qualification.md)'s Intel execution
 waiver and exercise decoding and corruption on floor and current runtimes.
 Build coverage establishes no Intel runtime result.
 
-For #88, recover the sealed 0.2.0 counter and its contemporary hashes under
-[#76](https://github.com/Folio-Suite/UndoKit/issues/76) first. Check the
-October qualification archive backups. The [migration fixtures](../../scripts/migration/README.md)
-cover different workloads. Test copies, verify original hashes after refusal
-and interruption, and check receipts and complete Undo/Redo groups after migration.
+For #88, use copies of the four 0.2.0 histories identified by the October
+qualification seal under [#76](https://github.com/Folio-Suite/UndoKit/issues/76).
+Cover the development counter, checkpoints and resources separately with the
+[development recipe](../history-compatibility.md) and
+[migration fixtures](../../scripts/migration/README.md). Verify original hashes
+after refusal and interruption, then check receipts and complete Undo/Redo
+groups after migration.
 
 ## Runtime access for #89
 
@@ -83,8 +85,10 @@ space and installed app size before running.
 | [Simulator full](../../scripts/check-scale-simulator.rb) | 900 s per operation, 2 GiB app | Host 12 GiB cache and evidence combined, 20 GiB free. Guest 2 GiB app and fixtures combined, 4 GiB free |
 | [Physical, if needed](../../scripts/check-scale-device-evidence.rb) | 900 s per operation, 512 MiB app | 2 GiB app and fixtures combined, 4 GiB free. Recheck on the connected device |
 
-Run 10,000 groups for each seed 11–13 with ten fresh-process reopens per seed
-on Mac and iOS. Check independent expected states, ordinary heartbeat gaps
+Run one Mac scale command at a time. On physical iOS use one foreground scale
+host at a time and monitor it independently from Xcode. On Mac and iOS, run
+10,000 groups for each seed 11–13 with ten fresh-process reopens per seed.
+Check independent expected states, ordinary heartbeat gaps
 at most one second and controlled resource refusal. Retain latency, memory and
 storage by environment. Simulator timings cannot establish phone performance.
 Only [#92](https://github.com/Folio-Suite/UndoKit/issues/92) can authorize

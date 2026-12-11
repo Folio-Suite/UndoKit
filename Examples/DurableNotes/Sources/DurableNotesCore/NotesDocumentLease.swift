@@ -49,18 +49,29 @@ import UndoKit
             })
     }
     public func openSession(in owners: HistorySessions, mode: HistoryOpenMode) async -> HistorySession {
-        await owners.open(documentURL: directory, mode: mode, lease: self) { [self] in
+        let session = await owners.open(documentURL: directory, mode: mode, lease: self) { [self] in
             try await setup(mode: mode)
         }
+        if session.status.phase == .ready, let generation = session.snapshot.generation {
+            await host?.bindIfPristine(to: generation)
+        }
+        return session
     }
     public func setup(mode: HistoryOpenMode) async throws -> HistorySessionSetup {
         guard let host, let operation else {
             throw HistoryFailure(.missingHistory, stage: .admission, disposition: .suspended)
         }
         let identity = await host.identity()
+        let receipts = try await host.openingReceipts()
         return HistorySessionSetup(configuration: HistorySessionConfiguration(
             historyURL: directory.appendingPathComponent("History.sqlite"), scope: identity.scope,
-            workingIdentity: identity.working, mode: mode), operations: [operation.erased])
+            workingIdentity: identity.working, mode: mode), operations: [operation.erased],
+            acceptedTokens: receipts)
+    }
+    public func clearHistory(in session: HistorySession) async throws {
+        guard let host else { throw HistoryFailure(.missingHistory, stage: .admission, disposition: .suspended) }
+        _ = try commands(in: session)
+        try await host.clearHistory(in: session)
     }
     public func close() async throws {
         operation = nil; host = nil

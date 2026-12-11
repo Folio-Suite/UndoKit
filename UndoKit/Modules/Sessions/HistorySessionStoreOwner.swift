@@ -31,23 +31,29 @@ import Foundation
         scopes.remove(scope)
         sessions.removeValue(forKey: scope)
     }
-    func acquire() async throws -> HistoryStore {
-        if let store { return store }
-        let task: Task<HistoryStore, Error>
-        if let acquisition {
-            task = acquisition
-        } else {
-            let configuration = configuration
-            task = Task { @MainActor in
-                try await HistoryStore.open(
-                    at: configuration.historyURL,
-                    workingIdentity: configuration.workingIdentity, mode: configuration.mode,
-                    limits: configuration.limits)
+    func acquire(for setup: HistorySessionSetup) async throws -> HistoryStore {
+        func validate(_ store: HistoryStore) throws {
+            if case .existing = setup.configuration.scopeMode, let receipts = setup.acceptedTokens {
+                try store.validateHostReceipts(for: setup.configuration.scope, acceptedTokens: receipts)
             }
-            acquisition = task
         }
-        let acquired = try await task.value
-        store = acquired
-        return acquired
+        // A failed receipt check belongs to the scope that requested it. Other
+        // scopes can still acquire the physical store with their own evidence.
+        while let acquisition { _ = await acquisition.result }
+        if let store {
+            try validate(store)
+            return store
+        }
+        let task = Task { @MainActor in
+            defer { acquisition = nil }
+            let opening = HistoryStore.Opening(workingIdentity: configuration.workingIdentity,
+                                               mode: setup.configuration.mode, limits: configuration.limits)
+            let acquired = try await HistoryStore.open(at: configuration.historyURL, opening: opening,
+                                                       access: .readWrite, validateInspection: validate)
+            store = acquired
+            return acquired
+        }
+        acquisition = task
+        return try await task.value
     }
 }

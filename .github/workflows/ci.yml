@@ -71,5 +71,12 @@ jobs:
         env:
           CONFIGURATION: ${{ matrix.configuration }}
         run: scripts/test-package.sh --configuration "$(echo "$CONFIGURATION" | tr '[:upper:]' '[:lower:]')"
+      - name: Test Durable Notes document saves and recovery
+        env:
+          CONFIGURATION: ${{ matrix.configuration }}
+        run: |
+          swift test --package-path Examples/DurableNotes --scratch-path "$RUNNER_TEMP/DurableNotes" \
+            --configuration "$(echo "$CONFIGURATION" | tr '[:upper:]' '[:lower:]')" \
+            --filter 'Notes(Session|Sync|SharedTip|Fingerprint)Tests'
       - name: Run independent package and native consumers on macOS and iOS simulator
         run: scripts/check-consumer.sh --route both --platform both --configuration ${{ matrix.configuration }}

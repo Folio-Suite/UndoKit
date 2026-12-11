@@ -33,7 +33,7 @@ extension HistorySession {
             try collection.register(setup: setup, session: self)
             let owner = try collection.storeOwner(for: setup.configuration, session: self)
             storeOwner = owner
-            let store = try await owner.acquire()
+            let store = try await owner.acquire(for: setup)
             let host = try HistoryHostRegistry(
                 registrations: registered.values.map { ($0.operation, $0.host) },
                 atomicGroupExecutor: setup.atomicGroupExecutor, atomicOutcomeLookup: setup.atomicOutcomeLookup)

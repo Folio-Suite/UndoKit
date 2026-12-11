@@ -52,15 +52,22 @@ public struct HistorySessionSetup: Sendable {
     public let operations: [AnyHistoryOperation]
     public let atomicGroupExecutor: HistoryHostRegistry.AtomicGroupExecutor?
     public let atomicOutcomeLookup: HistoryHostRegistry.AtomicOutcomeLookup?
+    /// On reopen, return the authoritative accepted tokens for this scope in the document's
+    /// active generation. Return nil only for a pristine document that has never bound a
+    /// generation. Throw if the generation differs or evidence is unavailable. A mismatch
+    /// blocks recovery and editing.
+    public let acceptedTokens: (@Sendable (_ generation: UUID) throws -> Set<HistoryToken>?)?
     public init(
         configuration: HistorySessionConfiguration, operations: [AnyHistoryOperation],
         atomicGroupExecutor: HistoryHostRegistry.AtomicGroupExecutor? = nil,
-        atomicOutcomeLookup: HistoryHostRegistry.AtomicOutcomeLookup? = nil
+        atomicOutcomeLookup: HistoryHostRegistry.AtomicOutcomeLookup? = nil,
+        acceptedTokens: (@Sendable (UUID) throws -> Set<HistoryToken>?)? = nil
     ) {
         self.configuration = configuration
         self.operations = operations
         self.atomicGroupExecutor = atomicGroupExecutor
         self.atomicOutcomeLookup = atomicOutcomeLookup
+        self.acceptedTokens = acceptedTokens
     }
 }
 

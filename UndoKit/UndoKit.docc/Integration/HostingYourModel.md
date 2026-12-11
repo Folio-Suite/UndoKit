@@ -79,16 +79,16 @@ follow the same atomicity rule. For a mixed-family atomic group, provide the pai
 atomic executor/outcome callbacks in ``HistorySessionSetup``; independent family
 callbacks cannot establish a shared atomic commit.
 
-The sample commits its note and receipts in one atomic JSON-file replacement
-under an exclusive writer lock. A Core Data host would normally persist them in
-one coordinated domain transaction instead. This is your application's transaction,
-separate from UndoKit's history finalization.
+The sample uses a local writer lock and coordinates each save with other file
+coordinator participants. Within one accessor it compares the current file with
+its last saved bytes, then atomically replaces the note and receipts together.
+A Core Data host can compare its domain revision and commit effects and receipts
+in the same domain transaction.
 
 If a write might have succeeded, return `.unresolved` until authoritative lookup
 can prove its outcome. A timeout or thrown write is not proof of rejection.
-The sample reloads its file before answering recovery lookup. It can treat a
-missing token in an intact file as rejection only because its single-writer,
-atomic-file contract proves that no corresponding effect committed.
+The sample reloads its file before answering recovery lookup. After a restart,
+an absent receipt alone leaves a possibly delivered Command unresolved.
 
 ## Give the session a domain lease
 
@@ -102,6 +102,14 @@ working identity and registered operations. UndoKit opens/closes its own storage
 and journals, then releases the domain lease after successful closure. A failed
 close keeps the responsible owner. Reuse the same lease when reopening an already
 live document; prefer sharing the document wrapper rather than opening it twice.
+
+When a document and its history can sync independently, supply `acceptedTokens`
+in the setup. Verify the document's active generation and return its accepted
+receipts for that scope. UndoKit compares their identities with finalized and
+pending history before recovery. This opt-in check reads receipt identities
+once per scope opening, including accepted Commands that were pruned or ran
+with recording off. Hosts that discard those receipts need another way to
+establish that they opened a matching pair.
 
 ## Map native fields
 

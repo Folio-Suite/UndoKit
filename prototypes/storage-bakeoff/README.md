@@ -5,6 +5,8 @@ SPDX-License-Identifier: MIT
 
 # UndoKit storage bake-off
 
+The production comparison measures the original 12-entity Core Data store and the landed 10-entity store on the same edit, Undo and verified reopen workload. It also measures the closed history and the SQLite journal written over 65 operations. [V1 and V2 performance](production-pair.md)
+
 The selected Core Data prototype uses a compact prepared manifest, staged Actions, independent resource records, and three fetch indexes. The paired Mac and iPhone results include resource-heavy writes, large-history reopen, and recovery qualification. [Core Data schema decision and benchmarks](core-data-schema.md)
 
 UndoKit will keep Core Data. The three-table SQLite experiment supplies latency and write comparisons for staged Actions on a Mac and a physical iPhone, together with shared recovery tests. [Direct SQLite measurements and recovery findings](direct-sqlite.md)

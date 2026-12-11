@@ -1,0 +1,948 @@
+{
+  "startedUTC": "2026-12-11T21:57:07.639389+00:00",
+  "finishedUTC": "2026-12-11T21:57:27.192128+00:00",
+  "builds": {
+    "V1": {
+      "revision": "8b1a8733afa9fd8af67a245e973e11d6807893da",
+      "productionTree": "024be7f604aa66f7d12a15817b0398b7e43f0067",
+      "workerSHA256": "2b8e789095e5732760a0fa8183f8302d59f4f21e490b55a8b6cbee367a87ac85",
+      "librarySHA256": "2257cb9ccc4547a6d9817ba80a17da1f5ec8062ae8e2c3565b7632f42b40deb8",
+      "compiledModelSHA256": {
+        "HistoryV1.mom": "56f28ee4f91be7010825d6047ef52b5dff2e3bfdb696d31eeff946f4b5992db9"
+      }
+    },
+    "V2": {
+      "revision": "55e88c1f2baffcd80e5076ae279579dc7f10199e",
+      "productionTree": "9900e8c4b014b21994ce782e0da45c626d1afc25",
+      "workerSHA256": "f49fb95acf8bd3c1517997bb5aa032be8ead8046c6751214a1266e784f62b9c9",
+      "librarySHA256": "d612c47e65499958576a7b918baa8517a67467d3c71fdc12345b9229e867f036",
+      "compiledModelSHA256": {
+        "HistoryV1.mom": "56f28ee4f91be7010825d6047ef52b5dff2e3bfdb696d31eeff946f4b5992db9",
+        "HistoryV2.mom": "e4fff0e75b4d62f93ccb0b75a86bfca62abeed8d7ea27958bccab8e3f62aecac"
+      }
+    }
+  },
+  "workerSourceTree": "25e77982b2bfba7ed8cdfa0c738cfc2c22238bc7",
+  "environment": {
+    "configuration": "Release",
+    "architecture": "arm64",
+    "hardware": "Mac15,6",
+    "RAMBytes": 19327352832,
+    "OS": "27.2.1",
+    "OSBuild": "26B131",
+    "xcode": "Xcode 27.2\nBuild version 27B52",
+    "compiler": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.2.0"
+  },
+  "driverSHA256": {
+    "production_pair.py": "90fea510aeb2ecbc93d152349d29d15cd5fe12f5f717b55a79511928e9eea501",
+    "run.py": "68537f7377ce376c3ad67f6794c7e80aeae36a7fff94a560805db4b06db89195",
+    "payload_io.py": "7d507f9c20ef5723d292e117e6a52f6bfd901de46a748ab46291a0a070a2008d"
+  },
+  "workload": {
+    "depths": [10000, 1000],
+    "fieldBytes": 2048,
+    "repeats": 6,
+    "edits": 32,
+    "undos": 33,
+    "freshReopens": 3
+  },
+  "method": "Two clean archived production revisions. Independent seeds and host SQLite files, matching deterministic fields, independently allocated command UUIDs. Six AB/BA paired repeats at each depth. Changes and three rotated-order fresh-process reopens use new fixture copies. Full receipts, position, and host values verified. Timed calls include normal host work. Launch, copy, and seed creation are untimed. OS caches warm/uncontrolled. Median and nearest-rank p95 pool individual calls. Closed history bytes include any history sidecars; host bytes are separate. One pinned history-only WAL observation per arm and depth on an independent copy. Journal bytes measure local SQLite, not iCloud or flash writes.",
+  "seeds": {
+    "10000": {
+      "V1": {
+        "modelIdentifier": "HistoryV1",
+        "entities": [
+          "HistoryActionRecord",
+          "HistoryCheckpointRecord",
+          "HistoryCleanupRecord",
+          "HistoryGapRecord",
+          "HistoryGroupRecord",
+          "HistoryHoldRecord",
+          "HistoryMemberRecord",
+          "HistoryResourceRecord",
+          "HistoryRetiredCommandRecord",
+          "HistoryScopeRecord",
+          "HistoryStoreRecord",
+          "HistoryTransactionRecord"
+        ],
+        "customIndexes": {},
+        "registeredModelHashes": {
+          "HistoryMemberRecord": "fad8d55ae62e644162f4afb9bef1a7e55cfc69752b8b47d25634b34e1eca824f",
+          "HistoryStoreRecord": "cf51fa7885f6705e0ed3808ee8e57281d9c2c556d4c80c205c37ee4d6309017d",
+          "HistoryRetiredCommandRecord": "f822768a1718f9a8e51852f90c11a6f0e396babb0407f85eb0d2e737409246f1",
+          "HistoryActionRecord": "c8f2c5988a0bf2880ecb7306244f88f0a4962d9bd54e518fe3f50ca09b073b69",
+          "HistoryCleanupRecord": "61d07758df3434682ccae20c0213c0d2dd5aa6dada8e7106a5b17b8197bce07a",
+          "HistoryResourceRecord": "5a64ce605ddad1b9da3c8b714ec29ea70c63f1bf873e087f5a07e2643274df06",
+          "HistoryHoldRecord": "f11a85134951fa166ccd997eb7d5ea0dac4ba5ba1d41a37409250663c755967e",
+          "HistoryCheckpointRecord": "cacc6536b0e534124fa851a8204ee8f0694878c20a78a5b71d59b73d390a1c43",
+          "HistoryGroupRecord": "73e22dbc731183ca30b8c029df3dc56e82924e888ce8a0706a11a99ceced7ad3",
+          "HistoryGapRecord": "89a9e76f99e2d09f903dffb19ec3543a36d6f3eea687c04dfad04815342ba2d2",
+          "HistoryScopeRecord": "c0e5d15950167f3bb74a69bbf8e538a5884fc46e148a020965ffefac5b99dcbf",
+          "HistoryTransactionRecord": "80ad55f67af680ca8a49438a4a9e51330856bc5929f9f98a527e75dddae59365"
+        },
+        "seedSHA256": {
+          "history/History.sqlite": "1f9f7e708b2f05a0b0426a1aab49f7a1bd7c9360a463d77a99b227278eff3fbe",
+          "history/History.sqlite-shm": "a386de03a53a0b446d5159b519dbba3274a4f23aa2d22e5dbddef3cea33cc5ad",
+          "history/History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "history/History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "host.sqlite": "886561412a08676278645060d9734c195414b4f8742c09945b2519402d7293ef",
+          "host.sqlite-shm": "78d7e947ee0ee558e5b3abc33d851c6caf1d67f43c58ab1784e15069dce1a3a4",
+          "host.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "V2": {
+        "modelIdentifier": "HistoryV2",
+        "entities": [
+          "HistoryActionRecord",
+          "HistoryCheckpointRecord",
+          "HistoryCleanupRecord",
+          "HistoryGapRecord",
+          "HistoryHoldRecord",
+          "HistoryOperationRecord",
+          "HistoryResourceRecord",
+          "HistoryRetiredCommandRecord",
+          "HistoryScopeRecord",
+          "HistoryStoreRecord"
+        ],
+        "customIndexes": {
+          "Z_HistoryOperationRecord_operationReceipts": [
+            "ZSCOPEKEY",
+            "ZSEQUENCE",
+            "ZGENERATIONID",
+            "ZCOMMANDID",
+            "ZSTAGE"
+          ],
+          "Z_HistoryResourceRecord_resourceObject": [
+            "ZSTOREID",
+            "ZOBJECTKEY",
+            "ZVERSIONKEY"
+          ],
+          "Z_HistoryResourceRecord_resourceOwner": [
+            "ZOWNERTYPE",
+            "ZOWNERKEY"
+          ]
+        },
+        "registeredModelHashes": {
+          "HistoryGapRecord": "89a9e76f99e2d09f903dffb19ec3543a36d6f3eea687c04dfad04815342ba2d2",
+          "HistoryCheckpointRecord": "1ae50f1ec965b5b10c121a34bcbf8b2b04315e65770b43775c24e095b9b60694",
+          "HistoryCleanupRecord": "61d07758df3434682ccae20c0213c0d2dd5aa6dada8e7106a5b17b8197bce07a",
+          "HistoryRetiredCommandRecord": "f822768a1718f9a8e51852f90c11a6f0e396babb0407f85eb0d2e737409246f1",
+          "HistoryScopeRecord": "85cd7baf81cbcde70ff30c0b4cd001b6fa92f854556f10e73a5042890e1de7b9",
+          "HistoryOperationRecord": "6cc3ddc35eff11460906dd3f899de8def872b60fa1b5307a3a1f0387eba6dd33",
+          "HistoryHoldRecord": "f11a85134951fa166ccd997eb7d5ea0dac4ba5ba1d41a37409250663c755967e",
+          "HistoryStoreRecord": "cf51fa7885f6705e0ed3808ee8e57281d9c2c556d4c80c205c37ee4d6309017d",
+          "HistoryActionRecord": "f40aaea14c7117b5dd7de76ff8a0143edc9b42b0bd42fe4e206925287b5053c4",
+          "HistoryResourceRecord": "fc294c1075f926fb76c5410805e8ddf614df959cc6203f8e705312ddcd9591d1"
+        },
+        "seedSHA256": {
+          "history/History.sqlite": "41b585113cbf7d2952f108fd073549a5e8287d28e3f861fd79cee0e7b7140131",
+          "history/History.sqlite-shm": "b12b173d6d9590e1a772aeee671ee987ede5877691c43c1837ec856d632c0ba2",
+          "history/History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "history/History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "host.sqlite": "c8464d0a104a618ff447fb00b2d00caf700c82ffd57c5d40748d45536596af8b",
+          "host.sqlite-shm": "19db6b4adf8a53977c346033f0ed994cc9fb3cd3e9bf0c997af247fdcf92ddf1",
+          "host.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    },
+    "1000": {
+      "V1": {
+        "modelIdentifier": "HistoryV1",
+        "entities": [
+          "HistoryActionRecord",
+          "HistoryCheckpointRecord",
+          "HistoryCleanupRecord",
+          "HistoryGapRecord",
+          "HistoryGroupRecord",
+          "HistoryHoldRecord",
+          "HistoryMemberRecord",
+          "HistoryResourceRecord",
+          "HistoryRetiredCommandRecord",
+          "HistoryScopeRecord",
+          "HistoryStoreRecord",
+          "HistoryTransactionRecord"
+        ],
+        "customIndexes": {},
+        "registeredModelHashes": {
+          "HistoryMemberRecord": "fad8d55ae62e644162f4afb9bef1a7e55cfc69752b8b47d25634b34e1eca824f",
+          "HistoryStoreRecord": "cf51fa7885f6705e0ed3808ee8e57281d9c2c556d4c80c205c37ee4d6309017d",
+          "HistoryRetiredCommandRecord": "f822768a1718f9a8e51852f90c11a6f0e396babb0407f85eb0d2e737409246f1",
+          "HistoryActionRecord": "c8f2c5988a0bf2880ecb7306244f88f0a4962d9bd54e518fe3f50ca09b073b69",
+          "HistoryCleanupRecord": "61d07758df3434682ccae20c0213c0d2dd5aa6dada8e7106a5b17b8197bce07a",
+          "HistoryResourceRecord": "5a64ce605ddad1b9da3c8b714ec29ea70c63f1bf873e087f5a07e2643274df06",
+          "HistoryHoldRecord": "f11a85134951fa166ccd997eb7d5ea0dac4ba5ba1d41a37409250663c755967e",
+          "HistoryCheckpointRecord": "cacc6536b0e534124fa851a8204ee8f0694878c20a78a5b71d59b73d390a1c43",
+          "HistoryGroupRecord": "73e22dbc731183ca30b8c029df3dc56e82924e888ce8a0706a11a99ceced7ad3",
+          "HistoryGapRecord": "89a9e76f99e2d09f903dffb19ec3543a36d6f3eea687c04dfad04815342ba2d2",
+          "HistoryScopeRecord": "c0e5d15950167f3bb74a69bbf8e538a5884fc46e148a020965ffefac5b99dcbf",
+          "HistoryTransactionRecord": "80ad55f67af680ca8a49438a4a9e51330856bc5929f9f98a527e75dddae59365"
+        },
+        "seedSHA256": {
+          "history/History.sqlite": "bebb76d76ba6ac1b1554fe16064bc10dd68479b1eef58e330fdec41f4793a31c",
+          "history/History.sqlite-shm": "106a730b7dae7690b09924393d52352a4361e3398005f693e685815b2d925e93",
+          "history/History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "history/History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "host.sqlite": "24c0364e4cf9ec6879518df032ab5d86696c97350029e04feb039680c70e8d33",
+          "host.sqlite-shm": "25cfedc27ad9d4e5b5e1266d2e1d82f8460e4be4dd948f784aaa99a64c6c0d5d",
+          "host.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "V2": {
+        "modelIdentifier": "HistoryV2",
+        "entities": [
+          "HistoryActionRecord",
+          "HistoryCheckpointRecord",
+          "HistoryCleanupRecord",
+          "HistoryGapRecord",
+          "HistoryHoldRecord",
+          "HistoryOperationRecord",
+          "HistoryResourceRecord",
+          "HistoryRetiredCommandRecord",
+          "HistoryScopeRecord",
+          "HistoryStoreRecord"
+        ],
+        "customIndexes": {
+          "Z_HistoryOperationRecord_operationReceipts": [
+            "ZSCOPEKEY",
+            "ZSEQUENCE",
+            "ZGENERATIONID",
+            "ZCOMMANDID",
+            "ZSTAGE"
+          ],
+          "Z_HistoryResourceRecord_resourceObject": [
+            "ZSTOREID",
+            "ZOBJECTKEY",
+            "ZVERSIONKEY"
+          ],
+          "Z_HistoryResourceRecord_resourceOwner": [
+            "ZOWNERTYPE",
+            "ZOWNERKEY"
+          ]
+        },
+        "registeredModelHashes": {
+          "HistoryGapRecord": "89a9e76f99e2d09f903dffb19ec3543a36d6f3eea687c04dfad04815342ba2d2",
+          "HistoryCheckpointRecord": "1ae50f1ec965b5b10c121a34bcbf8b2b04315e65770b43775c24e095b9b60694",
+          "HistoryCleanupRecord": "61d07758df3434682ccae20c0213c0d2dd5aa6dada8e7106a5b17b8197bce07a",
+          "HistoryRetiredCommandRecord": "f822768a1718f9a8e51852f90c11a6f0e396babb0407f85eb0d2e737409246f1",
+          "HistoryScopeRecord": "85cd7baf81cbcde70ff30c0b4cd001b6fa92f854556f10e73a5042890e1de7b9",
+          "HistoryOperationRecord": "6cc3ddc35eff11460906dd3f899de8def872b60fa1b5307a3a1f0387eba6dd33",
+          "HistoryHoldRecord": "f11a85134951fa166ccd997eb7d5ea0dac4ba5ba1d41a37409250663c755967e",
+          "HistoryStoreRecord": "cf51fa7885f6705e0ed3808ee8e57281d9c2c556d4c80c205c37ee4d6309017d",
+          "HistoryActionRecord": "f40aaea14c7117b5dd7de76ff8a0143edc9b42b0bd42fe4e206925287b5053c4",
+          "HistoryResourceRecord": "fc294c1075f926fb76c5410805e8ddf614df959cc6203f8e705312ddcd9591d1"
+        },
+        "seedSHA256": {
+          "history/History.sqlite": "0a3fc4efe07ce622ba374c10194f8fd1c3e287bec72cf331bb8d01e46bbd5022",
+          "history/History.sqlite-shm": "1b84d98d53bd5b2055b2f14c85aa30c0a04edd7a57fbbafd78fccab8e4a5e2b1",
+          "history/History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "history/History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "host.sqlite": "222ee871ae222ff801f155a34c37560fc7dc6d02266b7503a786ed555e6ce064",
+          "host.sqlite-shm": "b7d7a2ad19ccb86d36d8c4919446c8757cd38b70975ecb92cda4c9da09672a57",
+          "host.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "depth": 10000,
+      "payloadBytes": 2048,
+      "seedOrder": [
+        "V1",
+        "V2"
+      ],
+      "backends": {
+        "V1": {
+          "seedFootprint": {
+            "historyBytes": 54419456,
+            "hostBytes": 46137344,
+            "files": {
+              "history/History.sqlite": 54386688,
+              "history/History.sqlite-shm": 32768,
+              "history/History.sqlite-wal": 0,
+              "history/History.sqlite.owner": 0,
+              "host.sqlite": 46104576,
+              "host.sqlite-shm": 32768,
+              "host.sqlite-wal": 0
+            }
+          },
+          "runs": [
+            {
+              "repeat": 1,
+              "measureOrder": 1,
+              "editNS": [14157125, 11208667, 11171500, 11010542, 10850500, 10543667, 10724333, 10640375, 10595959, 10588042, 10630292, 10721459, 10531208, 10516541, 10852958, 10728792, 10615083, 10503334, 10676125, 10785458, 10683584, 10665958, 10602500, 10590958, 10665250, 10515125, 10685291, 10675417, 10484250, 14837708, 11020875, 10591166],
+              "undoNS": [14592875, 14613458, 14600042, 14513875, 14513917, 14482208, 14463000, 14749708, 14426833, 14359083, 14949459, 14743625, 14692458, 14753042, 14642583, 14557750, 14522750, 14820458, 14708417, 14587500, 14265916, 14246500, 14430917, 14454333, 14895708, 14632417, 14923375, 20167417, 14565000, 14858334, 14623083, 14737041, 14699916],
+              "closedFootprint": {
+                "historyBytes": 54767616,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 54734848,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [99701875, 99623125, 100350875],
+              "reopenOrder": [1, 2, 1]
+            },
+            {
+              "repeat": 2,
+              "measureOrder": 2,
+              "editNS": [14015625, 11537917, 10893708, 10861541, 10780666, 10984042, 11086917, 10739792, 10682834, 10750084, 10587166, 10731458, 10810750, 10902541, 10890625, 10844625, 10716958, 10545416, 10657958, 10670084, 10603000, 10749417, 10466833, 11023125, 11542834, 11138375, 11425917, 11673834, 11873625, 11650334, 16201250, 11641000],
+              "undoNS": [14974083, 14836709, 15024000, 14843333, 14583375, 14681500, 14954416, 14946459, 14700209, 16000583, 16137541, 14762167, 14899167, 16699625, 15109208, 14991292, 14893917, 14690000, 14924334, 14917333, 15090083, 14961166, 16128750, 15817541, 15425041, 15260042, 15770625, 20610708, 15791125, 15438417, 15196375, 15245375, 15402750],
+              "closedFootprint": {
+                "historyBytes": 54771712,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 54738944,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [100104750, 99963375, 102158583],
+              "reopenOrder": [2, 1, 2]
+            },
+            {
+              "repeat": 3,
+              "measureOrder": 1,
+              "editNS": [14078042, 11048542, 11056292, 10803834, 10620458, 10468000, 10622625, 10498625, 10393000, 10816375, 10876791, 10623542, 10559459, 10467917, 10563042, 10751375, 10940958, 10692667, 10635250, 10570917, 10413667, 10574250, 10319541, 10439458, 10579208, 10735584, 10470083, 10445417, 10552292, 15744292, 10954083, 10547416],
+              "undoNS": [14790792, 14575625, 14735125, 14530625, 15799375, 15264041, 15117875, 15270792, 15157333, 15326458, 15091209, 15301417, 15174334, 15097125, 15076250, 15295542, 15212541, 15277250, 15055250, 14921000, 15120416, 15092584, 15524541, 16786916, 15810583, 15458542, 15676917, 21059208, 16319125, 15552042, 15219541, 16300208, 15496125],
+              "closedFootprint": {
+                "historyBytes": 54763520,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 54730752,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [102302709, 103595167, 102915042],
+              "reopenOrder": [1, 2, 1]
+            },
+            {
+              "repeat": 4,
+              "measureOrder": 2,
+              "editNS": [14718084, 11510125, 11710750, 11258333, 10921875, 10958541, 10800292, 10941875, 11200125, 10877541, 10692333, 10766667, 10835875, 10630583, 11216167, 11054500, 10785250, 11084208, 10953958, 10852291, 11090041, 10795458, 10617500, 10998083, 10856958, 10647541, 11054083, 11166375, 10727625, 10748500, 15996542, 10858208],
+              "undoNS": [15566917, 14748083, 15982167, 15441625, 15899166, 15500375, 15488584, 15454375, 15954625, 15771250, 15502834, 15111750, 16162792, 16772959, 16380083, 16791833, 16183875, 15964000, 15517542, 15772500, 15435833, 16791417, 16313333, 15514500, 15660292, 16154083, 15528167, 21554375, 15937792, 15741250, 15711334, 15486208, 15631041],
+              "closedFootprint": {
+                "historyBytes": 54763520,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 54730752,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [104971166, 109707541, 102995750],
+              "reopenOrder": [2, 1, 2]
+            },
+            {
+              "repeat": 5,
+              "measureOrder": 1,
+              "editNS": [16460583, 11460584, 11664750, 11183250, 10924000, 10794166, 11106250, 10975334, 11320750, 10772042, 10888542, 11026084, 11147916, 10578167, 11041875, 10851417, 10609084, 10780375, 10881291, 10828750, 11451417, 10892583, 10457083, 10677042, 10603958, 10601958, 11011417, 11195709, 11066708, 10898667, 15777375, 11226500],
+              "undoNS": [15512250, 15009791, 15049000, 15572208, 15054875, 14804917, 14905500, 14878542, 14980208, 15350459, 14909083, 14966792, 14861334, 15357292, 14797750, 14927916, 15063417, 15830708, 15923791, 14979875, 16557125, 17383917, 16030208, 16193792, 15814875, 16102625, 15963875, 20349167, 16313167, 15925500, 15779959, 15768125, 15598667],
+              "closedFootprint": {
+                "historyBytes": 54779904,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 54747136,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [114192000, 116154375, 150088625],
+              "reopenOrder": [1, 2, 1]
+            },
+            {
+              "repeat": 6,
+              "measureOrder": 2,
+              "editNS": [14648000, 11654500, 11509667, 11470416, 11231625, 11214208, 11152667, 11357167, 11398042, 11111209, 11000833, 11256917, 10848875, 10943833, 10703542, 10868250, 11001083, 11021583, 11152208, 10938583, 10883750, 10933667, 11115583, 11038375, 11093625, 11243125, 10990541, 11373667, 11263750, 11262875, 16424625, 11142625],
+              "undoNS": [15457917, 15618625, 15603334, 15489750, 15290917, 15303666, 15418916, 15436458, 15398084, 15166583, 15223667, 15202834, 15382917, 15631000, 15918167, 15605542, 15292709, 15279542, 22553709, 31062333, 21402958, 16932916, 17070750, 16302916, 16196458, 16132542, 15901417, 24845542, 17073833, 15616250, 15415292, 15469333, 15452792],
+              "closedFootprint": {
+                "historyBytes": 54771712,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 54738944,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [101178333, 100568917, 101336292],
+              "reopenOrder": [2, 1, 2]
+            }
+          ],
+          "summary": {
+            "edit": {
+              "n": 192,
+              "medianMS": 10.877166,
+              "p95MS": 14.157125
+            },
+            "undo": {
+              "n": 198,
+              "medianMS": 15.3384585,
+              "p95MS": 17.383917
+            },
+            "reopen": {
+              "n": 18,
+              "medianMS": 102.230646,
+              "p95MS": 150.088625
+            }
+          },
+          "pinnedHistoryWAL": {
+            "pagesWritten": 2162,
+            "distinctPageNumbers": 334,
+            "commitFrames": 391,
+            "walBytes": 8907472,
+            "openBytes": 8272,
+            "editBytes": 4334240,
+            "undoBytes": 4564960,
+            "closeBytes": 0
+          }
+        },
+        "V2": {
+          "seedFootprint": {
+            "historyBytes": 57810944,
+            "hostBytes": 46137344,
+            "files": {
+              "history/History.sqlite": 57778176,
+              "history/History.sqlite-shm": 32768,
+              "history/History.sqlite-wal": 0,
+              "history/History.sqlite.owner": 0,
+              "host.sqlite": 46104576,
+              "host.sqlite-shm": 32768,
+              "host.sqlite-wal": 0
+            }
+          },
+          "runs": [
+            {
+              "repeat": 1,
+              "measureOrder": 2,
+              "editNS": [3813458, 1607667, 1612708, 1505625, 1545542, 1476583, 1369542, 1461042, 1365625, 1343583, 1394584, 1476791, 1321875, 1419542, 1350083, 1335458, 1323333, 1324583, 1325667, 1365375, 1331042, 1381500, 1355292, 1371083, 1332334, 1361708, 1316333, 1368459, 1350667, 1323041, 1283250, 1293667],
+              "undoNS": [1592042, 1578417, 1483084, 1560916, 1469500, 1527250, 5887084, 1527625, 1521792, 1547375, 1502958, 1522333, 1471083, 1511000, 1530250, 1523250, 1503541, 1509292, 1492708, 1507042, 1534583, 1527417, 1525792, 1569916, 1510083, 1555250, 1571292, 1557291, 1635167, 1540083, 1469292, 1519417, 1509125],
+              "closedFootprint": {
+                "historyBytes": 58187776,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 58155008,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [41842208, 41073208, 45592417],
+              "reopenOrder": [2, 1, 2]
+            },
+            {
+              "repeat": 2,
+              "measureOrder": 1,
+              "editNS": [3630042, 1755542, 1502334, 1419125, 1422583, 1365708, 1322083, 1560584, 1449250, 1274125, 1428417, 1389291, 1384208, 1383625, 1319083, 1314917, 1439458, 1378625, 1333167, 1378000, 1575125, 1507875, 1365292, 1372833, 1362500, 1351500, 1295000, 1307375, 1304625, 1325000, 1339959, 1374667],
+              "undoNS": [1628375, 1517667, 1551666, 1541750, 1588458, 6743166, 1745791, 1496375, 1504333, 1517917, 1555208, 1545750, 1459167, 1496541, 1512666, 1536792, 1516334, 1529666, 1469458, 1515208, 1502917, 1476625, 1515917, 1478916, 1541750, 1508459, 1479791, 1498750, 1603834, 1627291, 1536459, 1564584, 1577917],
+              "closedFootprint": {
+                "historyBytes": 58187776,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 58155008,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [44128958, 44676667, 40617000],
+              "reopenOrder": [1, 2, 1]
+            },
+            {
+              "repeat": 3,
+              "measureOrder": 2,
+              "editNS": [3863542, 1703250, 1639958, 1470416, 1558959, 1534666, 1416417, 1415083, 1415833, 1333625, 1427959, 1557083, 1556042, 1532167, 1392667, 1340125, 1327875, 1344000, 1318500, 1423125, 1368917, 1317333, 1313209, 1415583, 1367584, 1395083, 1313125, 1296625, 1332125, 1358959, 1303208, 1328791],
+              "undoNS": [1654125, 1538958, 1467667, 1479375, 1470083, 1548125, 5957583, 2188500, 1800166, 1732250, 1686084, 1710292, 1808750, 1619667, 1613166, 1560083, 1593875, 1691042, 1601458, 1857250, 1736542, 1604667, 1626959, 1507000, 1479292, 1469500, 1675625, 1669459, 1693208, 1577125, 1502625, 1482042, 1539500],
+              "closedFootprint": {
+                "historyBytes": 58179584,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 58146816,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [45536458, 45209500, 45252708],
+              "reopenOrder": [2, 1, 2]
+            },
+            {
+              "repeat": 4,
+              "measureOrder": 1,
+              "editNS": [3748125, 1737709, 1635500, 1548417, 1696708, 1646958, 1443666, 1373917, 1352042, 1311583, 1327000, 1350916, 1423958, 1452250, 1472542, 1427958, 1447291, 1463541, 1318500, 1279459, 1350083, 1343166, 1308625, 1288000, 1320584, 1291958, 1301000, 1340375, 1295125, 1288375, 1303334, 1290500],
+              "undoNS": [1575125, 1745667, 1700625, 1707250, 1574875, 1603917, 6471667, 1808042, 1514375, 1471959, 1570958, 1612459, 1602708, 1524333, 1596917, 1624833, 1591125, 1537625, 1541042, 1456000, 1519834, 1479125, 1587542, 1528375, 1506834, 1545333, 1485333, 1606125, 1474667, 1511708, 1535083, 1550333, 1529500],
+              "closedFootprint": {
+                "historyBytes": 58191872,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 58159104,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [45252375, 46339834, 42311833],
+              "reopenOrder": [1, 2, 1]
+            },
+            {
+              "repeat": 5,
+              "measureOrder": 2,
+              "editNS": [3838250, 1762792, 1612750, 1654334, 1414916, 1430458, 1443875, 1429292, 1398792, 1486334, 1603667, 1506167, 1399875, 1480292, 1380916, 1374750, 1373833, 1372334, 1344708, 1361750, 1327708, 1343125, 1327375, 1340875, 1345167, 1324334, 1365125, 1386250, 1422166, 1344750, 1352333, 1350834],
+              "undoNS": [1676792, 1558459, 1568792, 1554417, 1522792, 1527792, 1744709, 5963208, 1729666, 1535250, 1588416, 1587541, 1560042, 1588792, 1524375, 1535750, 1550417, 1628875, 1577542, 1526500, 1570084, 1511208, 1525459, 1576083, 1509041, 1537167, 1615625, 1588584, 1562834, 1550833, 1541417, 1530167, 1526083],
+              "closedFootprint": {
+                "historyBytes": 58187776,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 58155008,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [43389375, 44561791, 43244500],
+              "reopenOrder": [2, 1, 2]
+            },
+            {
+              "repeat": 6,
+              "measureOrder": 1,
+              "editNS": [3777416, 1785584, 1485375, 1421083, 1530167, 1487334, 1638000, 1352625, 1321417, 1305292, 1300334, 1314542, 1291792, 1337000, 1433625, 1461417, 1332500, 1385666, 1403292, 1397958, 1419167, 1353250, 1298208, 1341042, 1393125, 1407791, 1407459, 1421959, 1350750, 1327917, 1324792, 1504542],
+              "undoNS": [1806416, 1578666, 1571250, 1595958, 1549917, 1530666, 1516167, 6334125, 1608167, 1563291, 1595291, 1585584, 1535625, 1534916, 1545750, 1543041, 1559375, 1572250, 1586833, 1541000, 1507458, 1520166, 1528375, 1542333, 1524541, 1528625, 1521625, 1502625, 1487042, 1517333, 1495916, 1501458, 1493625],
+              "closedFootprint": {
+                "historyBytes": 58183680,
+                "hostBytes": 46436352,
+                "files": {
+                  "history/History.sqlite": 58150912,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 46403584,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [44374417, 43838750, 41160291],
+              "reopenOrder": [1, 2, 1]
+            }
+          ],
+          "summary": {
+            "edit": {
+              "n": 192,
+              "medianMS": 1.373333,
+              "p95MS": 1.737709
+            },
+            "undo": {
+              "n": 198,
+              "medianMS": 1.54175,
+              "p95MS": 1.808042
+            },
+            "reopen": {
+              "n": 18,
+              "medianMS": 44.2516875,
+              "p95MS": 46.339834
+            }
+          },
+          "pinnedHistoryWAL": {
+            "pagesWritten": 1676,
+            "distinctPageNumbers": 278,
+            "commitFrames": 391,
+            "walBytes": 6905152,
+            "openBytes": 8272,
+            "editBytes": 3394880,
+            "undoBytes": 3502000,
+            "closeBytes": 0
+          }
+        }
+      }
+    },
+    {
+      "depth": 1000,
+      "payloadBytes": 2048,
+      "seedOrder": [
+        "V2",
+        "V1"
+      ],
+      "backends": {
+        "V2": {
+          "seedFootprint": {
+            "historyBytes": 5935104,
+            "hostBytes": 4653056,
+            "files": {
+              "history/History.sqlite": 5902336,
+              "history/History.sqlite-shm": 32768,
+              "history/History.sqlite-wal": 0,
+              "history/History.sqlite.owner": 0,
+              "host.sqlite": 4620288,
+              "host.sqlite-shm": 32768,
+              "host.sqlite-wal": 0
+            }
+          },
+          "runs": [
+            {
+              "repeat": 1,
+              "measureOrder": 1,
+              "editNS": [3727292, 1640083, 1497334, 1583667, 1531792, 1390833, 1351709, 1355333, 1323291, 1322542, 1285541, 1460417, 1314583, 1271708, 1429500, 1325375, 1306167, 1381666, 1697666, 1619125, 1693625, 1852667, 1612625, 1566459, 1587792, 1468250, 1364458, 1345916, 1432000, 1733583, 1805000, 1530666],
+              "undoNS": [1778459, 1800334, 1894417, 1780750, 1591250, 1561167, 1658084, 5630166, 1861250, 1718250, 1717709, 1679334, 1577833, 1554708, 1830208, 2063208, 1943167, 1942667, 1752167, 1608500, 1616792, 1555333, 1558375, 1590375, 1576333, 1547125, 1543167, 1646000, 1651125, 1728791, 1554333, 1557792, 2759916],
+              "closedFootprint": {
+                "historyBytes": 6316032,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 6283264,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [15251250, 14868083, 14717458],
+              "reopenOrder": [1, 2, 1]
+            },
+            {
+              "repeat": 2,
+              "measureOrder": 2,
+              "editNS": [3629417, 1589625, 1481375, 1414916, 1357292, 1465458, 1340958, 1394750, 1400833, 1312958, 1297417, 1348417, 1313791, 1298750, 1332292, 1318041, 1293875, 1302209, 1281708, 1295083, 1302625, 1292084, 1281250, 1332458, 1293000, 1293291, 1305958, 1284125, 1249792, 1282417, 1250000, 1397875],
+              "undoNS": [1628292, 1472042, 1466333, 1496916, 1505041, 1483500, 1543375, 4461166, 1676083, 1569834, 1660125, 1662500, 1623250, 1674042, 1682375, 1589833, 1620792, 1602375, 1628792, 1552375, 1558250, 1491042, 1652417, 1600958, 1538333, 1499791, 1483500, 1491916, 1494625, 1504667, 1472000, 1457458, 1471625],
+              "closedFootprint": {
+                "historyBytes": 6303744,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 6270976,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [15658125, 14652125, 15192208],
+              "reopenOrder": [2, 1, 2]
+            },
+            {
+              "repeat": 3,
+              "measureOrder": 1,
+              "editNS": [3466666, 1745292, 1511417, 1394292, 1404625, 1662334, 1357000, 1296250, 1304291, 1397791, 1362375, 1381000, 1326125, 1339750, 1340000, 1331000, 1309791, 1292333, 1288458, 1294083, 1295625, 1341000, 1258709, 1311833, 1272125, 1278125, 1292292, 1284750, 1276084, 1291500, 1270459, 1250542],
+              "undoNS": [1603500, 1490875, 1472084, 1529958, 1522250, 1489875, 1430334, 4210792, 1617375, 1525625, 1484500, 1445208, 1537542, 1555250, 1538250, 1570250, 1523625, 1487000, 1497750, 1472333, 1513875, 1492959, 1512541, 1463959, 1484042, 1516917, 1463417, 1443958, 1499500, 1467667, 1431750, 1466417, 1476959],
+              "closedFootprint": {
+                "historyBytes": 6311936,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 6279168,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [15116917, 14773959, 14864000],
+              "reopenOrder": [1, 2, 1]
+            },
+            {
+              "repeat": 4,
+              "measureOrder": 2,
+              "editNS": [3768375, 1565250, 1459666, 1405041, 1426375, 1439666, 1377084, 1339500, 1417667, 1365500, 1328292, 1333792, 1395459, 1355542, 1349167, 1317166, 1313833, 1289125, 1304459, 1506083, 1390708, 1359291, 1346792, 1359500, 1337584, 1315042, 1264541, 1319000, 1295417, 1319666, 1289250, 1282125],
+              "undoNS": [1615459, 1536625, 1593625, 1668125, 1563250, 1528958, 1499958, 4199000, 1575208, 1472416, 1583583, 1498541, 1456250, 1511625, 1521000, 1496500, 1463541, 1472875, 1532750, 1492667, 1566125, 1539708, 1478542, 1495583, 1429125, 1472750, 1490959, 1417333, 1467208, 1477084, 1421458, 1504125, 1512750],
+              "closedFootprint": {
+                "historyBytes": 6316032,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 6283264,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [15019166, 15307083, 15085834],
+              "reopenOrder": [2, 1, 2]
+            },
+            {
+              "repeat": 5,
+              "measureOrder": 1,
+              "editNS": [3671375, 1507166, 1593500, 1525709, 1391792, 1453167, 1450417, 1362792, 1337125, 1492000, 1457542, 1371416, 1461292, 1397333, 1340667, 1408875, 1384875, 1328333, 1311750, 1333417, 1341000, 1375041, 1382500, 1385167, 1322417, 1355500, 1335250, 1316792, 1308459, 1374500, 1430000, 1415417],
+              "undoNS": [1716500, 1591375, 1622458, 1612750, 1475750, 1532792, 1522500, 5171250, 1574250, 1499208, 1558333, 1503541, 1518625, 1494375, 1497000, 1500291, 1495333, 1501667, 1492833, 1435250, 1509250, 1502458, 1485416, 1457792, 1494625, 1466334, 1547958, 1514625, 1500208, 1483584, 1482709, 1441250, 1506667],
+              "closedFootprint": {
+                "historyBytes": 6311936,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 6279168,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [15876417, 15325417, 15096916],
+              "reopenOrder": [1, 2, 1]
+            },
+            {
+              "repeat": 6,
+              "measureOrder": 2,
+              "editNS": [3658208, 1568666, 1420375, 1444791, 1555583, 1478417, 1338625, 1327958, 1479416, 1434042, 1435167, 1483333, 1369042, 1325125, 1429625, 1423792, 1372875, 1327500, 1314333, 1292291, 1383500, 1354291, 1324500, 1341250, 1318833, 1291709, 1339708, 1489042, 1411417, 1355000, 1255917, 1287125],
+              "undoNS": [1600042, 1566708, 1583375, 1591875, 1596709, 1592875, 1566166, 1585041, 4328125, 1524125, 1521584, 1562084, 1595459, 1510125, 1588375, 1513584, 1537000, 1449500, 1510333, 1538083, 1543209, 1522458, 1538583, 1502167, 1485833, 1450000, 1468875, 1539583, 1446625, 1488709, 1517333, 1490125, 1478125],
+              "closedFootprint": {
+                "historyBytes": 6320128,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 6287360,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [15233583, 15030792, 15200333],
+              "reopenOrder": [2, 1, 2]
+            }
+          ],
+          "summary": {
+            "edit": {
+              "n": 192,
+              "medianMS": 1.3551665,
+              "p95MS": 1.733583
+            },
+            "undo": {
+              "n": 198,
+              "medianMS": 1.524875,
+              "p95MS": 1.942667
+            },
+            "reopen": {
+              "n": 18,
+              "medianMS": 15.1069165,
+              "p95MS": 15.876417
+            }
+          },
+          "pinnedHistoryWAL": {
+            "pagesWritten": 1664,
+            "distinctPageNumbers": 163,
+            "commitFrames": 391,
+            "walBytes": 6855712,
+            "openBytes": 8272,
+            "editBytes": 3349560,
+            "undoBytes": 3497880,
+            "closeBytes": 0
+          }
+        },
+        "V1": {
+          "seedFootprint": {
+            "historyBytes": 5595136,
+            "hostBytes": 4653056,
+            "files": {
+              "history/History.sqlite": 5562368,
+              "history/History.sqlite-shm": 32768,
+              "history/History.sqlite-wal": 0,
+              "history/History.sqlite.owner": 0,
+              "host.sqlite": 4620288,
+              "host.sqlite-shm": 32768,
+              "host.sqlite-wal": 0
+            }
+          },
+          "runs": [
+            {
+              "repeat": 1,
+              "measureOrder": 2,
+              "editNS": [7279250, 4361209, 4149416, 4409875, 4262291, 4141709, 4077667, 4089917, 4219125, 4136917, 4305916, 4164542, 4096208, 4035458, 3974750, 4041000, 4041875, 4056500, 4195000, 4135750, 4100000, 4041750, 3958584, 4052291, 3999292, 4034292, 3993875, 4023792, 4093167, 3949583, 6400541, 4239000],
+              "undoNS": [6109666, 5937500, 5906875, 5889083, 5998834, 6116875, 6162750, 5984333, 6000042, 6100792, 5944166, 5968042, 5961084, 5913459, 5946250, 6020292, 6501833, 6020542, 6246750, 6037333, 6017167, 5982333, 5900958, 5987416, 6077208, 6243542, 6135958, 6146667, 8919167, 6067209, 6060875, 5990250, 5926500],
+              "closedFootprint": {
+                "historyBytes": 5947392,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 5914624,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [24895541, 23696250, 23542417],
+              "reopenOrder": [2, 1, 2]
+            },
+            {
+              "repeat": 2,
+              "measureOrder": 1,
+              "editNS": [6919792, 4371292, 4150375, 4281167, 4205625, 4112459, 4146667, 4022958, 3947041, 4003041, 3967625, 4071542, 4023250, 4261375, 4153459, 4034750, 4024875, 4056416, 4012791, 4173500, 4016833, 3958833, 4043292, 4301250, 4219833, 4125166, 4033042, 4079500, 4012833, 6911500, 4471292, 4090500],
+              "undoNS": [6120792, 5947000, 6021458, 6124500, 6027750, 5909375, 6061959, 6041375, 5993542, 5975459, 5924583, 5934000, 5909667, 6014875, 6062583, 6190791, 6659834, 6303375, 6129375, 5980917, 6055292, 6030792, 6071666, 6521959, 5999458, 6051667, 6040208, 6038750, 8715916, 6013375, 6029791, 6249833, 6093542],
+              "closedFootprint": {
+                "historyBytes": 5951488,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 5918720,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [23517750, 23188709, 23503250],
+              "reopenOrder": [1, 2, 1]
+            },
+            {
+              "repeat": 3,
+              "measureOrder": 2,
+              "editNS": [6979666, 4217708, 4127250, 4081208, 4202750, 4064708, 4107792, 4039208, 4131042, 4015875, 3963958, 4056875, 3998500, 4058833, 3985958, 4067583, 3953583, 4034917, 3946459, 3992542, 3938666, 3876667, 3965542, 4052583, 3921375, 3916917, 3983833, 4072583, 3987958, 4046791, 6495542, 4265250],
+              "undoNS": [6059958, 5948500, 5880125, 5914250, 5898250, 5908834, 5898833, 5900833, 5817125, 5873708, 5949291, 6050167, 5977667, 5901709, 5960833, 5896083, 5956250, 5928375, 5882750, 5977917, 5917292, 5935375, 5856125, 5865000, 5835708, 5936916, 5932791, 5876208, 8889500, 6054584, 5896500, 6349459, 6034208],
+              "closedFootprint": {
+                "historyBytes": 5951488,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 5918720,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [23406125, 23884833, 23295000],
+              "reopenOrder": [2, 1, 2]
+            },
+            {
+              "repeat": 4,
+              "measureOrder": 1,
+              "editNS": [7022958, 4357667, 4180708, 4121875, 4252041, 4138875, 4118292, 4076250, 4058666, 3990084, 3999333, 3964000, 4013625, 3968417, 3953000, 4051875, 4052083, 3892000, 3866750, 3944833, 3888792, 3942000, 3905917, 3930584, 3959083, 3944041, 4030375, 4040791, 3950291, 4002667, 6476834, 4154459],
+              "undoNS": [6066875, 6002166, 6067292, 6016583, 5871250, 5891250, 6019166, 6061750, 5980958, 5991125, 5912917, 6047667, 6199625, 6288250, 6335500, 6672166, 6170416, 6032833, 6090792, 5906584, 6004542, 5911209, 5965958, 6014875, 6228500, 6402917, 6086791, 6097834, 9162916, 6083958, 6447959, 6018250, 5950708],
+              "closedFootprint": {
+                "historyBytes": 5959680,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 5926912,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [24304208, 24136875, 23680958],
+              "reopenOrder": [1, 2, 1]
+            },
+            {
+              "repeat": 5,
+              "measureOrder": 2,
+              "editNS": [7210458, 4341334, 4241291, 4116792, 4083667, 4285667, 4121708, 4059417, 4370042, 4268583, 4092417, 4008333, 4210917, 4066208, 3990750, 4004333, 4019875, 3971958, 3946792, 4041500, 4051792, 4185250, 3951500, 3961333, 4092000, 4210042, 4053125, 4029667, 4081833, 3955292, 7023542, 4006958],
+              "undoNS": [6113709, 6033792, 5974084, 6106833, 5892750, 6404916, 6213583, 6053750, 5965334, 5966792, 5979334, 6026292, 5915375, 6057750, 6062541, 5900917, 6317333, 6294042, 6002167, 5916166, 5872250, 6417583, 6114834, 5918583, 5987208, 6041250, 5944709, 9643792, 6513250, 6307958, 6093500, 6007542, 6038875],
+              "closedFootprint": {
+                "historyBytes": 5963776,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 5931008,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [23996333, 24106625, 23778916],
+              "reopenOrder": [2, 1, 2]
+            },
+            {
+              "repeat": 6,
+              "measureOrder": 1,
+              "editNS": [7102042, 4719584, 4449333, 4421083, 4337667, 4192250, 3998625, 4105292, 4074834, 4055500, 4725125, 4318958, 4082792, 4219541, 4151125, 4110000, 4145958, 4260125, 4081500, 4051125, 4050125, 4080042, 4015208, 4075500, 4080000, 4194417, 4391417, 4418250, 4121250, 6845667, 4416250, 4003166],
+              "undoNS": [6195375, 6058333, 6057583, 6020416, 6234625, 5988416, 6106292, 6022292, 5908333, 6396791, 6054292, 6261208, 6259667, 6014167, 6105959, 6551084, 6142584, 6068500, 5976000, 6061834, 6031083, 6018750, 6004666, 6101375, 6162875, 6233500, 6279833, 8689250, 6424666, 6209750, 6224584, 6076041, 6125917],
+              "closedFootprint": {
+                "historyBytes": 5959680,
+                "hostBytes": 4952064,
+                "files": {
+                  "history/History.sqlite": 5926912,
+                  "history/History.sqlite-shm": 32768,
+                  "history/History.sqlite-wal": 0,
+                  "history/History.sqlite.owner": 0,
+                  "host.sqlite": 4919296,
+                  "host.sqlite-shm": 32768,
+                  "host.sqlite-wal": 0
+                }
+              },
+              "reopenNS": [25284500, 24834542, 24117709],
+              "reopenOrder": [1, 2, 1]
+            }
+          ],
+          "summary": {
+            "edit": {
+              "n": 192,
+              "medianMS": 4.075167,
+              "p95MS": 6.495542
+            },
+            "undo": {
+              "n": 198,
+              "medianMS": 6.0309375,
+              "p95MS": 6.521959
+            },
+            "reopen": {
+              "n": 18,
+              "medianMS": 23.8318745,
+              "p95MS": 25.2845
+            }
+          },
+          "pinnedHistoryWAL": {
+            "pagesWritten": 2185,
+            "distinctPageNumbers": 172,
+            "commitFrames": 391,
+            "walBytes": 9002232,
+            "openBytes": 8272,
+            "editBytes": 4342480,
+            "undoBytes": 4651480,
+            "closeBytes": 0
+          }
+        }
+      }
+    }
+  ]
+}

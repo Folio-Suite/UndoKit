@@ -393,16 +393,19 @@ def summary(samples):
 
 
 def measure_case(exes, directory, case_index, depth, size, args):
-    result = {"depth": depth, "payloadBytes": size, "backends": {}}
-    orders = args.orders
-    first_order = orders[case_index % len(orders)]
-    result["seedOrder"] = first_order
-    for name in first_order:
+    for name in args.orders[case_index % len(args.orders)]:
         seed = directory / name
         seed.mkdir()
         invoke(exes, name, "seed", seed, depth, args.edits, size)
-        result["backends"][name] = {"seedFootprint": footprint(seed), "runs": []}
+    return measure_seeded_case(exes, directory, case_index, depth, size, args)
 
+
+def measure_seeded_case(exes, directory, case_index, depth, size, args):
+    orders = args.orders
+    seed_order = orders[case_index % len(orders)]
+    result = {"depth": depth, "payloadBytes": size, "seedOrder": seed_order, "backends": {
+        name: {"seedFootprint": footprint(directory / name), "runs": []} for name in seed_order
+    }}
     for i in range(args.repeats):
         order = orders[(case_index + i) % len(orders)]
         print(f"Depth {depth}, {size} bytes, repeat {i + 1}/{args.repeats}: {' then '.join(order)}",

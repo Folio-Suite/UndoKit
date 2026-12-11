@@ -5,6 +5,8 @@ SPDX-License-Identifier: MIT
 
 # UndoKit storage bake-off
 
+The follow-up gives Core Data explicit Undo/Redo pointers, repeats all workloads across three stores, and estimates sync payload from changed database pages. [Three-way comparison and sync estimates](pointers.md)
+
 Can a history of immutable edits with two durable Undo/Redo pointers make ordinary editing faster while the host keeps its own document store? This local Release experiment compares the shipping Core Data path from `53e9365` with a Swift prototype. The runnable experiment is at `40626e1`.
 
 **The object store had lower median edit, Undo, and reopen times in every one of the 24 paired repeats.** With 10,000 retained groups and 2 KiB fields, edits fell from 12.10 to 0.38 ms, Undo from 16.28 to 0.39 ms, and verified reopen from 74.56 to 17.89 ms. Closed history occupied 52.26 versus 48.01 MiB. At the same depth with 64-byte fields, the footprint fell from 13.79 to 5.25 MiB. Neither design compresses the field values.
@@ -65,7 +67,7 @@ The candidate uses three history tables and 207 lines for the history implementa
 
 ## Reproduce
 
-Run from the repository root on macOS with Xcode installed.
+For this original two-store run, use revision `40626e1` on macOS with Xcode installed. The present branch runs the three-store comparison.
 
 ```sh
 python3 prototypes/storage-bakeoff/run.py --depths 100 1000 10000 --output /tmp/undokit-storage.json

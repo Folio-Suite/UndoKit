@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+--- a/UndoKitTests/StorageBakeoffPayloadTests.swift
++++ b/UndoKitTests/StorageBakeoffPayloadTests.swift
+@@ -33,7 +33,7 @@
+         for expected in encodings {
+             XCTAssertEqual(rows.filter { row in
+                 row.family == Data(expected.family.utf8) &&
+-                    row.version == Int64(expected.version) && row.data == expected.data
++                    row.version == Int64(expected.version) && (try? StoredEffectFrame.unpack(row.data)) == expected.data
+             }.count, 1)
+         }
+         let actions = try engine.context.fetch(HistoryActionRecord.fetchRequest())
+@@ -185,7 +185,7 @@
+         let host = try CounterHost(url: directory.appendingPathComponent("host.json"))
+         var engine = try await HistoryEngine.open(at: url, scope: scope, workingIdentity: identity, mode: .create, host: host)
+         for value in [1, 2] { _ = try receipt(await engine.submit(command(value))) }
+-        let body = try XCTUnwrap(engine.context.fetch(HistoryPayloadRecord.fetchRequest()).first { $0.data == payload(1).data })
++        let body = try XCTUnwrap(engine.context.fetch(HistoryPayloadRecord.fetchRequest()).first { (try? StoredEffectFrame.unpack($0.data)) == payload(1).data })
+         engine.context.delete(body)
+         try engine.context.save()
+         try await engine.close()
+@@ -205,8 +205,8 @@
+         let host = try CounterHost(url: directory.appendingPathComponent("host.json"))
+         var engine = try await HistoryEngine.open(at: url, scope: scope, workingIdentity: identity, mode: .create, host: host)
+         for value in [1, 2] { _ = try receipt(await engine.submit(command(value))) }
+-        let row = try XCTUnwrap(engine.context.fetch(HistoryPayloadRecord.fetchRequest()).first { $0.data == payload(1).data })
+-        row.data = Data("wrong".utf8)
++        let row = try XCTUnwrap(engine.context.fetch(HistoryPayloadRecord.fetchRequest()).first { (try? StoredEffectFrame.unpack($0.data)) == payload(1).data })
++        row.data = try StoredEffectFrame.pack(Data("wrong".utf8))
+         try engine.context.save()
+         try await engine.close()
+
+@@ -226,8 +226,8 @@
+         let host = try CounterHost(url: directory.appendingPathComponent("host.json"))
+         var engine = try await HistoryEngine.open(at: url, scope: scope, workingIdentity: identity, mode: .create, host: host)
+         _ = try receipt(await engine.submit(command(1)))
+-        let row = try XCTUnwrap(engine.context.fetch(HistoryPayloadRecord.fetchRequest()).first { $0.data == payload(1).data })
+-        row.data = Data("wrong".utf8)
++        let row = try XCTUnwrap(engine.context.fetch(HistoryPayloadRecord.fetchRequest()).first { (try? StoredEffectFrame.unpack($0.data)) == payload(1).data })
++        row.data = try StoredEffectFrame.pack(Data("wrong".utf8))
+         try engine.context.save()
+         let second = command(2)
+         let interrupted = await engine.submit(second)
+@@ -237,7 +237,7 @@
+         XCTAssertEqual(try engine.historyPage(limit: 10).count, 1)
+         XCTAssertEqual(try engine.context.count(for: HistoryPayloadRecord.fetchRequest()), 2)
+         // Repair only the damaged fixture bytes. Reopen must finish the already accepted outcome.
+-        row.data = payload(1).data
++        row.data = try StoredEffectFrame.pack(payload(1).data)
+         try engine.context.save()
+         try await engine.close()
+         engine = try await HistoryEngine.open(at: url, scope: scope, workingIdentity: identity, mode: .existing, host: host)
+@@ -257,7 +257,7 @@
+     private func values(_ engine: HistoryEngine) throws -> [Int] {
+         let rows = try engine.context.fetch(HistoryPayloadRecord.fetchRequest())
+         return try rows.map { row in
+-            let data = try XCTUnwrap(row.data)
++            let data = try StoredEffectFrame.unpack(row.data)
+             return try XCTUnwrap(Int(String(decoding: data, as: UTF8.self)))
+         }.sorted()
+     }
+--- a/UndoKitTests/StorageBakeoffPackedEffectTests.swift
++++ b/UndoKitTests/StorageBakeoffPackedEffectTests.swift
+@@ -68,7 +68,9 @@
+         XCTAssertEqual(removed.removedGroups, 1)
+         let rows = try engine.context.fetch(HistoryActionRecord.fetchRequest())
+         XCTAssertEqual(rows.count, 2)
+-        XCTAssertTrue(rows.allSatisfy { $0.undoPayload?.first == 0x11 && $0.redoPayload?.first == 0x11 })
++        let bodies = try engine.context.fetch(HistoryPayloadRecord.fetchRequest())
++        XCTAssertEqual(bodies.count, 3)
++        XCTAssertTrue(bodies.allSatisfy { $0.data?.first == 0x11 })
+         try await engine.close()
+         engine = try await HistoryEngine.open(at: url, scope: scope, workingIdentity: identity,
+                                                mode: .existing, host: host, limits: limits)
+@@ -95,11 +97,11 @@
+             var engine = try await HistoryEngine.open(at: url, scope: scope, workingIdentity: identity, mode: .create, host: host)
+             let first = frameValue(64), second = frameValue(65)
+             _ = try accepted(await engine.submit(HistoryCommand(fingerprint: Data([1]), payload: first)))
+-            let tip = try accepted(await engine.submit(HistoryCommand(fingerprint: Data([2]), payload: second)))
+-            let action = try XCTUnwrap(engine.context.fetch(HistoryActionRecord.fetchRequest()).first { $0.group?.commandID == tip.groupID.uuidString })
+-            let inverse = try XCTUnwrap(action.undoPayload)
+-            XCTAssertEqual(inverse.first, 0x11)
+-            action.undoPayload = validButWrong ? try StoredEffectFrame.pack(second.data) : Data(inverse.dropLast())
++            _ = try accepted(await engine.submit(HistoryCommand(fingerprint: Data([2]), payload: second)))
++            let bodies = try engine.context.fetch(HistoryPayloadRecord.fetchRequest())
++            let body = try XCTUnwrap(bodies.first { (try? StoredEffectFrame.unpack($0.data)) == first.data })
++            let inverse = try XCTUnwrap(body.data)
++            body.data = validButWrong ? try StoredEffectFrame.pack(second.data) : Data(inverse.dropLast())
+             try engine.context.save()
+             try await engine.close()
+             engine = try await HistoryEngine.open(at: url, scope: scope, workingIdentity: identity, mode: .existing, host: host)

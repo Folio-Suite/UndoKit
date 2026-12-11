@@ -31,9 +31,14 @@ COMMAND_FIRST_PATCH = HERE / "core-data-command-first.patch"
 SHARED_PATCH = HERE / "core-data-shared-payload.patch"
 FAMILY_PATCH = HERE / "core-data-payload-family.patch"
 INLINE_FAMILY_PATCH = HERE / "core-data-inline-family.patch"
+INLINE_PRUNE_PATCH = HERE / "core-data-inline-prune-fetch.patch"
 DIGEST_PATCH = HERE / "core-data-payload-digests.patch"
+PACKED_PATCH = HERE / "core-data-inline-packed.patch"
+FRAME_PATCH = HERE / "core-data-effect-frame.patch"
+POOLED_PACKED_PATCH = HERE / "core-data-pooled-packed.patch"
 PAYLOAD_BACKENDS = ("operation", "shared", "objects")
 DIGEST_BACKENDS = ("inline", "links", "digests")
+COMPACT_BACKENDS = ("inline", "digests", "packed", "packedDigests")
 # Rotating the six-treatment Williams row places each backend in every slot once
 # and places every directed pair of distinct backends in adjacent slots once.
 ORDERS = tuple(
@@ -57,11 +62,13 @@ def options():
                         help="compare merged Core Data, shared Action payloads and the object store")
     comparison.add_argument("--payload-addresses", action="store_true",
                             help="compare merged inline storage and two ways to address shared bodies")
+    comparison.add_argument("--compact-payloads", action="store_true",
+                            help="include compact inline effects in the comparison of corrected stores")
     parser.add_argument("--output", type=Path, help="write evidence JSON here (default: stdout)")
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
     parser.add_argument("--edits", type=positive, help="edits per repeat, followed by one more Undo")
-    parser.add_argument("--repeats", type=positive, help="repeats per case (default: six balanced orders)")
+    parser.add_argument("--repeats", type=positive, help="repeats per case (default: six, or eight with --compact-payloads)")
     parser.add_argument("--reopens", type=positive, help="fresh-process reopens per backend per repeat")
     parser.add_argument("--scratch-path", type=Path,
                         default=Path.home() / "Library/Developer/Xcode/DerivedData/UndoKit/StorageBakeoff")
@@ -72,10 +79,13 @@ def options():
     args.orders = tuple(permutations(PAYLOAD_BACKENDS)) if args.payload_sharing else ORDERS
     if args.payload_addresses:
         args.orders = tuple(permutations(DIGEST_BACKENDS))
+    if args.compact_payloads:
+        args.orders = tuple(tuple(COMPACT_BACKENDS[(i + j) % 4] for j in (0, 1, 3, 2)) for i in range(4))
     args.depths = args.depths or ([8] if args.smoke else [100, 1000, 10000])
     args.payload_bytes = args.payload_bytes or ([64] if args.smoke else [64, 2048])
     args.edits = args.edits or (3 if args.smoke else 32)
-    args.repeats = args.repeats or (2 if args.smoke else len(ORDERS))
+    default_repeats = 8 if args.compact_payloads else len(ORDERS)
+    args.repeats = args.repeats or (2 if args.smoke else default_repeats)
     args.reopens = args.reopens or (1 if args.smoke else 5)
     if min(args.depths) < 3:
         parser.error("depth must allow two Undos into the seed and a Redo")
@@ -137,15 +147,20 @@ def build_executables(scratch, backends):
     stock = build(HERE, scratch / "stock")
     exes = {"core": stock, "objects": stock}
     operation = [READ_AHEAD_PATCH, OPERATION_PATCH, COMMAND_FIRST_PATCH]
+    inline = [*operation, INLINE_FAMILY_PATCH]
+    if "packed" in backends:
+        inline.append(INLINE_PRUNE_PATCH)
     variants = {
         "pointers": [],
         "reopen": [REOPEN_PATCH],
         "readAhead": [READ_AHEAD_PATCH],
         "operation": operation,
         "shared": [*operation, SHARED_PATCH],
-        "inline": [*operation, INLINE_FAMILY_PATCH],
+        "inline": inline,
+        "packed": [*inline, FRAME_PATCH, PACKED_PATCH],
         "links": [*operation, SHARED_PATCH, FAMILY_PATCH],
         "digests": [*operation, SHARED_PATCH, FAMILY_PATCH, DIGEST_PATCH],
+        "packedDigests": [*operation, SHARED_PATCH, FAMILY_PATCH, DIGEST_PATCH, FRAME_PATCH, POOLED_PACKED_PATCH],
     }
     for name, patches in variants.items():
         if name not in backends:
@@ -164,14 +179,20 @@ def environment(exes):
               COMMAND_FIRST_PATCH,
               *sorted((HERE / "Sources").rglob("*.swift"))]
     artifacts = {}
-    if set(exes).intersection(("shared", "links", "digests")):
+    if set(exes).intersection(("shared", "links", "digests", "packedDigests")):
         inputs.append(SHARED_PATCH)
-    if set(exes).intersection(("links", "digests")):
+    if set(exes).intersection(("links", "digests", "packedDigests")):
         inputs.append(FAMILY_PATCH)
-    if "digests" in exes:
+    if "digests" in exes or "packedDigests" in exes:
         inputs.append(DIGEST_PATCH)
-    if "inline" in exes:
+    if "inline" in exes or "packed" in exes:
         inputs.append(INLINE_FAMILY_PATCH)
+    if "packed" in exes:
+        inputs.extend([INLINE_PRUNE_PATCH, PACKED_PATCH])
+    if "packed" in exes or "packedDigests" in exes:
+        inputs.append(FRAME_PATCH)
+    if "packedDigests" in exes:
+        inputs.append(POOLED_PACKED_PATCH)
     backend_build = {name: "core" if name == "objects" else name for name in exes}
     for backend, exe in exes.items():
         name = backend_build[backend]
@@ -270,7 +291,7 @@ def verify_recovery(exes, backend):
             change = """UPDATE events SET command=? WHERE seq=(SELECT seq FROM events WHERE stage='accepted'
                         ORDER BY seq LIMIT 1 OFFSET 1)"""
         else:
-            table = ("ZHISTORYOPERATIONRECORD" if backend in ("operation", "shared", "inline", "links", "digests")
+            table = ("ZHISTORYOPERATIONRECORD" if backend in ("operation", "shared", *COMPACT_BACKENDS, "links")
                      else "ZHISTORYTRANSACTIONRECORD")
             change = f"""UPDATE {table} SET ZCOMMANDID=?, Z_OPT=Z_OPT+1
                          WHERE Z_PK=(SELECT Z_PK FROM {table} WHERE ZSTAGE='accepted'
@@ -377,7 +398,7 @@ def main():
                      "pairedRepeats": args.repeats, "freshReopensPerRepeat": args.reopens},
         "method": "Each backend seeds once per case. Each repeat measures edits then Undo on an independent "
                   "copy. All backends finish before fresh-process reopen measurements, each on its own "
-                  "copy. Measurement order cycles through six balanced orders. Reopen order rotates by sample "
+                  "copy. Measurement order cycles through balanced orders. Reopen order rotates by sample "
                   "and repeat. All file copying and process "
                   "launches are outside timers. OS and filesystem caches are warm or uncontrolled. "
                   "Footprints are logical file lengths after process exit. Medians pool raw samples "

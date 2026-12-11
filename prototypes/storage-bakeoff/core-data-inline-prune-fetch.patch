@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+diff --git a/UndoKit/Modules/RetainedHistory/HistoryConsolidation.swift b/UndoKit/Modules/RetainedHistory/HistoryConsolidation.swift
+index 71740c3..3fe7f84 100644
+--- a/UndoKit/Modules/RetainedHistory/HistoryConsolidation.swift
++++ b/UndoKit/Modules/RetainedHistory/HistoryConsolidation.swift
+@@ -66,6 +66,13 @@ extension RetainedHistory {
+     private func removeConsolidated(groups selectedGroups: [HistoryOperationRecord],
+                                     checkpoints selectedCheckpoints: [HistoryCheckpointRecord]) throws {
+         do {
++            if !selectedGroups.isEmpty {
++                let actions = try history.fetch(HistoryActionRecord.self, predicate: NSPredicate(
++                    format: "%K IN %@", #keyPath(HistoryActionRecord.group), selectedGroups))
++                for action in actions {
++                    try history.removeResourceReferences(ownerType: "action", ownerKey: action.key ?? "")
++                }
++            }
+             for group in selectedGroups {
+                 if Task.isCancelled {
+                     throw HistoryFailure(.cancelled, stage: .admission, disposition: .usable)
+diff --git a/UndoKit/Modules/RetainedHistory/HistoryConsolidationStorage.swift b/UndoKit/Modules/RetainedHistory/HistoryConsolidationStorage.swift
+index da30b38..8d6518d 100644
+--- a/UndoKit/Modules/RetainedHistory/HistoryConsolidationStorage.swift
++++ b/UndoKit/Modules/RetainedHistory/HistoryConsolidationStorage.swift
+@@ -76,10 +76,6 @@ extension RetainedHistory {
+         retired.fingerprint = group.fingerprint
+         retired.sequence = group.sequence
+         retired.groupID = groupID.uuidString
+-        for action in try history.fetch(HistoryActionRecord.self, predicate: NSPredicate(
+-            format: "\(#keyPath(HistoryActionRecord.group)) == %@", group)) {
+-            try history.removeResourceReferences(ownerType: "action", ownerKey: action.key ?? "")
+-        }
+         let gap = history.insert(HistoryGapRecord.self)
+         gap.key = UUID().uuidString
+         gap.scopeKey = scope.uuidString

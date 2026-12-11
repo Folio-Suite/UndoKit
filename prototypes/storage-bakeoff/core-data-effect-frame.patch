@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+--- /dev/null
++++ b/UndoKit/Modules/Storage/StoredEffectFrame.swift
+@@ -0,0 +1,77 @@
++// SPDX-FileCopyrightText: 2026 the Folio Project
++// SPDX-License-Identifier: MIT
++
++import Compression
++import Foundation
++import zlib
++
++/// A stored accepted effect is either a raw v1 frame or a raw-DEFLATE v1 frame.
++/// Digests, host deliveries and pending recovery evidence always use the original bytes.
++enum StoredEffectFrame {
++    private static let raw: UInt8 = 0x10
++    private static let deflate: UInt8 = 0x11
++    private static let ceiling = 64 * 1024 * 1024
++    private static let compressedHeaderBytes = 5
++
++    static func pack(_ bytes: Data) throws -> Data {
++        guard bytes.count <= ceiling else { throw invalid() }
++        if bytes.count >= 256, let smaller = compressed(bytes) { return smaller }
++        var frame = Data(capacity: bytes.count + 1)
++        frame.append(raw)
++        frame.append(bytes)
++        return frame
++    }
++
++    private static func compressed(_ bytes: Data) -> Data? {
++        // Including the length header, an encoded frame must fit in the original byte count.
++        var frame = Data(count: bytes.count)
++        frame[0] = deflate
++        let length = UInt32(bytes.count).bigEndian
++        withUnsafeBytes(of: length) { frame.replaceSubrange(1..<compressedHeaderBytes, with: $0) }
++        let count = frame.withUnsafeMutableBytes { output in
++            bytes.withUnsafeBytes { input in
++                compression_encode_buffer(output.bindMemory(to: UInt8.self).baseAddress! + compressedHeaderBytes,
++                    output.count - compressedHeaderBytes, input.bindMemory(to: UInt8.self).baseAddress!,
++                    input.count, nil, COMPRESSION_ZLIB)
++            }
++        }
++        guard count > 0 else { return nil }
++        frame.count = compressedHeaderBytes + count
++        return frame
++    }
++
++    static func unpack(_ stored: Data?) throws -> Data {
++        guard let frame = stored, let tag = frame.first else { throw invalid() }
++        if tag == raw {
++            guard frame.count - 1 <= ceiling else { throw invalid() }
++            return Data(frame.dropFirst())
++        }
++        guard tag == deflate, frame.count > compressedHeaderBytes else { throw invalid() }
++        let length = frame.dropFirst().prefix(4).reduce(0) { ($0 << 8) | Int($1) }
++        guard length <= ceiling, frame.count <= length else { throw invalid() }
++        var bytes = Data(count: length)
++        let complete = bytes.withUnsafeMutableBytes { output in
++            frame.withUnsafeBytes { input in
++                let source = input.bindMemory(to: UInt8.self).baseAddress! + compressedHeaderBytes
++                let target = output.bindMemory(to: UInt8.self).baseAddress!
++                // The system zlib decoder reports the exact DEFLATE end offset. Compression's
++                // streaming reader may preconsume trailing bytes, which would hide a malformed frame.
++                var stream = z_stream()
++                guard inflateInit2_(&stream, -MAX_WBITS, zlibVersion(), Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return false }
++                defer { inflateEnd(&stream) }
++                stream.next_in = UnsafeMutablePointer(mutating: source)
++                stream.avail_in = UInt32(input.count - compressedHeaderBytes)
++                stream.next_out = target
++                stream.avail_out = UInt32(output.count)
++                return inflate(&stream, Z_FINISH) == Z_STREAM_END &&
++                    stream.avail_in == 0 && stream.total_out == length
++            }
++        }
++        guard complete else { throw invalid() }
++        return bytes
++    }
++
++    private static func invalid() -> HistoryFailure {
++        HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended)
++    }
++}

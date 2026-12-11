@@ -139,7 +139,7 @@ def main():
             cli.error("--worker-paths already supplies the worker binaries")
         binaries = {name: Path(path).resolve() for name, path in json.loads(args.worker_paths.read_text()).items()}
         if not binaries or binaries.keys() - {"core", "pointers", "reopen", "readAhead", "operation", "shared",
-                                               "inline", "links", "digests", "objects"}:
+                                               "inline", "links", "digests", "packed", "packedDigests", "objects"}:
             cli.error("expected named bake-off workers")
     else:
         if not args.stock_bin or not args.pointer_bin:

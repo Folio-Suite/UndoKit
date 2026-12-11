@@ -12,11 +12,12 @@ import sqlite3
 import struct
 import subprocess
 import tempfile
+import zlib
 from collections import Counter
 from pathlib import Path
 
 
-def layout(seed, shared, digest_keys=False):
+def layout(seed, shared, digest_keys=False, packed=False):
     file = seed / "history/History.sqlite"
     with sqlite3.connect(file.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
         if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
@@ -47,8 +48,32 @@ def layout(seed, shared, digest_keys=False):
             payload_bytes, = db.execute("""
                 SELECT sum(length(ZUNDOPAYLOAD) + length(ZREDOPAYLOAD)) FROM ZHISTORYACTIONRECORD
             """).fetchone()
-        return {"actions": actions, "storedBodies": bodies, "encodedBodyBytes": payload_bytes,
-                "historyFileBytes": file.stat().st_size, "allocatedBytesByTableIncludingIndexes": tables}
+        result = {"actions": actions, "storedBodies": bodies, "encodedBodyBytes": payload_bytes,
+                  "historyFileBytes": file.stat().st_size, "allocatedBytesByTableIncludingIndexes": tables}
+        if packed:
+            slots = ("SELECT ZDATA FROM ZHISTORYPAYLOADRECORD" if shared else
+                     "SELECT ZUNDOPAYLOAD FROM ZHISTORYACTIONRECORD UNION ALL SELECT ZREDOPAYLOAD FROM ZHISTORYACTIONRECORD")
+            raw_count = deflate_count = original_bytes = 0
+            for (frame,) in db.execute(slots):
+                if frame[:1] == b"\x10":
+                    raw_count += 1
+                    original_bytes += len(frame) - 1
+                elif frame[:1] == b"\x11" and len(frame) > 5:
+                    size = int.from_bytes(frame[1:5], "big")
+                    if not len(frame) <= size <= 64 * 1024 * 1024:
+                        raise ValueError("invalid packed effect size")
+                    decoder = zlib.decompressobj(-15)
+                    body = decoder.decompress(frame[5:], size + 1)
+                    if not decoder.eof or decoder.unused_data or len(body) != size:
+                        raise ValueError("invalid packed effect stream")
+                    deflate_count += 1
+                    original_bytes += len(body)
+                else:
+                    raise ValueError("invalid packed effect header")
+            if raw_count + deflate_count != bodies:
+                raise ValueError("missing stored effects")
+            result.update(rawFrames=raw_count, deflateFrames=deflate_count, originalEncodedBodyBytes=original_bytes)
+        return result
 
 
 def journal_pages(wal, page_bytes):
@@ -124,10 +149,11 @@ def main():
                           "count writes to SQLite's history journal, including repeated page numbers. SQLDebug is "
                           "separate and traces warmed edit/Undo. Timed workloads have neither diagnostic enabled.",
                 "depth": args.depth, "payloadBytes": args.payload_bytes, "backends": {}}
-    for name in (k for k in workers if k in ("operation", "shared", "inline", "links", "digests")):
+    for name in (k for k in workers if k in ("operation", "shared", "inline", "links", "digests", "packed", "packedDigests")):
         worker = Path(workers[name])
         seed = (args.seeds / name).resolve()
-        info = layout(seed, name not in ("operation", "inline"), name == "digests")
+        info = layout(seed, name not in ("operation", "inline", "packed"), name in ("digests", "packedDigests"),
+                      name in ("packed", "packedDigests"))
         if info["actions"] != args.depth:
             raise ValueError("wrong seed depth")
         evidence["backends"][name] = {

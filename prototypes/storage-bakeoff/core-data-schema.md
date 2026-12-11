@@ -9,6 +9,8 @@ SPDX-License-Identifier: MIT
 
 The host still owns its document and saves its accepted receipt in the same transaction as the edit. UndoKit verifies the complete set of accepted receipts on reopen, including retired identities. The experiment retains explicit Undo/Redo pointers and read-ahead of up to 64 MiB on the private inspection copy. The four durable boundaries remain preparation, delivery start, observed outcome and publication. [Compatibility contract](../../docs/history-compatibility.md) · [Earlier read-ahead comparison](reopen.md)
 
+Joshua E. prompted this redesign by asking whether a simpler storage model could make persistent Undo faster.
+
 ## What goes on disk
 
 | Build | Entities | Attributes | Relationships | Declared fetch indexes | Physical tables | Physical columns | Physical indexes |

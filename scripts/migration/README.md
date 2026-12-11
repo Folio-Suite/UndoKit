@@ -8,8 +8,8 @@ SPDX-License-Identifier: MIT
 Run the migration suite from the repository root on macOS with Xcode selected.
 
 ```sh
-swift test --filter HistoryMigration
-swift test -c release --filter HistoryMigration
+scripts/test-package.sh --filter HistoryMigration
+scripts/test-package.sh -c release --filter HistoryMigration
 ```
 
 The nine checked-in fixtures were written by the released 0.2.0 framework at

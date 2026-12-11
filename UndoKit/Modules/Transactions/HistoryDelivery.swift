@@ -30,7 +30,7 @@ extension HistoryTransactionCoordinator {
     }
 
     private func executeAvailableInverse(kind: HistoryDeliveryKind) async throws -> HistoryResult {
-        switch try eligibleInverse(for: kind) {
+        switch try positionPolicy.eligibleInverse(for: kind, retained: history.positionGroups()) {
         case .session(let group): return await executeSessionInverse(group, kind: kind)
         case .retained(let group): return await executeInverse(target: group, kind: kind)
         case nil: return .rejected

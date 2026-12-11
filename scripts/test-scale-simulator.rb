@@ -8,13 +8,6 @@ require 'json'
 require 'digest'
 
 class ScaleSimulatorCLITest < Minitest::Test
-  def test_runner_requires_an_explicit_simulator_device_before_touching_xcode
-    output, status = Open3.capture2e('ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--output', '/tmp/no-device')
-    refute status.success?, output
-    assert_includes output, '--device UDID is required'
-  end
-
-
   def test_full_runner_drives_three_fixtures_and_checker_with_controlled_tools
     Dir.mktmpdir('scale-simulator-tools-') do |dir|
       bin = File.join(dir, 'bin'); Dir.mkdir(bin)
@@ -68,9 +61,24 @@ class ScaleSimulatorCLITest < Minitest::Test
       write_tool.call('ps', 'echo 100')
       write_tool.call('df', 'echo "Filesystem 1K-blocks Used Available Capacity Mounted on"; echo "/dev/test 99999999 1 99999998 1% /"')
       write_tool.call('xcrun', <<~SH)
-        if [ "$1" = "simctl" ] && [ "$2" = "list" ] && [ "$3" = "devices" ] && [ "$4" = "booted" ]; then echo '{"devices":{"iOS":{"udid":"SIM-1","state":"Booted"}}}'; exit 0; fi
-        if [ "$1" = "simctl" ] && [ "$2" = "list" ] && [ "$3" = "runtimes" ]; then echo '{"runtimes":[{"identifier":"iOS","version":"27.0","buildversion":"24A1"}]}'; exit 0; fi
-        if [ "$1" = "simctl" ] && [ "$2" = "list" ]; then echo '{"devices":{"iOS":[{"udid":"SIM-1","state":"Booted"}]}}'; exit 0; fi
+        if [ "$*" = 'simctl runtime match list -j' ]; then
+          echo '{"iphoneos27.0":{"platform":"com.apple.platform.iphoneos","chosenRuntimeBuild":"24A1"}}'
+          exit 0
+        fi
+        if [ "$*" = 'simctl list -j' ]; then
+          cat <<JSON
+        {"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-0","version":"27.0","buildversion":"24A1","isAvailable":true},
+                     {"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-5","version":"26.5","buildversion":"23F1","isAvailable":true}],
+         "devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-0":[{"udid":"SIM-1","name":"iPhone 17","state":"${UNDOKIT_SIMULATOR_FIXTURE_STATE:-Booted}","isAvailable":true,"deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-17"}],
+                    "com.apple.CoreSimulator.SimRuntime.iOS-26-5":[{"udid":"SIM-2","name":"iPhone 16","state":"Booted","isAvailable":true,"deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-16"}]}}
+        JSON
+          exit 0
+        fi
+        if [ "$1" = "simctl" ] && [ "$2" != "list" ]; then
+          echo "$2 $3" >> '#{dir}/calls'
+          [ "$3" = "SIM-1" ] || exit 2
+          case "$2" in boot|bootstatus|shutdown) exit 0;; esac
+        fi
         if [ "$1" = "simctl" ] && [ "$2" = "get_app_container" ]; then echo '#{data}'; exit 0; fi
         if [ "$1" = "simctl" ] && [ "$2" = "spawn" ]; then echo ''; exit 0; fi
         if [ "$1" = "simctl" ] && [ "$2" = "launch" ]; then
@@ -91,10 +99,15 @@ class ScaleSimulatorCLITest < Minitest::Test
       output_dir = File.join(dir, 'evidence')
       transient_dir = File.join(dir, 'transient')
       transient_output, transient_status = Open3.capture2e({'PATH' => "#{bin}:#{ENV.fetch('PATH')}",
-        'UNDOKIT_DERIVED_DATA' => File.join(dir, 'DerivedData'), 'UNDOKIT_FIXTURE_DU_ENOENT_ONCE' => '1'},
-        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--device', 'SIM-1', '--output', transient_dir)
+        'UNDOKIT_DERIVED_DATA' => File.join(dir, 'DerivedData'), 'UNDOKIT_FIXTURE_DU_ENOENT_ONCE' => '1',
+        'UNDOKIT_SIMULATOR_FIXTURE_STATE' => 'Shutdown'},
+        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--output', transient_dir)
       assert transient_status.success?, transient_output + File.read(File.join(transient_dir, 'RunnerReport.json'))
       assert_operator Integer(File.read(File.join(dir, 'du-calls'))), :>, 1
+      transient_calls = File.readlines(File.join(dir, 'calls'), chomp: true)
+      assert_includes transient_calls, 'boot SIM-1'
+      assert_includes transient_calls, 'shutdown SIM-1'
+      refute transient_calls.any? { |call| call.include?('SIM-2') }
       FileUtils.rm_rf(File.join(data, 'Library', 'Application Support', 'UndoKitScaleEvidence'))
       FileUtils.rm_f(File.join(dir, 'installed'))
       FileUtils.rm_f(File.join(dir, 'calls'))
@@ -102,20 +115,25 @@ class ScaleSimulatorCLITest < Minitest::Test
       malformed_path_dir = File.join(dir, 'path-with-permission-error')
       malformed_output, malformed_status = Open3.capture2e({'PATH' => "#{bin}:#{ENV.fetch('PATH')}",
         'UNDOKIT_DERIVED_DATA' => File.join(dir, 'DerivedData'), 'UNDOKIT_FIXTURE_DU_PATH_PERMISSION' => '1'},
-        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--device', 'SIM-1', '--output', malformed_path_dir)
+        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--output', malformed_path_dir)
       refute malformed_status.success?, malformed_output
       malformed_failure = JSON.parse(File.read(File.join(malformed_path_dir, 'RunnerReport.json'))).fetch('failure')
       assert_includes malformed_failure, 'Permission denied'
       assert_equal 1, Integer(File.read(File.join(dir, 'du-calls'))), "A permission error must fail without retry, even when its path contains ENOENT text: #{malformed_failure}"
       output, status = Open3.capture2e({'PATH' => "#{bin}:#{ENV.fetch('PATH')}", 'UNDOKIT_DERIVED_DATA' => File.join(dir, 'DerivedData')},
-        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--device', 'SIM-1', '--output', output_dir)
+        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--output', output_dir)
       assert status.success?, output + File.read(File.join(output_dir, 'RunnerReport.json'))
       report = JSON.parse(File.read(File.join(output_dir, 'RunnerReport.json')))
       assert_equal 'simulator_full_completed', report.fetch('result')
       assert_equal 'simulator_evidence_complete_for_review', report.fetch('checkerResult')
+      assert_equal 'SIM-1', report.fetch('device')
+      assert_equal '24A1', report.fetch('runtime').fetch('runtime').fetch('buildversion')
       assert_equal 'completed', report.fetch('runs').first.fetch('phase')
       assert_equal 11, report.fetch('runs').first.fetch('pids').length
       calls = File.readlines(File.join(dir, 'calls')).map(&:strip)
+      refute_includes calls, 'boot SIM-1'
+      refute_includes calls, 'shutdown SIM-1'
+      refute calls.any? { |call| call.include?('SIM-2') }
       assert_equal 3, calls.count { |line| line.start_with?('create:') }
       assert_equal 30, calls.count { |line| line.start_with?('reopen:') }
       assert_includes calls, 'checker'
@@ -125,7 +143,7 @@ class ScaleSimulatorCLITest < Minitest::Test
         fail_dir = File.join(dir, guard)
         failed_output, failed_status = Open3.capture2e({'PATH' => "#{bin}:#{ENV.fetch('PATH')}",
           'UNDOKIT_DERIVED_DATA' => File.join(dir, 'DerivedData'), guard => '1'},
-          'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--device', 'SIM-1', '--output', fail_dir)
+          'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--output', fail_dir)
         refute failed_status.success?, failed_output
         failure = JSON.parse(File.read(File.join(fail_dir, 'RunnerReport.json'))).fetch('failure')
         assert_includes failure, 'Cannot inventory'
@@ -136,7 +154,7 @@ class ScaleSimulatorCLITest < Minitest::Test
       compiler_dir = File.join(dir, 'wrong-compiler')
       compiler_output, compiler_status = Open3.capture2e({'PATH' => "#{bin}:#{ENV.fetch('PATH')}",
         'UNDOKIT_DERIVED_DATA' => File.join(dir, 'DerivedData'), 'UNDOKIT_FIXTURE_WRONG_SWIFT' => '1'},
-        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--device', 'SIM-1', '--output', compiler_dir)
+        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--output', compiler_dir)
       refute compiler_status.success?, compiler_output
       assert_includes JSON.parse(File.read(File.join(compiler_dir, 'RunnerReport.json'))).fetch('failure'), 'Pinned Apple Swift'
       FileUtils.rm_rf(File.join(data, 'Library', 'Application Support', 'UndoKitScaleEvidence'))
@@ -145,39 +163,17 @@ class ScaleSimulatorCLITest < Minitest::Test
       budget_output, budget_status = Open3.capture2e({'PATH' => "#{bin}:#{ENV.fetch('PATH')}",
         'UNDOKIT_DERIVED_DATA' => File.join(dir, 'DerivedData'), 'UNDOKIT_FIXTURE_FINAL_OVERSIZE' => '1',
         'UNDOKIT_FIXTURE_DU_ENOENT_ONCE' => '1'},
-        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--device', 'SIM-1', '--groups', '100',
+        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--groups', '100',
         '--repetitions', '1', '--reopens', '1', '--output', budget_dir)
       refute budget_status.success?, budget_output
       assert_includes JSON.parse(File.read(File.join(budget_dir, 'RunnerReport.json'))).fetch('failure'), '2 GiB guard'
       FileUtils.rm_f(File.join(dir, 'installed'))
       FileUtils.mkdir_p(File.join(data, 'Library', 'Application Support', 'UndoKitScaleEvidence', 'seed-11'))
       refused_output, refused = Open3.capture2e({'PATH' => "#{bin}:#{ENV.fetch('PATH')}", 'UNDOKIT_DERIVED_DATA' => File.join(dir, 'DerivedData')},
-        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--device', 'SIM-1', '--groups', '100', '--repetitions', '1', '--reopens', '1', '--output', File.join(dir, 'refused'))
+        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--groups', '100', '--repetitions', '1', '--reopens', '1', '--output', File.join(dir, 'refused'))
       refute refused.success?, refused_output
       assert_includes File.read(File.join(dir, 'refused', 'RunnerReport.json')), 'Refusing pre-existing simulator fixture evidence'
       refute File.exist?(File.join(dir, 'installed')), 'Existing simulator evidence must be checked before installation'
-    end
-  end
-
-  def test_refusing_other_booted_simulators_preserves_existing_boot_state
-    Dir.mktmpdir('scale-simulator-boot-') do |directory|
-      bin = File.join(directory, 'bin'); Dir.mkdir(bin)
-      calls = File.join(directory, 'calls')
-      tools = {
-        'du' => 'echo "1 path"',
-        'df' => 'echo "Filesystem 1K-blocks Used Available Capacity Mounted on"; echo "/dev/test 99999999 1 99999998 1% /"',
-        'xcrun' => "echo \"$*\" >> '#{calls}'\nif [ \"$2\" = list ]; then echo '{\"devices\":{\"iOS\":[{\"udid\":\"SIM-1\",\"state\":\"Booted\"},{\"udid\":\"SIM-2\",\"state\":\"Booted\"}]}}'; fi"
-      }
-      tools.each do |name, body|
-        path = File.join(bin, name)
-        File.write(path, "#!/bin/sh\n#{body}\n"); File.chmod(0o755, path)
-      end
-      output, status = Open3.capture2e({'PATH' => "#{bin}:#{ENV.fetch('PATH')}", 'UNDOKIT_DERIVED_DATA' => File.join(directory, 'build')},
-        'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--device', 'SIM-1', '--output', File.join(directory, 'evidence'))
-      refute status.success?, output
-      report = JSON.parse(File.read(File.join(directory, 'evidence', 'RunnerReport.json')))
-      assert_includes report.fetch('failure'), 'another simulator is booted'
-      refute_includes File.read(calls), 'shutdown'
     end
   end
 

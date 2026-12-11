@@ -17,7 +17,7 @@ It contains no AppKit routing or UI code.
 
 ## Shared typed integration
 
-The application retains a `HistorySessions` collection. `NotesDocumentLease` acquires only the domain file and exclusive writer lock. Session setup declares `HistoryOperation<NoteChange>` once, binding the typed host handler, JSON codecs and canonical intent fingerprint. UndoKit acquires and closes its own history resources before releasing that domain lease.
+The application retains a `HistorySessions` collection. `NotesDocumentLease` acquires only the domain file and exclusive writer lock. Session setup declares `HistoryOperation<NoteChange>` once, binding the typed host handler and JSON codecs. Its intent fingerprint is the 32-byte SHA-256 digest of the ordered changes encoded with sorted JSON keys. UndoKit acquires and closes its own history resources before releasing that domain lease.
 
 ```swift
 let lease = NotesDocumentLease(directory: directory)
@@ -154,14 +154,30 @@ intent. A retry of a previously submitted Command must preserve its identity,
 fingerprint and members; do not recreate an edit as a substitute for lookup.
 
 The host remains responsible for domain meaning, validation, authoritative
-effects/receipts, payload interpretation and its own storage policy. UndoKit is
-history infrastructure, not the primary datastore or a backup. The JSON example
-supports one writer per document, with a process file lock acquired before host
-initialization. It refuses duplicate opens and preserves existing state on
-missing-file errors. It does not teach file coordination across cloud writers,
-schema migration, receipt pruning, encryption or an unbounded production domain.
-Each text field is bounded to 32 KiB. Atomic file replacement and graceful
-close/reopen are the demonstration scope; abrupt termination is unqualified.
+effects/receipts, payload interpretation and its own storage policy. The JSON
+example takes a process file lock and checks its accepted receipts against the
+history store when reopening. A note and history from different branches can
+have identical visible text and even the same last Command. UndoKit compares
+the full set of accepted tokens in the document's active generation before
+allowing Undo. Older documents without a generation field can derive it from
+receipts belonging to a single generation. A pristine note can open against
+its original generation with no accepted history. Its first receipt persists
+that generation. To clear history, `NotesSession.clearHistory()` captures the
+current note as the baseline and saves the new generation with the document.
+If an interruption separates those saves, reopening refuses the mixed pair.
+
+For every delivery, `NSFileCoordinator` coordinates the read of the current
+`Note.json` and its atomic replacement in one accessor. Writers participating
+in file coordination serialize their replacements here. If the bytes have
+changed since the last read or successful save, the delivery stays unresolved
+and the incoming note and its receipts stay on disk. Restoring the matching
+file while the owner is live lets it prove a refused write never started.
+After reopening, a delivered token with no receipt stays unresolved until
+authoritative evidence or a coherent document/history pair is restored.
+Each text field is bounded to
+32 KiB. The regressions use local file replacements to exercise these sync
+boundaries. Actual iCloud transport and conflict resolution are outside the
+sample's coverage.
 
 ## Checks and retained evidence
 
@@ -182,8 +198,9 @@ ranges, pending outcomes and reopening. They supplement the portable host tests.
 
 The focused host tests cover grouped edit/Undo/Redo/reopen receipts, Debug
 accepted-effect/failed-finalization reconciliation, atomic rejection and separate
-scopes, missing host-state preservation, duplicate-writer refusal and
-existing-only restoration without replacement storage creation. The root
+scopes, missing host-state preservation, duplicate-writer refusal, forked
+histories with identical visible values, external replacement during delivery
+and existing-only restoration without replacement storage creation. The root
 `HistoryDebugFailureInjectionTests` exercises the public Debug API, including
 busy refusal and inherited task-local isolation when independently owned stores
 reuse both scope and Command IDs. Injection binds the selected engine owner too.

@@ -12,18 +12,15 @@ framework receives opaque commands; the host owns the domain and its storage.
 
 ## Build and run
 
-Open `DurableNotesUIKit.xcodeproj` in the selected Xcode 27.1 (27A9275), Swift 6.4
-toolchain. The native target uses Swift 6 complete concurrency checking, declares
-iOS 17 and supports iPhone/iPad. Choose an available simulator or configure your
-own development team for a physical device. Physical qualification is separate.
-
-The repeatable simulator runner requires an explicit device:
+Open `DurableNotesUIKit.xcodeproj` to run the native target in Xcode. It uses
+Swift 6 complete concurrency checking, targets iOS 17 and supports iPhone and
+iPad. From the repository root, these commands use the standard iOS Simulator
+for the selected Xcode installation.
 
 ```sh
-xcrun simctl list devices available
-ruby scripts/run-durable-notes-uikit.rb --device DEVICE-UDID --launch
-ruby scripts/run-durable-notes-uikit.rb --device DEVICE-UDID
-ruby scripts/run-durable-notes-uikit.rb --device DEVICE-UDID --configuration Release
+ruby scripts/run-durable-notes-uikit.rb --launch
+ruby scripts/run-durable-notes-uikit.rb
+ruby scripts/run-durable-notes-uikit.rb --configuration Release
 ```
 
 Use **Finish sample after graceful close** before starting a new check run. The
@@ -110,7 +107,8 @@ closure merely because time elapsed.
 
 Each run uses a fresh fictional fixture and retains logs in `Evidence/UIKitNotes`.
 `Setup.json` records commit/dirty source hashes, exact invocation, toolchain,
-configuration, device identifier and signed binary hashes. `Fixture/Report.json`
+configuration, selected simulator and runtime, and signed binary hashes. A
+check shuts down the simulator only if the runner started it. `Fixture/Report.json`
 is written only after all owners close successfully. It records runtime,
 installed library path, scene identities, observations, lifecycle journals,
 protection attribute, completed transition identities and limitations. Failed

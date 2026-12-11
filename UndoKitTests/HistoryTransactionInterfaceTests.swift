@@ -19,8 +19,6 @@ import XCTest
             at: store, scope: scope, workingIdentity: workingIdentity,
             mode: .create, host: firstHost)
         let first: any HistoryTransactions = firstEngine
-        var callbackSnapshots: [HistorySnapshot] = []
-        first.snapshotDidChange = { callbackSnapshots.append($0) }
 
         guard case .accepted = await first.submit(HistoryCommand(
             fingerprint: Data("set 7".utf8), payload: payload(7),
@@ -30,12 +28,19 @@ import XCTest
         }
         XCTAssertEqual(firstHost.value, 7)
         XCTAssertTrue(first.snapshot.canUndo)
-        XCTAssertFalse(callbackSnapshots.isEmpty)
+        var callbackSnapshots: [HistorySnapshot] = []
+        first.snapshotDidChange = { callbackSnapshots.append($0) }
+        let beforeUndo = first.snapshot
         guard case .accepted = await first.undo(expectedGeneration: first.snapshot.generation) else {
             XCTFail("Protocol undo was not accepted")
             return
         }
         XCTAssertEqual(firstHost.value, 0)
+        XCTAssertEqual(callbackSnapshots.map(\.hasPending), [true, true, false])
+        XCTAssertEqual(callbackSnapshots.map(\.canUndo), [true, false, false])
+        XCTAssertEqual(callbackSnapshots.map(\.canRedo), [false, true, true])
+        XCTAssertEqual(callbackSnapshots.map(\.version), (1...3).map { beforeUndo.version + $0 })
+        XCTAssertEqual(callbackSnapshots.last, first.snapshot)
         guard case .accepted = await first.redo(expectedGeneration: first.snapshot.generation) else {
             XCTFail("Protocol redo was not accepted")
             return

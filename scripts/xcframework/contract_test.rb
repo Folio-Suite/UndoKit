@@ -5,6 +5,7 @@ require "minitest/autorun"
 require "fileutils"
 require "tmpdir"
 require_relative "assembly"
+require_relative "../check-binary-consumer"
 
 class XCFrameworkAssemblyContractTest < Minitest::Test
   Assembly = UndoKit::XCFrameworkAssembly
@@ -14,7 +15,7 @@ class XCFrameworkAssemblyContractTest < Minitest::Test
       bundle = File.join(temporary, "UndoKit.xcframework")
       FileUtils.mkdir_p(bundle)
       command = [RbConfig.ruby, File.expand_path("../check-binary-consumer.rb", __dir__),
-                 "--xcframework", bundle]
+                 "--xcframework", bundle, "--platform", "ios-simulator"]
       output, status = Open3.capture2e(*command)
       refute status.success?
       assert_includes output, "candidate provenance is missing"
@@ -23,6 +24,33 @@ class XCFrameworkAssemblyContractTest < Minitest::Test
       output, status = Open3.capture2e(*command)
       refute status.success?
       assert_includes output, "does not identify the selected XCFramework bytes"
+    end
+  end
+
+  def test_binary_consumer_cleans_up_only_its_own_simulator_work_after_failure
+    consumer = UndoKit::BinaryConsumer
+    %w[Booted Shutdown].each do |start_state|
+      selected = {"udid" => "standard", "state" => start_state}
+      commands = []
+      capture = ->(*command) { commands << command }
+      cleanup = ->(*command) { commands << command.take_while { |part| part.is_a?(String) } }
+      UndoKitSimulator.stub(:standard, selected) do
+        Assembly.stub(:capture!, capture) do
+          consumer.stub(:system, cleanup) do
+            assert_raises(Assembly::VerificationError) do
+              consumer.with_simulator("ios-simulator") do |device|
+                device.fetch(:bundleIDs) << "test.consumer"
+                raise Assembly::VerificationError, "simulated launch failure"
+              end
+            end
+          end
+        end
+      end
+      expected = []
+      expected << %w[boot standard] if start_state == "Shutdown"
+      expected += [%w[bootstatus standard], %w[terminate standard test.consumer], %w[uninstall standard test.consumer]]
+      expected << %w[shutdown standard] if start_state == "Shutdown"
+      assert_equal expected.map { |arguments| %w[xcrun simctl] + arguments }, commands
     end
   end
 

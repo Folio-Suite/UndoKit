@@ -6,6 +6,23 @@ import Foundation
 import XCTest
 
 @MainActor final class NotesSessionTests: XCTestCase {
+    func testAcceptedReceiptWhileRecordingIsOffSurvivesReopen() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = try await NotesSession.open(at: root)
+        try session.history.advanced.setRecording(.off)
+        guard case .accepted = await session.edit(title: "Unrecorded", body: "") else {
+            return XCTFail("Expected an accepted edit while recording was off")
+        }
+        try await session.close()
+        let reopened = try await NotesSession.openExisting(at: root)
+        let readout = try await reopened.read()
+        XCTAssertEqual(readout.note.title, "Unrecorded")
+        XCTAssertEqual(readout.receiptCount, 1)
+        XCTAssertFalse(reopened.history.status.canUndo)
+        try await reopened.close()
+    }
+
     func testGroupedEditUndoRedoAndReopenRetainDomainAndReceipts() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

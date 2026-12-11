@@ -305,21 +305,27 @@ import UndoKit
             #endif
 
             if UIDevice.current.userInterfaceIdiom == .pad {
+                let beforePeer = try await lease.read()
                 let priorIDs = Set(owner.registry.activeScenes.map(\.id))
                 let activity = NSUserActivity(activityType: "app.foliosuite.UndoKit.DurableNotesSwiftUI.new")
                 UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil) { _ in }
-                try await waitUntil("A second independent SwiftUI scene did not open") {
-                    owner.registry.activeScenes.contains { !priorIDs.contains($0.id) && $0.session?.status.phase == .ready }
+                // A ready History Session can precede editor attachment and UIKit activation.
+                // Switching back during that transition can background both scenes on iPadOS 17.
+                var openedPeer: SwiftUINotesOwner?
+                try await waitUntil("A second active SwiftUI scene did not finish attaching its editor") {
+                    openedPeer = owner.registry.activeScenes.first {
+                        !priorIDs.contains($0.id) && $0.session?.status.phase == .ready &&
+                            $0.binding != nil && $0.windowScene?.activationState == .foregroundActive
+                    }
+                    return openedPeer != nil
                 }
-                guard let peer = owner.registry.activeScenes.first(where: { !priorIDs.contains($0.id) }),
-                      peer.binding != nil, let peerLease = peer.lease else {
+                guard let peer = openedPeer, let peerSession = peer.session, let peerLease = peer.lease else {
                     throw Failure.check("Second scene did not retain an independent session owner")
                 }
-                _ = await peerLease.edit(title: "Independent", body: "Peer scope", in: peer.session!)
+                guard case .accepted = await peerLease.edit(title: "Independent", body: "Peer scope", in: peerSession) else {
+                    throw Failure.check("The independent iPad edit was not accepted")
+                }
                 let peerReadout = try await peerLease.read()
-                let localReadout = try await lease.read()
-                try require(peerReadout.applicationCount == 1 && localReadout.note.title == "Pending",
-                    "The second iPad scene shared the first scene's host history")
                 guard let originalScene = owner.windowScene else {
                     throw Failure.check("Original iPad scene window was not retained")
                 }
@@ -328,10 +334,18 @@ import UndoKit
                     activationFailure = String(describing: error)
                 }
                 try await waitUntil("Original iPad scene did not reactivate: \(activationFailure ?? "no activation callback")") {
-                    originalScene.activationState == .foregroundActive && owner.session?.status.phase == .ready
+                    originalScene.activationState == .foregroundActive && owner.session?.status.phase == .ready &&
+                        owner.binding != nil
                 }
                 try require(activationFailure == nil, "Original iPad scene activation failed: \(activationFailure ?? "unknown error")")
-                observations.append("An actual second iPad UIWindowScene opens and edits a separate durable scope.")
+                let localReadout = try await lease.read()
+                try require(peerReadout.applicationCount == 1 && peerReadout.receiptCount == 1
+                    && peerReadout.note.title == "Independent" && peerReadout.note.body == "Peer scope"
+                    && localReadout.note.title == "Pending" && localReadout.note == beforePeer.note
+                    && localReadout.receiptCount == beforePeer.receiptCount
+                    && localReadout.applicationCount == beforePeer.applicationCount,
+                    "The second iPad scene shared the first scene's host history")
+                observations.append("A second iPad UIWindowScene edited a separate durable scope and became active before the original scene reactivated.")
             } else {
                 observations.append("Actual second-window isolation is checked on iPad; this run used an iPhone runtime.")
             }

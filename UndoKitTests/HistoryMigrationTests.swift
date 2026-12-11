@@ -132,6 +132,14 @@ import XCTest
                 "UPDATE ZHISTORYGROUPRECORD SET ZCOMPENSATIONGROUPID = '00000000-FFFF-0000-FFFF-000000000000' "
                     + "WHERE ZKIND = 'redo'"
             ),
+            (
+                "skipped retained predecessor",
+                "UPDATE ZHISTORYGROUPRECORD SET ZPREVIOUSACCEPTEDSEQUENCE = 0 WHERE ZKIND = 'redo'"
+            ),
+            (
+                "checkpoint skips a retained group",
+                "UPDATE ZHISTORYCHECKPOINTRECORD SET ZLATESTACCEPTEDSEQUENCE = 0 WHERE ZLATESTACCEPTEDSEQUENCE > 0"
+            ),
         ] {
             let folder = root.appendingPathComponent(name, isDirectory: true)
             let (source, dest) = try locations(folder, "settled")
@@ -142,7 +150,7 @@ import XCTest
             sqlite3_close(handle)
             XCTAssertEqual(code, SQLITE_OK)
             let before = try Check.originalFiles(folder)
-            await expectRefusal(source, dest)
+            await expectRefusal(source, dest, cause: .corruptHistory)
             XCTAssertEqual(try Check.originalFiles(folder), before)
         }
         let source = root.appendingPathComponent("Future.sqlite")

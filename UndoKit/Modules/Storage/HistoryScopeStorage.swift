@@ -125,8 +125,11 @@ import Foundation
     func positionGroups() throws -> (groups: [HistoryOperationRecord], invalidated: Bool) {
         let row = try scopeRecord()
         if tracksHeads(row) {
-            return (try [headGroup(key: undoHead(row), state: "applied"),
-                         headGroup(key: row.redoHeadKey, state: "undone")].compactMap { $0 }, false)
+            let heads = try [
+                headGroup(key: undoHead(row), state: "applied"),
+                headGroup(key: row.redoHeadKey, state: "undone"),
+            ]
+            return (heads.compactMap { $0 }, false)
         }
         let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
             NSPredicate(format: "%K == %@ AND %K != %@ AND %K >= %@",

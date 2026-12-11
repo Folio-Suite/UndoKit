@@ -40,11 +40,9 @@ extension HistoryScopeStorage {
     }
 
     func removeResourceReferences(_ rows: [HistoryResourceRecord]) throws {
-        for storeID in Set(rows.compactMap(\.storeID)) {
-            if try fetchOne(HistoryCleanupRecord.self, keyPath: \.key, key: storeID) == nil {
-                let pending = insert(HistoryCleanupRecord.self)
-                pending.key = storeID
-            }
+        for storeID in Set(rows.compactMap(\.storeID))
+        where try fetchOne(HistoryCleanupRecord.self, keyPath: \.key, key: storeID) == nil {
+            insert(HistoryCleanupRecord.self).key = storeID
         }
         for row in rows { context.delete(row) }
     }

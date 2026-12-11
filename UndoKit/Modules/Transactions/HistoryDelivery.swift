@@ -22,6 +22,9 @@ extension HistoryTransactionCoordinator {
             case .undo: return try await executeAvailableInverse(kind: .undo, scopeRow: scopeRow)
             case .redo: return try await executeAvailableInverse(kind: .redo, scopeRow: scopeRow)
             }
+        } catch let failure as HistoryFailure where failure.disposition == .suspended {
+            suspend()
+            return .failure(failure)
         } catch let failure as HistoryFailure where failure.cause == .identityConflict {
             return .failure(failure)
         } catch {
@@ -29,7 +32,9 @@ extension HistoryTransactionCoordinator {
         }
     }
 
-    private func executeAvailableInverse(kind: HistoryDeliveryKind, scopeRow: HistoryScopeRecord) async throws -> HistoryResult {
+    private func executeAvailableInverse(
+        kind: HistoryDeliveryKind, scopeRow: HistoryScopeRecord
+    ) async throws -> HistoryResult {
         if history.tracksHeads(scopeRow) {
             let key = kind == .undo ? history.undoHead(scopeRow) : scopeRow.redoHeadKey
             guard let group = try history.headGroup(key: key, state: kind == .undo ? "applied" : "undone") else {

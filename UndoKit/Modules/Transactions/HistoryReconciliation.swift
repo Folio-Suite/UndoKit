@@ -76,7 +76,7 @@ extension HistoryTransactionCoordinator {
             ]
             for row in try context.fetch(request) { _ = await reconcile(row) }
             let remaining = try context.fetch(request)
-            if remaining.isEmpty { unsuspend() }
+            if remaining.isEmpty { try unsuspend() }
         } catch { suspend() }
     }
 
@@ -113,15 +113,17 @@ extension HistoryTransactionCoordinator {
                 NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: true)
             ]
             guard let row = try context.fetch(request).first else {
-                unsuspend()
+                try unsuspend()
                 if positionPolicy.sessionGroups.isEmpty { try releaseSessionReferences() }
                 return nil
             }
             let result = await reconcile(row)
-            if case .accepted = result, try context.fetch(request).isEmpty { unsuspend() }
-            if case .rejected = result, try context.fetch(request).isEmpty { unsuspend() }
+            if case .accepted = result, try context.fetch(request).isEmpty { try unsuspend() }
+            if case .rejected = result, try context.fetch(request).isEmpty { try unsuspend() }
             if !snapshot.isSuspended && positionPolicy.sessionGroups.isEmpty { try releaseSessionReferences() }
             return result
+        } catch let failure as HistoryFailure {
+            return .failure(failure)
         } catch {
             return .failure(HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended))
         }

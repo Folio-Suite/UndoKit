@@ -23,7 +23,8 @@ import XCTest
         if files.fileExists(atPath: wal.path) { XCTAssertTrue(try Data(contentsOf: wal).isEmpty) }
         let received = root.appendingPathComponent("Received.sqlite")
         try bytes.write(to: received, options: .withoutOverwriting)
-        let reader = try await HistoryStore.open(at: received, workingIdentity: identity, mode: .existing, access: .readOnly)
+        let reader = try await HistoryStore.open(
+            at: received, workingIdentity: identity, mode: .existing, access: .readOnly)
         XCTAssertEqual(reader.storeIdentity, expected)
         try await reader.close()
         XCTAssertEqual(try Data(contentsOf: received), bytes)

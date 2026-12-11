@@ -22,8 +22,11 @@ extension HistoryStore {
         let old: NSPersistentStore
         do {
             old = try reader.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil,
-                at: snapshotURL, options: [NSReadOnlyPersistentStoreOption: true,
-                    NSMigratePersistentStoresAutomaticallyOption: false, NSInferMappingModelAutomaticallyOption: false])
+                at: snapshotURL, options: [
+                    NSReadOnlyPersistentStoreOption: true,
+                    NSMigratePersistentStoresAutomaticallyOption: false,
+                    NSInferMappingModelAutomaticallyOption: false,
+                ])
         } catch {
             throw HistoryFailure(openCause(for: error), stage: .admission, disposition: .usable,
                                  underlyingDescription: String(describing: error))
@@ -69,9 +72,9 @@ extension HistoryStore {
         let nextSequence: Int64
         var sequences: Set<Int64> = []
         var retiredSequences: Set<Int64> = []
-        var predecessors: Set<Int64> = []
+        var predecessors: [Int64: Int64] = [:]
+        var groupSequences: Set<Int64> = []
         var acceptedSequences: Set<Int64> = [0]
-        var latestRetained: Int64 = 0
     }
 
     var scopes: [String: Scope] = [:]
@@ -123,9 +126,10 @@ extension HistoryStore {
         }
         try validateGroupLinks()
         try visit("HistoryTransactionRecord", convertTransaction)
-        guard groups.isEmpty,
-              try source.count(for: NSFetchRequest<NSFetchRequestResult>(entityName: "HistoryMemberRecord")) == memberCount,
-              try source.count(for: NSFetchRequest<NSFetchRequestResult>(entityName: "HistoryActionRecord")) == actionCount
+        let members = NSFetchRequest<NSFetchRequestResult>(entityName: "HistoryMemberRecord")
+        let actions = NSFetchRequest<NSFetchRequestResult>(entityName: "HistoryActionRecord")
+        guard groups.isEmpty, try source.count(for: members) == memberCount,
+              try source.count(for: actions) == actionCount
         else { throw Self.invalid("unowned group, member or action") }
         try visit("HistoryCheckpointRecord", convertCheckpoint)
         try visit("HistoryGapRecord", convertGap)
@@ -137,12 +141,28 @@ extension HistoryStore {
         try visit("HistoryResourceRecord", convertResource)
         for scope in scopes.values {
             let row = try scope.history.scopeRecord()
-            guard scope.retiredSequences.isEmpty, scope.predecessors.isSubset(of: scope.acceptedSequences),
-                  scope.latestRetained == row.latestAcceptedSequence else {
+            guard scope.retiredSequences.isEmpty, (scope.groupSequences.max() ?? 0) == row.latestAcceptedSequence else {
                 throw Self.invalid("missing receipt, gap or latest retained group")
             }
+            try validatePredecessors(in: scope)
             try rebuildPosition(in: scope.history)
             try flush()
+        }
+    }
+
+    private func validatePredecessors(in scope: Scope) throws {
+        // V1 uses identical receipts for pruned groups and Recording Off operations. A group
+        // or checkpoint that names a retired predecessor proves it once advanced the chain.
+        let witnessedGroups = scope.groupSequences.union(scope.predecessors.values)
+        guard witnessedGroups.isSubset(of: scope.acceptedSequences) else {
+            throw Self.invalid("missing accepted predecessor")
+        }
+        var previous: Int64 = 0
+        for sequence in witnessedGroups.union(scope.predecessors.keys).sorted() {
+            if let recorded = scope.predecessors[sequence], recorded != previous {
+                throw Self.invalid("inconsistent accepted predecessor")
+            }
+            if witnessedGroups.contains(sequence) { previous = sequence }
         }
     }
 

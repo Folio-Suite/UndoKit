@@ -9,9 +9,11 @@ extension V1Conversion {
     func convertTransaction(_ old: NSManagedObject) throws {
         let history = try scope(for: old)
         let key = try reserveCommand(on: old, in: history)
-        guard let stage = old.v1String("stage"),
-              ["prepared", "deliveryStarted", "unresolved", "acceptancePending", "rejectionPending",
-               "accepted", "rejected", "cancelled"].contains(stage),
+        let stages = [
+            "prepared", "deliveryStarted", "unresolved", "acceptancePending", "rejectionPending",
+            "accepted", "rejected", "cancelled",
+        ]
+        guard let stage = old.v1String("stage"), stages.contains(stage),
               let kind = old.v1String("kind").flatMap(HistoryDeliveryKind.init(rawValue:)),
               try (1...1000).contains(old.v1Integer("memberCount")),
               (old.v1String("targetGroupID") == nil) == (kind == .command)
@@ -21,8 +23,9 @@ extension V1Conversion {
         }
         try validateFailure(on: old, stage: stage)
         let operation = history.insert(HistoryOperationRecord.self)
-        try copyAttributes(from: old, to: operation, excluding: ["key", "groupID", "presentationFamily",
-            "presentationVersion", "presentationPayload", "presentationDigest"])
+        try copyAttributes(from: old, to: operation, excluding: [
+            "key", "groupID", "presentationFamily", "presentationVersion", "presentationPayload", "presentationDigest",
+        ])
         let members = try orderedChildren(of: old, relationship: "members")
         memberCount += members.count
         if stage == "accepted" {
@@ -35,23 +38,30 @@ extension V1Conversion {
         // A group for a non-published transaction is left in the map and rejected by the final count.
         if stage == "rejected" {
             guard members.isEmpty, old.value(forKey: "presentationPayload") == nil,
-                  old.value(forKey: "presentationDigest") == nil else { throw Self.invalid("rejected transaction material") }
+                  old.value(forKey: "presentationDigest") == nil else {
+                throw Self.invalid("rejected transaction material")
+            }
             return
         }
         try copyPresentation(from: old, to: operation, history: history)
+        try convertPreparedMembers(members, on: operation, key: key, history: history)
+    }
+
+    private func convertPreparedMembers(_ members: [NSManagedObject], on operation: HistoryOperationRecord,
+                                        key: String, history: HistoryScopeStorage) throws {
         guard members.count == operation.memberCount else { throw Self.invalid("prepared group cardinality") }
         var inputs: [HistoryMember] = [], ids: Set<UUID> = []
         var inputBytes = 0, effectBytes = 0
         for (index, member) in members.enumerated() {
-            let id = try validateMember(member, ordinal: index, key: key, seen: &ids)
+            let binding = try validateMember(member, ordinal: index, key: key, seen: &ids)
             let payload = try legacyPayload(member, family: "family", version: "version", data: "payload",
                                             digest: "payloadDigest")
             inputBytes += payload.data.count
             guard inputBytes <= 64 * 1024 * 1024 else { throw Self.invalid("prepared group bytes") }
-            inputs.append(HistoryMember(id: id, payload: payload))
-            if stage == "acceptancePending" {
-                try convertEffects(member, operation: operation, key: key, id: id, ordinal: index,
-                                   history: history, totalBytes: &effectBytes)
+            inputs.append(HistoryMember(id: binding.id, payload: payload))
+            if operation.stage == "acceptancePending" {
+                try convertEffects(member, binding: binding, operation: operation, history: history,
+                                   totalBytes: &effectBytes)
             } else {
                 for role in ["undo", "redo"] {
                     guard ["Family", "Version", "Payload", "Digest"].allSatisfy({
@@ -61,7 +71,7 @@ extension V1Conversion {
             }
         }
         // V1 left the prepared inputs on a terminal cancellation. V2 retries return its recorded failure.
-        if stage != "cancelled" {
+        if operation.stage != "cancelled" {
             try history.prepareManifest(inputs, on: operation)
             dirtyBytes += inputBytes
         }
@@ -80,15 +90,18 @@ extension V1Conversion {
     private func convertGroup(_ old: NSManagedObject, transaction: NSManagedObject, operation: HistoryOperationRecord,
                               history: HistoryScopeStorage, key: String) throws {
         let sequence = operation.sequence
+        let states = operation.kind == "command" ? ["applied", "undone", "branched", "invalid"] : ["historical"]
+        let version = transaction.value(forKey: "presentationVersion") as? NSNumber
         guard old.v1String("kind") == operation.kind, try old.v1Integer("memberCount") == operation.memberCount,
-              try old.v1Integer("sequence") == sequence, old.value(forKey: "recordedAt") as? Date == operation.recordedAt,
+              try old.v1Integer("sequence") == sequence,
+              old.value(forKey: "recordedAt") as? Date == operation.recordedAt,
               old.v1String("sourceGroupID") == operation.targetGroupID,
               old.v1String("restorationOrigin") == operation.restorationOrigin,
               old.v1String("presentationFamily") == transaction.v1String("presentationFamily"),
-              old.value(forKey: "presentationVersion") as? NSNumber == transaction.value(forKey: "presentationVersion") as? NSNumber,
-              transaction.value(forKey: "presentationPayload") == nil, transaction.value(forKey: "presentationDigest") == nil,
-              let state = old.v1String("state"),
-              operation.kind == "command" ? ["applied", "undone", "branched", "invalid"].contains(state) : state == "historical"
+              old.value(forKey: "presentationVersion") as? NSNumber == version,
+              transaction.value(forKey: "presentationPayload") == nil,
+              transaction.value(forKey: "presentationDigest") == nil,
+              let state = old.v1String("state"), states.contains(state)
         else { throw Self.invalid("transaction/group disagreement") }
         operation.previousAcceptedSequence = try old.v1Integer("previousAcceptedSequence")
         guard (0..<sequence).contains(operation.previousAcceptedSequence) else { throw Self.invalid("predecessor") }
@@ -98,9 +111,9 @@ extension V1Conversion {
         guard (operation.kind == "redo") == (operation.compensationGroupID != nil)
         else { throw Self.invalid("compensation") }
         let scope = history.scope.uuidString
-        scopes[scope]?.predecessors.insert(operation.previousAcceptedSequence)
+        scopes[scope]?.predecessors[sequence] = operation.previousAcceptedSequence
+        scopes[scope]?.groupSequences.insert(sequence)
         scopes[scope]?.acceptedSequences.insert(sequence)
-        if let latest = scopes[scope]?.latestRetained, sequence > latest { scopes[scope]?.latestRetained = sequence }
         operation.state = state
         try copyPresentation(from: old, to: operation, history: history)
         let actions = try orderedChildren(of: old, relationship: "actions")
@@ -108,11 +121,11 @@ extension V1Conversion {
         actionCount += actions.count
         var ids: Set<UUID> = [], effectBytes = 0
         for (index, action) in actions.enumerated() {
-            let id = try validateMember(action, ordinal: index, key: key, seen: &ids)
+            let binding = try validateMember(action, ordinal: index, key: key, seen: &ids)
             guard action.v1String("kind") == operation.kind, action.v1String("transactionKey") == key
             else { throw Self.invalid("action binding") }
-            try convertEffects(action, operation: operation, key: key, id: id, ordinal: index,
-                               history: history, totalBytes: &effectBytes)
+            try convertEffects(action, binding: binding, operation: operation, history: history,
+                               totalBytes: &effectBytes)
         }
     }
 
@@ -122,23 +135,31 @@ extension V1Conversion {
         return try children.map { (try $0.v1Integer("ordinal"), $0) }.sorted { $0.0 < $1.0 }.map(\.1)
     }
 
-    private func validateMember(_ row: NSManagedObject, ordinal: Int, key: String, seen: inout Set<UUID>) throws -> UUID {
-        let id = try row.v1ID("memberID")
-        guard seen.insert(id).inserted, try row.v1Integer("ordinal") == Int64(ordinal),
-              row.v1String("key") == "\(key):\(ordinal)" else { throw Self.invalid("ordered member identity") }
-        return id
+    private struct MemberBinding {
+        let id: UUID
+        let ordinal: Int
+        let transactionKey: String
+        var legacyKey: String { "\(transactionKey):\(ordinal)" }
+        var actionKey: String { legacyKey + ":" + id.uuidString }
     }
 
-    private func convertEffects(_ old: NSManagedObject, operation: HistoryOperationRecord, key: String,
-                                id: UUID, ordinal: Int, history: HistoryScopeStorage, totalBytes: inout Int) throws {
-        let oldKey = "\(key):\(ordinal)", newKey = oldKey + ":" + id.uuidString
+    private func validateMember(_ row: NSManagedObject, ordinal: Int, key: String,
+                                seen: inout Set<UUID>) throws -> MemberBinding {
+        let binding = try MemberBinding(id: row.v1ID("memberID"), ordinal: ordinal, transactionKey: key)
+        guard seen.insert(binding.id).inserted, try row.v1Integer("ordinal") == Int64(ordinal),
+              row.v1String("key") == binding.legacyKey else { throw Self.invalid("ordered member identity") }
+        return binding
+    }
+
+    private func convertEffects(_ old: NSManagedObject, binding: MemberBinding, operation: HistoryOperationRecord,
+                                history: HistoryScopeStorage, totalBytes: inout Int) throws {
         let action = history.insert(HistoryActionRecord.self)
         action.group = operation
-        action.transactionKey = key
+        action.transactionKey = binding.transactionKey
         action.kind = operation.kind
-        action.key = newKey
-        action.ordinal = Int64(ordinal)
-        action.memberID = id.uuidString
+        action.key = binding.actionKey
+        action.ordinal = Int64(binding.ordinal)
+        action.memberID = binding.id.uuidString
         for (name, role): (String, HistoryScopeStorage.CompensationPayloadRole) in [("undo", .undo), ("redo", .redo)] {
             let payload = try legacyPayload(old, family: name + "Family", version: name + "Version",
                                             data: name + "Payload", digest: name + "Digest")
@@ -147,8 +168,8 @@ extension V1Conversion {
             history.put(payload, on: action, role: role)
             dirtyBytes += payload.data.count
         }
-        if referencedOwners.contains(oldKey) {
-            resourceOwners[oldKey] = (operation.recordsAction ? "action" : "session", newKey)
+        if referencedOwners.contains(binding.legacyKey) {
+            resourceOwners[binding.legacyKey] = (operation.recordsAction ? "action" : "session", binding.actionKey)
         }
     }
 

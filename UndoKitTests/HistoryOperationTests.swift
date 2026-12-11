@@ -24,18 +24,19 @@ import XCTest
         assertInverse(refusal, of: command)
         let before = try Data(contentsOf: fixture.host.url)
         try await fixture.store.close()
-        let (store, engine, host) = try await reopen(fixture)
-        XCTAssertEqual(try Data(contentsOf: host.url), before)
+        let reopened = try await reopen(fixture)
+        let engine = reopened.engine
+        XCTAssertEqual(try Data(contentsOf: reopened.host.url), before)
         XCTAssertFalse(engine.snapshot.canUndo)
         XCTAssertFalse(engine.snapshot.canRedo)
-        XCTAssertEqual(host.value, 7)
+        XCTAssertEqual(reopened.host.value, 7)
         XCTAssertEqual(try engine.historyPage(limit: 10).map(\.groupID), [original.groupID])
 
         let unavailable = await engine.undo()
         XCTAssertEqual(unavailable, .rejected)
-        XCTAssertEqual(host.deliveryCount, 2)
-        XCTAssertEqual(try Data(contentsOf: host.url), before)
-        try await store.close()
+        XCTAssertEqual(reopened.host.deliveryCount, 2)
+        XCTAssertEqual(try Data(contentsOf: reopened.host.url), before)
+        try await reopened.store.close()
     }
 
     func testAcceptedMultiMemberUndoAndRedoKeepIdentitiesAndOrder() async throws {
@@ -74,58 +75,65 @@ import XCTest
 
     #if DEBUG
     func testInterruptedMultiMemberUndoReconcilesAcceptedAndRejectedReceiptsOnReopen() async throws {
-        for point in [HistoryScopeStorage.FailurePoint.acceptanceEvidence, .acceptedFinalization,
-                      .rejectionEvidence, .rejectedFinalization] {
-            let rejected = point == .rejectionEvidence || point == .rejectedFinalization
-            let fixture = try await makeFixture()
-            defer { try? FileManager.default.removeItem(at: fixture.directory) }
-            let (command, original) = try await seedGroup(fixture)
-            fixture.host.rejectNext = rejected
-
-            let result = await HistoryScopeStorage.$failSaveAt.withValue(point) {
-                await fixture.engine.undo()
-            }
-            guard case .failure(let failure) = result else {
-                XCTFail("Injected interruption did not report failure at \(point)")
-                try await fixture.store.close()
-                continue
-            }
-            XCTAssertEqual(failure.cause, .storage, "\(point)")
-            XCTAssertEqual(failure.stage, .finalization, "\(point)")
-            XCTAssertEqual(failure.disposition, .suspended, "\(point)")
-            XCTAssertTrue(fixture.engine.snapshot.isSuspended, "\(point)")
-            XCTAssertEqual(try fixture.store.inspectScope(fixture.scope).pendingRecoveryCount, 1, "\(point)")
-            XCTAssertEqual(try fixture.engine.historyPage(limit: 10).map(\.groupID), [original.groupID], "\(point)")
-
-            let host = try PersistenceEvidenceHost(directory: fixture.directory, resource: fixture.resource)
-            let inverse = try XCTUnwrap(host.receipts.first { $0.command != command.id })
-            assertInverse(inverse, of: command)
-            XCTAssertEqual(inverse.accepted, !rejected, "\(point)")
-            XCTAssertEqual(host.value, rejected ? 7 : 0, "\(point)")
-            XCTAssertEqual(host.applicationCount, rejected ? 1 : 2, "\(point)")
-            XCTAssertEqual(host.deliveryCount, 2, "\(point)")
-            let hostBytes = try Data(contentsOf: host.url)
-            try await fixture.store.close()
-
-            let (store, engine, freshHost) = try await reopen(fixture)
-            XCTAssertFalse(engine.snapshot.isSuspended, "\(point)")
-            XCTAssertEqual(try store.inspectScope(fixture.scope).pendingRecoveryCount, 0, "\(point)")
-            XCTAssertFalse(engine.snapshot.canUndo, "\(point)")
-            XCTAssertEqual(engine.snapshot.canRedo, !rejected, "\(point)")
-            XCTAssertEqual(freshHost.value, rejected ? 7 : 0, "\(point)")
-            XCTAssertEqual(freshHost.deliveryCount, 2, "\(point)")
-            XCTAssertEqual(try Data(contentsOf: freshHost.url), hostBytes, "\(point)")
-            let history = try engine.historyPage(limit: 10)
-            if rejected {
-                XCTAssertEqual(history.map(\.groupID), [original.groupID], "\(point)")
-            } else {
-                XCTAssertEqual(history.map(\.groupID), [original.groupID, inverse.command], "\(point)")
-                XCTAssertEqual(history.map(\.kind), [.command, .undo], "\(point)")
-                XCTAssertEqual(history.map(\.memberCount), [2, 2], "\(point)")
-                XCTAssertEqual(history.last?.sourceGroupID, original.groupID, "\(point)")
-            }
-            try await store.close()
+        let points: [HistoryScopeStorage.FailurePoint] = [
+            .acceptanceEvidence, .acceptedFinalization, .rejectionEvidence, .rejectedFinalization,
+        ]
+        for point in points {
+            try await verifyInterruptedUndo(at: point)
         }
+    }
+
+    private func verifyInterruptedUndo(at point: HistoryScopeStorage.FailurePoint) async throws {
+        let rejected = point == .rejectionEvidence || point == .rejectedFinalization
+        let fixture = try await makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let (command, original) = try await seedGroup(fixture)
+        fixture.host.rejectNext = rejected
+
+        let result = await HistoryScopeStorage.$failSaveAt.withValue(point) {
+            await fixture.engine.undo()
+        }
+        guard case .failure(let failure) = result else {
+            XCTFail("Injected interruption did not report failure at \(point)")
+            try await fixture.store.close()
+            return
+        }
+        XCTAssertEqual(failure.cause, .storage, "\(point)")
+        XCTAssertEqual(failure.stage, .finalization, "\(point)")
+        XCTAssertEqual(failure.disposition, .suspended, "\(point)")
+        XCTAssertTrue(fixture.engine.snapshot.isSuspended, "\(point)")
+        XCTAssertEqual(try fixture.store.inspectScope(fixture.scope).pendingRecoveryCount, 1, "\(point)")
+        XCTAssertEqual(try fixture.engine.historyPage(limit: 10).map(\.groupID), [original.groupID], "\(point)")
+
+        let host = try PersistenceEvidenceHost(directory: fixture.directory, resource: fixture.resource)
+        let inverse = try XCTUnwrap(host.receipts.first { $0.command != command.id })
+        assertInverse(inverse, of: command)
+        XCTAssertEqual(inverse.accepted, !rejected, "\(point)")
+        XCTAssertEqual(host.value, rejected ? 7 : 0, "\(point)")
+        XCTAssertEqual(host.applicationCount, rejected ? 1 : 2, "\(point)")
+        XCTAssertEqual(host.deliveryCount, 2, "\(point)")
+        let hostBytes = try Data(contentsOf: host.url)
+        try await fixture.store.close()
+
+        let reopened = try await reopen(fixture)
+        let engine = reopened.engine
+        XCTAssertFalse(engine.snapshot.isSuspended, "\(point)")
+        XCTAssertEqual(try reopened.store.inspectScope(fixture.scope).pendingRecoveryCount, 0, "\(point)")
+        XCTAssertFalse(engine.snapshot.canUndo, "\(point)")
+        XCTAssertEqual(engine.snapshot.canRedo, !rejected, "\(point)")
+        XCTAssertEqual(reopened.host.value, rejected ? 7 : 0, "\(point)")
+        XCTAssertEqual(reopened.host.deliveryCount, 2, "\(point)")
+        XCTAssertEqual(try Data(contentsOf: reopened.host.url), hostBytes, "\(point)")
+        let history = try engine.historyPage(limit: 10)
+        if rejected {
+            XCTAssertEqual(history.map(\.groupID), [original.groupID], "\(point)")
+        } else {
+            XCTAssertEqual(history.map(\.groupID), [original.groupID, inverse.command], "\(point)")
+            XCTAssertEqual(history.map(\.kind), [.command, .undo], "\(point)")
+            XCTAssertEqual(history.map(\.memberCount), [2, 2], "\(point)")
+            XCTAssertEqual(history.last?.sourceGroupID, original.groupID, "\(point)")
+        }
+        try await reopened.store.close()
     }
     #endif
 
@@ -179,26 +187,30 @@ import XCTest
         }
 
         let session = await open(owners, configuration: configuration, receipts: accepted, operation: operation.erased)
-        XCTAssertEqual(session.status.phase, .ready)
-        XCTAssertTrue(session.status.canUndo)
-        XCTAssertFalse(session.status.canRedo)
-        XCTAssertEqual(try session.advanced.historyPage(limit: 10).map(\.groupID), [tip.groupID])
-        let replay = await session.advanced.submit(earlier)
-        guard case .accepted(let retried) = replay else {
-            XCTFail("Pruned accepted Command did not replay its exact receipt")
-            await session.close()
-            return
-        }
-        XCTAssertEqual(retried, retired)
-        let retryOfRefusal = await session.advanced.submit(refused)
-        XCTAssertEqual(retryOfRefusal, .rejected)
-        XCTAssertEqual(try session.advanced.historyPage(limit: 10).map(\.groupID), [tip.groupID])
+        try await verifyRetries(in: session, earlier: earlier, expected: retired, refused: refused, tip: tip.groupID)
         await session.close()
         XCTAssertEqual(try Data(contentsOf: host.url), hostBefore)
     }
 }
 
 private extension HistoryOperationTests {
+    func verifyRetries(in session: HistorySession, earlier: HistoryCommand, expected: HistoryReceipt,
+                       refused: HistoryCommand, tip: UUID) async throws {
+        XCTAssertEqual(session.status.phase, .ready)
+        XCTAssertTrue(session.status.canUndo)
+        XCTAssertFalse(session.status.canRedo)
+        XCTAssertEqual(try session.advanced.historyPage(limit: 10).map(\.groupID), [tip])
+        let replay = await session.advanced.submit(earlier)
+        guard case .accepted(let retried) = replay else {
+            XCTFail("Pruned accepted Command did not replay its exact receipt")
+            return
+        }
+        XCTAssertEqual(retried, expected)
+        let retryOfRefusal = await session.advanced.submit(refused)
+        XCTAssertEqual(retryOfRefusal, .rejected)
+        XCTAssertEqual(try session.advanced.historyPage(limit: 10).map(\.groupID), [tip])
+    }
+
     struct Fixture {
         let directory: URL
         let identity: UUID
@@ -224,12 +236,13 @@ private extension HistoryOperationTests {
                        limits: limits, store: store, engine: engine, host: host)
     }
 
-    func reopen(_ fixture: Fixture) async throws -> (HistoryStore, HistoryEngine, PersistenceEvidenceHost) {
+    func reopen(_ fixture: Fixture) async throws -> Fixture {
         let host = try PersistenceEvidenceHost(directory: fixture.directory, resource: fixture.resource)
         let store = try await HistoryStore.open(at: fixture.store.url, workingIdentity: fixture.identity,
                                                 mode: .existing, limits: fixture.limits)
         let engine = try await store.openScope(fixture.scope, mode: .existing, host: host)
-        return (store, engine, host)
+        return Fixture(directory: fixture.directory, identity: fixture.identity, scope: fixture.scope,
+                       resource: fixture.resource, limits: fixture.limits, store: store, engine: engine, host: host)
     }
 
     func seedGroup(_ fixture: Fixture) async throws -> (HistoryCommand, HistoryReceipt) {
@@ -272,7 +285,8 @@ private extension HistoryOperationTests {
     func open(_ owners: HistorySessions, configuration: HistorySessionConfiguration,
               receipts: Set<HistoryToken>, operation: AnyHistoryOperation) async -> HistorySession {
         await owners.open(documentURL: configuration.historyURL, mode: .existing, lease: SessionTestLease()) {
-            HistorySessionSetup(configuration: configuration, operations: [operation], acceptedTokens: { _ in receipts })
+            HistorySessionSetup(configuration: configuration, operations: [operation],
+                                acceptedTokens: { _ in receipts })
         }
     }
 

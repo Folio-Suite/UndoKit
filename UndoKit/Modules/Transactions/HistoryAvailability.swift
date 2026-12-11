@@ -52,10 +52,16 @@ extension HistoryTransactionCoordinator {
                         generation: (try? history.scopeRecord().generationUUID()) ?? snapshot.generation)
     }
 
-    func unsuspend() {
-        if let row = try? history.scopeRecord() {
+    func unsuspend() throws {
+        let row = try history.scopeRecord()
+        if row.suspended {
+            if row.positionTracked {
+                // A settled transaction queue alone cannot resolve a damaged position.
+                _ = try history.headGroup(key: row.undoHeadKey, state: "applied")
+                _ = try history.headGroup(key: row.redoHeadKey, state: "undone")
+            }
             row.suspended = false
-            try? history.saveContext()
+            try history.saveContext()
         }
         updateSnapshot()
     }

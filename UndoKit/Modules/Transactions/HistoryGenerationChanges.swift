@@ -66,26 +66,19 @@ extension HistoryTransactionCoordinator {
         }
         let generation = UUID()
         do {
-            try deleteScopedRecords(HistoryOperationRecord.self, scopePath: \.scopeKey)
-            try deleteScopedRecords(HistoryCheckpointRecord.self, scopePath: \.scopeKey)
-            try deleteScopedRecords(HistoryGapRecord.self, scopePath: \.scopeKey)
-            try deleteScopedRecords(HistoryHoldRecord.self, scopePath: \.scopeKey)
-            try deleteScopedRecords(HistoryRetiredCommandRecord.self, scopePath: \.scopeKey)
-            let references = try history.fetch(HistoryResourceRecord.self, predicate: NSPredicate(
-                format: "\(#keyPath(HistoryResourceRecord.ownerKey)) BEGINSWITH %@", scope.uuidString + ":"))
-            try history.removeResourceReferences(references)
+            try deleteRetiredHistory()
             let row = try history.scopeRecord()
-            row.positionTracked = true
+            row.positionTracked = row.recordingEnabled
             row.undoHeadKey = nil
             row.redoHeadKey = nil
             row.redoDepth = 0
             row.generationID = generation.uuidString
             row.nextSequence = Int64(2)
             row.latestAcceptedSequence = Int64(0)
-            row.undoFloorSequence = Int64(2)
             row.currentBaselineSequence = Int64(1)
+            row.undoFloorSequence = row.recordingEnabled ? row.nextSequence : row.currentBaselineSequence
             row.requiresGenerationBinding = true
-            row.offStartSequence = Int64(0)
+            row.offStartSequence = row.recordingEnabled ? 0 : row.nextSequence
             row.suspended = false
             row.committedVersion += 1
             let checkpointID = UUID()
@@ -103,6 +96,7 @@ extension HistoryTransactionCoordinator {
             try history.addResourceReferences(resources, ownerType: "checkpoint",
                                       ownerKey: history.transactionKey(checkpointID))
             try history.saveContext()
+            sessionStartSequence = row.nextSequence
             positionPolicy.retiredGeneration()
             protection.invalidateRecoveryPlans()
             updateSnapshot()
@@ -111,6 +105,17 @@ extension HistoryTransactionCoordinator {
             context.rollback()
             throw error
         }
+    }
+
+    private func deleteRetiredHistory() throws {
+        try deleteScopedRecords(HistoryOperationRecord.self, scopePath: \.scopeKey)
+        try deleteScopedRecords(HistoryCheckpointRecord.self, scopePath: \.scopeKey)
+        try deleteScopedRecords(HistoryGapRecord.self, scopePath: \.scopeKey)
+        try deleteScopedRecords(HistoryHoldRecord.self, scopePath: \.scopeKey)
+        try deleteScopedRecords(HistoryRetiredCommandRecord.self, scopePath: \.scopeKey)
+        let references = try history.fetch(HistoryResourceRecord.self, predicate: NSPredicate(
+            format: "\(#keyPath(HistoryResourceRecord.ownerKey)) BEGINSWITH %@", scope.uuidString + ":"))
+        try history.removeResourceReferences(references)
     }
 
     private func deleteScopedRecords<Record: HistoryManagedRecord>(

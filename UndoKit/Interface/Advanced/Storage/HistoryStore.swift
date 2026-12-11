@@ -151,18 +151,17 @@ public struct HistoryScopeInspection: Equatable, Sendable {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
         }
         let url = requestedURL.standardizedFileURL.resolvingSymlinksInPath()
-        let manager = FileManager.default
         try prepareOpening(at: url, mode: opening.mode, access: access)
         var descriptor = try acquireOwner(at: url, mode: opening.mode, access: access,
                                           createIfMissing: opening.mode == .create)
-        let artifacts = Self.storeArtifactURLs(at: url)
-        let preexistingArtifacts = Set(artifacts.filter { manager.fileExists(atPath: $0.path) })
+        let preexistingArtifacts = Set(storeArtifactURLs(at: url).filter {
+            FileManager.default.fileExists(atPath: $0.path)
+        })
         var owned = descriptor >= 0
+        defer { if owned { flock(descriptor, LOCK_UN); Darwin.close(descriptor) } }
         var openedStore: HistoryStore?
         do {
-            switch opening.mode {
-            case .create: break
-            case .existing, .independentCopy:
+            if opening.mode != .create {
                 // A transferred file may have no local lease. Validate its identity and the host's
                 // receipts before creating one, then check that the validated source is still here.
                 let before = access == .readWrite && descriptor < 0 ? try openingArtifactStamps(at: url) : nil
@@ -191,15 +190,18 @@ public struct HistoryScopeInspection: Equatable, Sendable {
                 do {
                     try cleanFailedOpening(at: url, openedStore: openedStore, preexisting: preexistingArtifacts)
                 } catch let cleanupError {
-                    if owned { flock(descriptor, LOCK_UN); Darwin.close(descriptor) }
                     throw HistoryFailure(.storage, stage: .admission, disposition: .suspended,
                         underlyingDescription: "Creation failed: \(error). " +
                             "Cleanup preserved artifacts: \(cleanupError)")
                 }
             }
-            if owned { flock(descriptor, LOCK_UN); Darwin.close(descriptor) }
             throw error
         }
+    }
+
+    private static func safePathComponent(_ value: String) -> Bool {
+        !value.isEmpty && value.utf8.count <= 255 && value != "." && value != ".." &&
+        !value.contains("/") && !value.contains("\\") && !value.contains("\0")
     }
 
     /// Stable Application Support placement for an app-owned history database.

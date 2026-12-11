@@ -216,7 +216,9 @@ extension HistoryTransactionCoordinator {
                 NSPredicate(format: "%K == %@ AND %K == %@",
                     #keyPath(HistoryOperationRecord.kind), HistoryDeliveryKind.undo.rawValue,
                     #keyPath(HistoryOperationRecord.targetGroupID), original))
-            request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: false)]
+            request.sortDescriptors = [
+                NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: false),
+            ]
             request.fetchLimit = 1
             guard let compensation = try context.fetch(request).first else {
                 throw HistoryFailure(.hostProtocol, stage: .finalization, disposition: .suspended)

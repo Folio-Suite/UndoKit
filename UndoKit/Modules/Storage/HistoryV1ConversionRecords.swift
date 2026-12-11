@@ -20,9 +20,10 @@ extension V1Conversion {
         try reserveSequence(on: old, in: history)
         let key = try history.transactionKey(old.v1ID("key"))
         let seq = try old.v1Integer("sequence")
-        guard checkpoints.insert(key).inserted, try (0..<seq).contains(old.v1Integer("latestAcceptedSequence"))
+        let previous = try old.v1Integer("latestAcceptedSequence")
+        guard checkpoints.insert(key).inserted, (0..<seq).contains(previous)
         else { throw Self.invalid("checkpoint position") }
-        scopes[history.scope.uuidString]?.predecessors.insert(try old.v1Integer("latestAcceptedSequence"))
+        scopes[history.scope.uuidString]?.predecessors[seq] = previous
         let payload = try legacyPayload(old, family: "family", version: "version", data: "state", digest: "stateDigest")
         guard let checkpoint = try copy(old, excluding: ["family", "stateDigest"]) as? HistoryCheckpointRecord
         else { throw Self.invalid("checkpoint") }
@@ -121,11 +122,16 @@ extension V1Conversion {
         scope.redoHeadKey = applied < ids.count ? ids[applied] : nil
         scope.redoDepth = Int64(ids.count - applied)
         scope.positionTracked = true
+        try writePositionLinks(for: ids, applied: applied, in: history)
+    }
+
+    private func writePositionLinks(for ids: [String], applied: Int, in history: HistoryScopeStorage) throws {
         for start in stride(from: 0, to: ids.count, by: 128) {
             let batch = ids[start..<min(start + 128, ids.count)]
+            let predicate = NSPredicate(format: "scopeKey == %@ AND commandID IN %@", history.scope.uuidString,
+                                        Array(batch))
             let operations = try history.fetch(HistoryOperationRecord.self,
-                predicate: NSPredicate(format: "scopeKey == %@ AND commandID IN %@", history.scope.uuidString, Array(batch)),
-                sort: [NSSortDescriptor(key: "sequence", ascending: true)])
+                predicate: predicate, sort: [NSSortDescriptor(key: "sequence", ascending: true)])
             guard operations.count == batch.count else { throw Self.invalid("position links") }
             for (index, operation) in zip(batch.indices, operations) {
                 guard operation.commandID == ids[index] else { throw Self.invalid("position order") }

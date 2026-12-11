@@ -6,6 +6,46 @@ import UndoKit
 import XCTest
 
 @MainActor extension HistoryRecordingTests {
+    func testClearingReopenedHistoryWhileRecordingOffKeepsNewSessionUndoAndRedo() async throws {
+        let directory = try testDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try await HistoryStore.open(at: directory.appendingPathComponent("History.sqlite"),
+                                                workingIdentity: UUID(), mode: .create)
+        let host = RecordingCounterHost()
+        let scope = UUID()
+        let first = try await store.openScope(scope, mode: .create, host: host)
+        for _ in 0..<2 {
+            _ = try first.createCheckpoint(name: nil, state: payload(0))
+        }
+        try first.setRecording(.off)
+        try await first.close()
+
+        let engine = try await store.openScope(scope, mode: .existing, host: host)
+        let generation = try engine.clearHistory(adopting: payload(0))
+        XCTAssertEqual(try engine.recordingMode(), .off)
+        let edit = HistoryCommand(fingerprint: Data("increment".utf8), payload: payload(3),
+                                  expectedGeneration: generation)
+        guard case .accepted = await engine.submit(edit) else {
+            XCTFail("New edit was refused")
+            return
+        }
+        XCTAssertTrue(engine.snapshot.canUndo)
+        guard case .accepted = await engine.undo(expectedGeneration: generation) else {
+            XCTFail("The new generation lost its session Undo")
+            return
+        }
+        XCTAssertEqual(host.value, 0)
+        XCTAssertTrue(engine.snapshot.canRedo)
+        guard case .accepted = await engine.redo(expectedGeneration: generation) else {
+            XCTFail("The new generation lost its session Redo")
+            return
+        }
+        XCTAssertEqual(host.value, 3)
+        XCTAssertTrue(try engine.historyPage(limit: 10).isEmpty)
+        try await engine.close()
+        try await store.close()
+    }
+
     func testRecordingOffPositionDeliversTransientGroupsInUndoRedoOrder() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

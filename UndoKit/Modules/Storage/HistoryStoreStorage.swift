@@ -188,7 +188,8 @@ extension HistoryStore {
                     var header = [UInt8](repeating: 0, count: 20)
                     if pread(descriptor, &header, 20, 0) == 20,
                        header.starts(with: "SQLite format 3\0".utf8), header[18] == 2, header[19] == 2 {
-                        try Data().write(to: URL(fileURLWithPath: destination.path + "-wal"), options: .withoutOverwriting)
+                        let wal = URL(fileURLWithPath: destination.path + "-wal")
+                        try Data().write(to: wal, options: .withoutOverwriting)
                     }
                 }
             }
@@ -224,11 +225,6 @@ extension HistoryStore {
             try? FileManager.default.removeItem(at: directory)
             throw error
         }
-    }
-
-    static func safePathComponent(_ value: String) -> Bool {
-        !value.isEmpty && value.utf8.count <= 255 && value != "." && value != ".." &&
-        !value.contains("/") && !value.contains("\\") && !value.contains("\0")
     }
 
     static func valid(_ limits: HistoryLimits) -> Bool {

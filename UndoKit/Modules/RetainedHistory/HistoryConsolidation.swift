@@ -18,7 +18,9 @@ extension RetainedHistory {
         }
         let groupRequest = HistoryOperationRecord.retainedGroups(in: scope)
         groupRequest.fetchBatchSize = 256
-        groupRequest.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: false)]
+        groupRequest.sortDescriptors = [
+            NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: false),
+        ]
         let groups = try context.fetch(groupRequest)
         let protected = try protectedGroupKeys(groups: groups,
             targetDetailedGroups: policy.targetDetailedGroups)

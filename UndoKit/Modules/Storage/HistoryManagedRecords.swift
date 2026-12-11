@@ -27,7 +27,9 @@ final class HistoryOperationRecord: NSManagedObject, HistoryManagedRecord {
         let retained = NSPredicate(format: "%K == %@ AND %K == %@",
             #keyPath(HistoryOperationRecord.scopeKey), scope.uuidString,
             #keyPath(HistoryOperationRecord.stage), "accepted")
-        request.predicate = filter.map { NSCompoundPredicate(andPredicateWithSubpredicates: [retained, $0]) } ?? retained
+        request.predicate = filter.map {
+            NSCompoundPredicate(andPredicateWithSubpredicates: [retained, $0])
+        } ?? retained
         return request
     }
 }

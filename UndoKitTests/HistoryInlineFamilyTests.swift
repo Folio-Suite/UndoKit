@@ -30,14 +30,20 @@ import XCTest
         #if DEBUG
         if interruptFinalization {
             result = await engine.submitWithInjectedFinalizationFailure(request)
-            guard case .failure(let failure) = result else { return XCTFail("Expected interrupted save") }
+            guard case .failure(let failure) = result else {
+                XCTFail("Expected interrupted save")
+                return
+            }
             XCTAssertEqual(failure.disposition, .suspended)
         } else { result = await engine.submit(request) }
         #else
         result = await engine.submit(request)
         #endif
         if !interruptFinalization {
-            guard case .accepted = result else { return XCTFail("Expected accepted outcome") }
+            guard case .accepted = result else {
+                XCTFail("Expected accepted outcome")
+                return
+            }
         }
         XCTAssertEqual(first.families, [Data(input.family.utf8)])
         try await engine.close()
@@ -46,11 +52,20 @@ import XCTest
         engine = try await HistoryEngine.open(at: url, scope: scope, workingIdentity: working,
                                               mode: .existing, host: reopened)
         XCTAssertFalse(engine.snapshot.isSuspended)
-        guard case .accepted(let replay) = await engine.submit(request) else { return XCTFail("Expected original receipt") }
+        guard case .accepted(let replay) = await engine.submit(request) else {
+            XCTFail("Expected original receipt")
+            return
+        }
         XCTAssertEqual(replay.token.command, request.id)
         XCTAssertTrue(reopened.families.isEmpty)
-        guard case .accepted = await engine.undo() else { return XCTFail("Expected Undo") }
-        guard case .accepted = await engine.redo() else { return XCTFail("Expected Redo") }
+        guard case .accepted = await engine.undo() else {
+            XCTFail("Expected Undo")
+            return
+        }
+        guard case .accepted = await engine.redo() else {
+            XCTFail("Expected Redo")
+            return
+        }
         XCTAssertEqual(reopened.families, [Data(reopened.inverse.family.utf8), Data(reopened.forward.family.utf8)])
         try await engine.close()
     }

@@ -14,7 +14,8 @@ import XCTest
         try FileManager.default.removeItem(at: url.appendingPathExtension("owner"))
         let transferred = try Migration020Checks.originalFiles(root)
         do {
-            let store = try await HistoryStore.open(at: url, workingIdentity: Migration020Fixture.working, mode: .existing)
+            let store = try await HistoryStore.open(
+                at: url, workingIdentity: Migration020Fixture.working, mode: .existing)
             try await store.close()
             XCTFail("Opened an unsupported model for writing")
         } catch let failure as HistoryFailure {

@@ -20,7 +20,10 @@ import XCTest
                                                    mode: .create, host: host, limits: limits)
         _ = await engine.submit(HistoryCommand(fingerprint: Data([1]), payload: payload(1)))
         let tip = HistoryCommand(fingerprint: Data([2]), payload: payload(2), presentation: presentation)
-        guard case .accepted = await engine.submit(tip) else { return XCTFail("Expected retained tip") }
+        guard case .accepted = await engine.submit(tip) else {
+            XCTFail("Expected retained tip")
+            return
+        }
         let checkpoint = try engine.createCheckpoint(name: "Tip", state: baseline)
         let pruned = try engine.consolidateHistory(through: checkpoint.id,
                                                    policy: HistoryRetentionPolicy(targetDetailedGroups: 0))

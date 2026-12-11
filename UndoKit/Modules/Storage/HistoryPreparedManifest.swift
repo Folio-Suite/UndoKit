@@ -9,7 +9,8 @@ extension HistoryScopeStorage {
     // UTF-8 length(2), payload length(4), then family and opaque input bytes.
     // The trailing SHA-256 binds the entire ordered group to its original transaction.
     func prepareManifest(_ members: [HistoryMember], on operation: HistoryOperationRecord) throws {
-        var bytes = Data(capacity: 32 + members.reduce(0) { $0 + 30 + $1.payload.family.utf8.count + $1.payload.data.count })
+        let capacity = members.reduce(32) { $0 + 30 + $1.payload.family.utf8.count + $1.payload.data.count }
+        var bytes = Data(capacity: capacity)
         for member in members {
             let payload = member.payload
             withUnsafeBytes(of: member.id.uuid) { bytes.append(contentsOf: $0) }
@@ -26,9 +27,11 @@ extension HistoryScopeStorage {
 
     private func manifestDigest(_ body: Data, operation: HistoryOperationRecord) throws -> SHA256.Digest {
         let token = try token(for: operation)
-        guard operation.scopeKey == scope.uuidString, let kind = operation.kind.flatMap(HistoryDeliveryKind.init(rawValue:))
+        guard operation.scopeKey == scope.uuidString,
+              let kind = operation.kind.flatMap(HistoryDeliveryKind.init(rawValue:))
         else { throw invalidManifest }
-        let key = "\(token.scope):\(token.generation):\(token.sequence):\(token.command):\(kind.rawValue):\(operation.recordsAction):\(operation.memberCount)"
+        let key = "\(token.scope):\(token.generation):\(token.sequence):\(token.command):" +
+            "\(kind.rawValue):\(operation.recordsAction):\(operation.memberCount)"
         var hash = SHA256()
         hash.update(data: Data(key.utf8))
         hash.update(data: body)
@@ -47,7 +50,9 @@ extension HistoryScopeStorage {
               bytes.count >= 32 + Int(count) * 31, bytes.count <= 32 + Int(count) * 286 + ceiling
         else { throw invalidManifest }
         let body = bytes.dropLast(32)
-        guard try manifestDigest(body, operation: operation).elementsEqual(bytes.suffix(32)) else { throw invalidManifest }
+        guard try manifestDigest(body, operation: operation).elementsEqual(bytes.suffix(32)) else {
+            throw invalidManifest
+        }
         return try body.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             var ids = [UUID](), offset = 0, payloadBytes = 0
             ids.reserveCapacity(Int(count))
@@ -61,7 +66,7 @@ extension HistoryScopeStorage {
                 guard version > 0, (1...256).contains(familyBytes), familyBytes + length <= raw.count - offset,
                       length <= ceiling - payloadBytes else { throw invalidManifest }
                 let family = raw[offset..<offset+familyBytes]
-                guard String(decoding: family, as: UTF8.self).utf8.elementsEqual(family) else { throw invalidManifest }
+                guard Self.exactUTF8(family) != nil else { throw invalidManifest }
                 offset += familyBytes + length
                 payloadBytes += length
                 ids.append(id)

@@ -21,14 +21,16 @@ extension HistoryScopeStorage {
 
     // A binary UTF-8 field round-trips every permitted family, including a leading BOM or embedded NUL.
     func storedFamily(_ bytes: Data?) throws -> String {
-        guard let bytes else {
-            throw HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended)
-        }
-        let family = String(decoding: bytes, as: UTF8.self)
-        guard family.utf8.elementsEqual(bytes) else {
+        guard let bytes, let family = Self.exactUTF8(bytes) else {
             throw HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended)
         }
         return family
+    }
+
+    // Foundation's failable UTF-8 decoder strips a leading BOM, which can be part of a family name.
+    static func exactUTF8<Bytes: Collection>(_ bytes: Bytes) -> String? where Bytes.Element == UInt8 {
+        let text = String(decoding: bytes, as: Unicode.UTF8.self)
+        return text.utf8.elementsEqual(bytes) ? text : nil
     }
 
     private func validatedPayload(family: Data?, version: Int64, data: Data?,
@@ -47,10 +49,12 @@ extension HistoryScopeStorage {
         switch role {
         case .undo:
             return try validatedPayload(family: row.undoFamily,
-                version: row.undoVersion, data: row.undoPayload, storedDigest: row.undoDigest, binding: "undo:\(row.key ?? "")")
+                version: row.undoVersion, data: row.undoPayload, storedDigest: row.undoDigest,
+                binding: "undo:\(row.key ?? "")")
         case .redo:
             return try validatedPayload(family: row.redoFamily,
-                version: row.redoVersion, data: row.redoPayload, storedDigest: row.redoDigest, binding: "redo:\(row.key ?? "")")
+                version: row.redoVersion, data: row.redoPayload, storedDigest: row.redoDigest,
+                binding: "redo:\(row.key ?? "")")
         }
     }
 

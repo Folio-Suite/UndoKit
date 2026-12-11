@@ -29,7 +29,11 @@ READ_AHEAD_PATCH = HERE / "core-data-read-ahead.patch"
 OPERATION_PATCH = HERE / "core-data-operation.patch"
 COMMAND_FIRST_PATCH = HERE / "core-data-command-first.patch"
 SHARED_PATCH = HERE / "core-data-shared-payload.patch"
+FAMILY_PATCH = HERE / "core-data-payload-family.patch"
+INLINE_FAMILY_PATCH = HERE / "core-data-inline-family.patch"
+DIGEST_PATCH = HERE / "core-data-payload-digests.patch"
 PAYLOAD_BACKENDS = ("operation", "shared", "objects")
+DIGEST_BACKENDS = ("inline", "links", "digests")
 # Rotating the six-treatment Williams row places each backend in every slot once
 # and places every directed pair of distinct backends in adjacent slots once.
 ORDERS = tuple(
@@ -48,8 +52,11 @@ def positive(value):
 def options():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true", help="use a small verification workload")
-    parser.add_argument("--payload-sharing", action="store_true",
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--payload-sharing", action="store_true",
                         help="compare merged Core Data, shared Action payloads and the object store")
+    comparison.add_argument("--payload-addresses", action="store_true",
+                            help="compare merged inline storage and two ways to address shared bodies")
     parser.add_argument("--output", type=Path, help="write evidence JSON here (default: stdout)")
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
@@ -63,6 +70,8 @@ def options():
                         help="retain closed seeds from the last case for separate sync traffic estimates")
     args = parser.parse_args()
     args.orders = tuple(permutations(PAYLOAD_BACKENDS)) if args.payload_sharing else ORDERS
+    if args.payload_addresses:
+        args.orders = tuple(permutations(DIGEST_BACKENDS))
     args.depths = args.depths or ([8] if args.smoke else [100, 1000, 10000])
     args.payload_bytes = args.payload_bytes or ([64] if args.smoke else [64, 2048])
     args.edits = args.edits or (3 if args.smoke else 32)
@@ -134,6 +143,9 @@ def build_executables(scratch, backends):
         "readAhead": [READ_AHEAD_PATCH],
         "operation": operation,
         "shared": [*operation, SHARED_PATCH],
+        "inline": [*operation, INLINE_FAMILY_PATCH],
+        "links": [*operation, SHARED_PATCH, FAMILY_PATCH],
+        "digests": [*operation, SHARED_PATCH, FAMILY_PATCH, DIGEST_PATCH],
     }
     for name, patches in variants.items():
         if name not in backends:
@@ -152,8 +164,14 @@ def environment(exes):
               COMMAND_FIRST_PATCH,
               *sorted((HERE / "Sources").rglob("*.swift"))]
     artifacts = {}
-    if "shared" in exes:
+    if set(exes).intersection(("shared", "links", "digests")):
         inputs.append(SHARED_PATCH)
+    if set(exes).intersection(("links", "digests")):
+        inputs.append(FAMILY_PATCH)
+    if "digests" in exes:
+        inputs.append(DIGEST_PATCH)
+    if "inline" in exes:
+        inputs.append(INLINE_FAMILY_PATCH)
     backend_build = {name: "core" if name == "objects" else name for name in exes}
     for backend, exe in exes.items():
         name = backend_build[backend]
@@ -252,7 +270,8 @@ def verify_recovery(exes, backend):
             change = """UPDATE events SET command=? WHERE seq=(SELECT seq FROM events WHERE stage='accepted'
                         ORDER BY seq LIMIT 1 OFFSET 1)"""
         else:
-            table = "ZHISTORYOPERATIONRECORD" if backend in ("operation", "shared") else "ZHISTORYTRANSACTIONRECORD"
+            table = ("ZHISTORYOPERATIONRECORD" if backend in ("operation", "shared", "inline", "links", "digests")
+                     else "ZHISTORYTRANSACTIONRECORD")
             change = f"""UPDATE {table} SET ZCOMMANDID=?, Z_OPT=Z_OPT+1
                          WHERE Z_PK=(SELECT Z_PK FROM {table} WHERE ZSTAGE='accepted'
                          ORDER BY ZSEQUENCE LIMIT 1 OFFSET 1)"""

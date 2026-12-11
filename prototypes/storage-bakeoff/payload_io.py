@@ -16,7 +16,7 @@ from collections import Counter
 from pathlib import Path
 
 
-def layout(seed, shared):
+def layout(seed, shared, digest_keys=False):
     file = seed / "history/History.sqlite"
     with sqlite3.connect(file.as_uri() + "?mode=ro&immutable=1", uri=True) as db:
         if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
@@ -28,16 +28,17 @@ def layout(seed, shared):
         actions, = db.execute("SELECT count(*) FROM ZHISTORYACTIONRECORD").fetchone()
         if shared:
             bodies, payload_bytes = db.execute("SELECT count(*), sum(length(ZDATA)) FROM ZHISTORYPAYLOADRECORD").fetchone()
-            missing, = db.execute("""
+            undo, redo, key = ("ZUNDODIGEST", "ZREDODIGEST", "ZDIGEST") if digest_keys else ("ZUNDOBODY", "ZREDOBODY", "Z_PK")
+            missing, = db.execute(f"""
                 SELECT count(*) FROM ZHISTORYACTIONRECORD a
-                LEFT JOIN ZHISTORYPAYLOADRECORD u ON a.ZUNDOBODY=u.Z_PK
-                LEFT JOIN ZHISTORYPAYLOADRECORD r ON a.ZREDOBODY=r.Z_PK
-                WHERE u.Z_PK IS NULL OR r.Z_PK IS NULL
+                LEFT JOIN ZHISTORYPAYLOADRECORD u ON a.{undo}=u.{key}
+                LEFT JOIN ZHISTORYPAYLOADRECORD r ON a.{redo}=r.{key}
+                WHERE u.{key} IS NULL OR r.{key} IS NULL
             """).fetchone()
-            orphan, = db.execute("""
+            orphan, = db.execute(f"""
                 SELECT count(*) FROM ZHISTORYPAYLOADRECORD p
-                WHERE NOT EXISTS (SELECT 1 FROM ZHISTORYACTIONRECORD WHERE ZUNDOBODY=p.Z_PK)
-                  AND NOT EXISTS (SELECT 1 FROM ZHISTORYACTIONRECORD WHERE ZREDOBODY=p.Z_PK)
+                WHERE NOT EXISTS (SELECT 1 FROM ZHISTORYACTIONRECORD WHERE {undo}=p.{key})
+                  AND NOT EXISTS (SELECT 1 FROM ZHISTORYACTIONRECORD WHERE {redo}=p.{key})
             """).fetchone()
             if missing or orphan:
                 raise ValueError(f"{missing} Actions missing a body, {orphan} orphaned bodies")
@@ -123,10 +124,10 @@ def main():
                           "count writes to SQLite's history journal, including repeated page numbers. SQLDebug is "
                           "separate and traces warmed edit/Undo. Timed workloads have neither diagnostic enabled.",
                 "depth": args.depth, "payloadBytes": args.payload_bytes, "backends": {}}
-    for name in ("operation", "shared"):
+    for name in (k for k in workers if k in ("operation", "shared", "inline", "links", "digests")):
         worker = Path(workers[name])
         seed = (args.seeds / name).resolve()
-        info = layout(seed, name == "shared")
+        info = layout(seed, name not in ("operation", "inline"), name == "digests")
         if info["actions"] != args.depth:
             raise ValueError("wrong seed depth")
         evidence["backends"][name] = {

@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+diff --git a/UndoKit/Modules/Storage/HistoryResourceStorage.swift b/UndoKit/Modules/Storage/HistoryResourceStorage.swift
+index 9c354d5..0b9cd29 100644
+--- a/UndoKit/Modules/Storage/HistoryResourceStorage.swift
++++ b/UndoKit/Modules/Storage/HistoryResourceStorage.swift
+@@ -20,7 +20,6 @@ extension HistoryScopeStorage {
+                                ownerType: String, ownerKey: String) throws {
+         for reference in resources {
+             let row = insert(HistoryResourceRecord.self)
+-            row.key = UUID().uuidString
+             row.storeID = reference.storeID.uuidString
+             row.objectKey = reference.objectKey
+             row.versionKey = reference.versionKey ?? ""
+diff --git a/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents b/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+index 51b6c51..8d4008f 100644
+--- a/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
++++ b/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+@@ -74,7 +74,6 @@
+         </uniquenessConstraints>
+     </entity>
+     <entity name="HistoryResourceRecord" representedClassName="HistoryResourceRecord" syncable="YES" codeGenerationType="category">
+-        <attribute name="key" attributeType="String"/>
+         <attribute name="objectKey" attributeType="String"/>
+         <attribute name="ownerKey" attributeType="String"/>
+         <attribute name="ownerType" attributeType="String"/>
+@@ -89,11 +88,6 @@
+             <fetchIndexElement property="ownerType" type="Binary" order="ascending"/>
+             <fetchIndexElement property="ownerKey" type="Binary" order="ascending"/>
+         </fetchIndex>
+-        <uniquenessConstraints>
+-            <uniquenessConstraint>
+-                <constraint value="key"/>
+-            </uniquenessConstraint>
+-        </uniquenessConstraints>
+     </entity>
+     <entity name="HistoryRetiredCommandRecord" representedClassName="HistoryRetiredCommandRecord" syncable="YES" codeGenerationType="category">
+         <attribute name="commandID" attributeType="String"/>

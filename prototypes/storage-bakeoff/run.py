@@ -41,7 +41,8 @@ GROUP_GUARD = HERE / "core-data-retained-group-check.patch"
 BOUND_MEMBER = HERE / "core-data-bound-member-id.patch"
 PREPARED_MANIFEST = HERE / "core-data-prepared-manifest.patch"
 RESOURCE_FETCH = HERE / "core-data-resource-fetch.patch"
-SCHEMA_BACKENDS = ("guarded", "manifest")
+OBJECT_ID = HERE / "core-data-resource-object-id.patch"
+SCHEMA_BACKENDS = ("guarded", "manifest", "leanManifest")
 PAYLOAD_BACKENDS = ("operation", "shared", "objects")
 DIGEST_BACKENDS = ("inline", "links", "digests")
 COMPACT_BACKENDS = ("inline", "digests", "packed", "packedDigests")
@@ -75,7 +76,7 @@ def options():
     comparison.add_argument("--direct-sqlite", action="store_true",
                             help="compare staged Core Data and direct SQLite using the same Release process image")
     comparison.add_argument("--core-data-schema", action="store_true",
-                            help="compare guarded staged Actions with the prepared manifest and resource indexes")
+                            help="compare guarded staged Actions, indexed manifest and removal of the redundant resource UUID")
     parser.add_argument("--output", type=Path, help="write evidence JSON here (default: stdout)")
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
@@ -98,11 +99,11 @@ def options():
     if args.direct_sqlite:
         args.orders = (("staged", "direct"), ("direct", "staged"))
     if args.core_data_schema:
-        args.orders = (SCHEMA_BACKENDS, tuple(reversed(SCHEMA_BACKENDS)))
+        args.orders = tuple(permutations(SCHEMA_BACKENDS))
     args.depths = args.depths or ([8] if args.smoke else [100, 1000, 10000])
     args.payload_bytes = args.payload_bytes or ([64] if args.smoke else [64, 2048])
     args.edits = args.edits or (3 if args.smoke else 32)
-    default_repeats = 8 if args.compact_payloads or args.staged_actions or args.direct_sqlite or args.core_data_schema else len(ORDERS)
+    default_repeats = 8 if args.compact_payloads or args.staged_actions or args.direct_sqlite else len(args.orders)
     args.repeats = args.repeats or (2 if args.smoke else default_repeats)
     args.reopens = args.reopens or (1 if args.smoke else 5)
     if min(args.depths) < 3:
@@ -174,6 +175,7 @@ def build_executables(scratch, backends):
     variants = {
         "guarded": guarded,
         "manifest": [*guarded, PREPARED_MANIFEST, RESOURCE_FETCH],
+        "leanManifest": [*guarded, PREPARED_MANIFEST, RESOURCE_FETCH, OBJECT_ID],
         "pointers": [],
         "reopen": [REOPEN_PATCH],
         "readAhead": [READ_AHEAD_PATCH],
@@ -219,8 +221,10 @@ def environment(exes):
         inputs.append(STAGED_PATCH)
     if set(exes).intersection(SCHEMA_BACKENDS):
         inputs.extend([GROUP_GUARD, BOUND_MEMBER])
-    if "manifest" in exes:
+    if set(exes).intersection(("manifest", "leanManifest")):
         inputs.extend([PREPARED_MANIFEST, RESOURCE_FETCH])
+    if "leanManifest" in exes:
+        inputs.append(OBJECT_ID)
     if "packed" in exes:
         inputs.append(PACKED_PATCH)
     if "packed" in exes or "packedDigests" in exes:

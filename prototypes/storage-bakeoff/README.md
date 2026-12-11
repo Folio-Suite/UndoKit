@@ -5,7 +5,9 @@ SPDX-License-Identifier: MIT
 
 # UndoKit storage bake-off
 
-The latest experiment asks when sharing or compressing accepted Undo and Redo payloads pays for its cost. Four stores ran the same edit, Undo, reopen, and pruning workloads. Separate controls varied reuse and measured the cost of trying to compress ciphertext. [Payload storage results and recommendation](payloads.md)
+The latest experiment writes accepted effects directly onto their retained Action rows. It compares edit, Undo and reopen on a Mac and an iPhone, measures journal writes, and interrupts a real writer between acceptance and finalization. [Staged Action results and recommendation](staged-actions.md)
+
+The payload experiment asks when sharing or compressing accepted Undo and Redo payloads pays for its cost. Four stores ran the same edit, Undo, reopen, and pruning workloads. Separate controls varied reuse and measured the cost of trying to compress ciphertext. [Payload storage results and recommendation](payloads.md)
 
 The previous experiment merges Transaction and Group into one durable operation. It compares speed and closed history size against the pointer and read-ahead baseline, including a separate workload with multi-member commands and pruning. [Merged operation measurements](operation.md)
 

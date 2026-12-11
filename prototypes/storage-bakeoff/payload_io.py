@@ -99,7 +99,7 @@ def journal_pages(wal, page_bytes):
             "commitFrames": commits, "walBytes": len(data)}
 
 
-def observe(worker, seed, mode, args):
+def observe(worker, seed, mode, args, edits=1):
     with tempfile.TemporaryDirectory(prefix="undokit-payload-io-") as temp:
         copy = shutil.copytree(seed, Path(temp) / "fixture")
         history = copy / "history/History.sqlite"
@@ -110,10 +110,13 @@ def observe(worker, seed, mode, args):
             page_bytes, = db.execute("PRAGMA page_size").fetchone()
             if db.execute("PRAGMA journal_mode").fetchone() != ("wal",) or wal.stat().st_size:
                 raise ValueError("WAL probe requires a checkpointed seed")
-            result = subprocess.check_output([worker, "core", mode, copy, str(args.depth), "1",
+            result = subprocess.check_output([worker, "core", mode, copy, str(args.depth), str(edits),
                                               str(args.payload_bytes)], text=True)
-            if not json.loads(result.splitlines()[-1]).get("valueVerified"):
+            report = json.loads(result.splitlines()[-1])
+            if not report.get("valueVerified"):
                 raise ValueError("worker did not verify host state")
+            if mode == "measure" and (len(report["editNS"]) != edits or len(report["undoNS"]) != edits + 1):
+                raise ValueError("worker did not complete the requested edit and Undo burst")
             return journal_pages(wal, page_bytes)
 
 
@@ -164,7 +167,11 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--depth", type=int, default=10000)
     parser.add_argument("--payload-bytes", type=int, default=2048)
+    parser.add_argument("--burst-edits", type=int, default=0,
+                        help="also pin the WAL across a session of N edits then N+1 Undos, on three new copies")
     args = parser.parse_args()
+    if args.burst_edits < 0:
+        parser.error("--burst-edits must be nonnegative")
     workers = json.loads(args.worker_paths.read_text())
     evidence = {"method": "Each diagnostic uses an independent copy of a checkpointed seed. An open read transaction "
                           "pins a previously empty history WAL across the public open, operation and close. Frames "
@@ -188,6 +195,15 @@ def main():
             "wal": {op: [observe(worker, seed, op, args) for _ in range(3)]
                     for op in ("open-only", "edit-one", "undo-one")},
         }
+    if args.burst_edits:
+        names = tuple(evidence["backends"])
+        burst = {"edits": args.burst_edits, "undos": args.burst_edits + 1, "runs": []}
+        for repeat in range(3):
+            order = names if repeat % 2 == 0 else names[::-1]
+            journal = {name: observe(Path(workers[name]), (args.seeds / name).resolve(),
+                                    "measure", args, edits=args.burst_edits) for name in order}
+            burst["runs"].append({"order": order, "journal": journal})
+        evidence["sessionWAL"] = burst
     args.output.write_text(json.dumps(evidence, indent=2) + "\n")
 
 

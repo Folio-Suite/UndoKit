@@ -197,12 +197,12 @@ def main():
                           "count writes to SQLite's history journal, including repeated page numbers. SQLDebug is "
                           "separate and traces warmed edit/Undo. Timed workloads have neither diagnostic enabled.",
                 "depth": args.depth, "payloadBytes": args.payload_bytes, "backends": {}}
-    staged_trace = bool({"staged", "guarded", "manifest", "leanManifest"}.intersection(workers))
+    staged_trace = bool({"staged", "guarded", "manifest", "leanManifest", "receiptIndex"}.intersection(workers))
     if staged_trace:
         evidence["sqlMethod"] = ("Four successive commits containing history-row writes mark prepare, delivery start, "
                                  "acceptance and finalization. SQLDebug prints parameterized statements, including "
                                  "unpopulated columns in INSERT statements. The independent WAL probe measures bytes.")
-    for name in (k for k in workers if k in ("operation", "shared", "inline", "links", "digests", "packed", "packedDigests", "staged", "direct", "guarded", "manifest", "leanManifest")):
+    for name in (k for k in workers if k in ("operation", "shared", "inline", "links", "digests", "packed", "packedDigests", "staged", "direct", "guarded", "manifest", "leanManifest", "receiptIndex")):
         worker = Path(workers[name])
         seed = (args.seeds / name).resolve()
         route = "direct" if name == "direct" else "core"
@@ -211,10 +211,10 @@ def main():
             "wal": {op: [observe(worker, seed, op, args, route=route) for _ in range(3)]
                     for op in ("open-only", "edit-one", "undo-one")},
         }
-        if {"direct", "guarded", "manifest", "leanManifest"}.intersection(workers):
+        if {"direct", "guarded", "manifest", "leanManifest", "receiptIndex"}.intersection(workers):
             result["physicalSchema"] = physical_schema(seed)
         if name != "direct":
-            result["layout"] = layout(seed, name not in ("operation", "inline", "packed", "staged", "guarded", "manifest", "leanManifest"),
+            result["layout"] = layout(seed, name not in ("operation", "inline", "packed", "staged", "guarded", "manifest", "leanManifest", "receiptIndex"),
                                       name in ("digests", "packedDigests"), name in ("packed", "packedDigests"))
             if result["layout"]["actions"] != args.depth:
                 raise ValueError("wrong seed depth")
@@ -226,7 +226,7 @@ def main():
         for repeat in range(3):
             order = names if repeat % 2 == 0 else names[::-1]
             journal = {name: observe(Path(workers[name]), (args.seeds / name).resolve(),
-                                    "journal-session" if "direct" in workers or "manifest" in workers else "measure", args, edits=args.burst_edits,
+                                    "journal-session" if {"direct", "manifest", "leanManifest"}.intersection(workers) else "measure", args, edits=args.burst_edits,
                                     route="direct" if name == "direct" else "core") for name in order}
             burst["runs"].append({"order": order, "journal": journal})
         evidence["sessionWAL"] = burst

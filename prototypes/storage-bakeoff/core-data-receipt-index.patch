@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+diff --git a/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents b/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+index 8d4008f..644b88b 100644
+--- a/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
++++ b/UndoKit/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+@@ -163,6 +163,13 @@
+         <attribute name="state" optional="YES" attributeType="String"/>
+         <attribute name="targetGroupID" optional="YES" attributeType="String"/>
+         <relationship name="actions" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="HistoryActionRecord" inverseName="group" inverseEntity="HistoryActionRecord"/>
++        <fetchIndex name="operationReceipts">
++            <fetchIndexElement property="scopeKey" type="Binary" order="ascending"/>
++            <fetchIndexElement property="sequence" type="Binary" order="ascending"/>
++            <fetchIndexElement property="generationID" type="Binary" order="ascending"/>
++            <fetchIndexElement property="commandID" type="Binary" order="ascending"/>
++            <fetchIndexElement property="stage" type="Binary" order="ascending"/>
++        </fetchIndex>
+         <uniquenessConstraints>
+             <uniquenessConstraint>
+                 <constraint value="commandID"/>

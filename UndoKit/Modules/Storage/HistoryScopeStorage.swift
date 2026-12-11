@@ -67,7 +67,7 @@ import Foundation
         case .retention: return false
         }
         return context.insertedObjects.union(context.updatedObjects).contains { object in
-            guard let transaction = object as? HistoryTransactionRecord,
+            guard let transaction = object as? HistoryOperationRecord,
                   transaction.stage == stage else { return false }
             if let identity = HistoryEngine.injectedFinalizationIdentity {
                 return ObjectIdentifier(self) == identity.owner && scope == identity.scope
@@ -87,6 +87,7 @@ import Foundation
             let new = insert(HistoryScopeRecord.self)
             new.key = key
             new.workingID = store.workingIdentity.uuidString
+            new.positionTracked = true
             new.generationID = UUID().uuidString
             new.nextSequence = Int64(1)
             new.suspended = false
@@ -103,17 +104,36 @@ import Foundation
         }
     }
 
-    func positionGroups() throws -> (groups: [HistoryGroupRecord], invalidated: Bool) {
-        let request = HistoryGroupRecord.fetchRequest()
-        let floor = try scopeRecord().undoFloorSequence
-        let groupFilter = "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@ AND " +
-            "\(#keyPath(HistoryGroupRecord.kind)) == %@ AND " +
-            "\(#keyPath(HistoryGroupRecord.state)) != %@ AND " +
-            "\(#keyPath(HistoryGroupRecord.sequence)) >= %@"
-        request.predicate = NSPredicate(
-            format: groupFilter,
-            scope.uuidString, HistoryDeliveryKind.command.rawValue, "branched", NSNumber(value: floor))
-        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryGroupRecord.sequence), ascending: false)]
+    // Recording boundaries, rejected inverses and pruning keep the original eligibility
+    // policy. A smaller window on reopen can also put the cursor before the window.
+    func tracksHeads(_ row: HistoryScopeRecord) -> Bool {
+        row.positionTracked && row.redoDepth <= limits.maxUndoGroups
+    }
+
+    func undoHead(_ row: HistoryScopeRecord) -> String? {
+        row.redoDepth < limits.maxUndoGroups ? row.undoHeadKey : nil
+    }
+
+    func headGroup(key: String?, state: String) throws -> HistoryOperationRecord? {
+        guard let key else { return nil }
+        guard let group = try groupRecord(key: key), group.state == state, group.kind == "command" else {
+            throw HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended)
+        }
+        return group
+    }
+
+    func positionGroups() throws -> (groups: [HistoryOperationRecord], invalidated: Bool) {
+        let row = try scopeRecord()
+        if tracksHeads(row) {
+            return (try [headGroup(key: undoHead(row), state: "applied"),
+                         headGroup(key: row.redoHeadKey, state: "undone")].compactMap { $0 }, false)
+        }
+        let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
+            NSPredicate(format: "%K == %@ AND %K != %@ AND %K >= %@",
+                #keyPath(HistoryOperationRecord.kind), HistoryDeliveryKind.command.rawValue,
+                #keyPath(HistoryOperationRecord.state), "branched",
+                #keyPath(HistoryOperationRecord.sequence), NSNumber(value: row.undoFloorSequence)))
+        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: false)]
         request.fetchLimit = limits.maxUndoGroups
         let groups = try context.fetch(request)
         // An invalidated group blocks traversal until the host can prove a
@@ -122,14 +142,13 @@ import Foundation
         return (groups, groups.contains(where: { $0.state == "invalid" }))
     }
 
-    func ordinaryGroups(state: String) throws -> [HistoryGroupRecord] {
-        try fetch(HistoryGroupRecord.self,
-                  predicate: NSPredicate(
-                    format: "%K == %@ AND %K == %@ AND %K == %@",
-                    #keyPath(HistoryGroupRecord.scopeKey), scope.uuidString,
-                    #keyPath(HistoryGroupRecord.kind), HistoryDeliveryKind.command.rawValue,
-                    #keyPath(HistoryGroupRecord.state), state),
-                  sort: [NSSortDescriptor(key: #keyPath(HistoryGroupRecord.sequence), ascending: true)])
+    func ordinaryGroups(state: String) throws -> [HistoryOperationRecord] {
+        let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
+            NSPredicate(format: "%K == %@ AND %K == %@",
+                #keyPath(HistoryOperationRecord.kind), HistoryDeliveryKind.command.rawValue,
+                #keyPath(HistoryOperationRecord.state), state))
+        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: true)]
+        return try context.fetch(request)
     }
 
     func valid(_ payload: HistoryPayload) -> Bool {
@@ -167,25 +186,9 @@ import Foundation
                               recordedAt: row.recordedAt ?? .distantPast)
     }
 
-    func token(for transaction: HistoryTransactionRecord) throws -> HistoryToken {
+    func token(for transaction: HistoryOperationRecord) throws -> HistoryToken {
         HistoryToken(scope: scope, generation: try transaction.uuid(transaction.generationID),
                      sequence: transaction.sequence, command: try transaction.uuid(transaction.commandID))
-    }
-
-    func transactionMembers(_ transaction: HistoryTransactionRecord) throws -> [HistoryMemberRecord] {
-        let members = try fetch(HistoryMemberRecord.self,
-                predicate: NSPredicate(format: "\(#keyPath(HistoryMemberRecord.transaction)) == %@", transaction),
-                                sort: [NSSortDescriptor(key: #keyPath(HistoryMemberRecord.ordinal), ascending: true)])
-        for row in members {
-            guard let family = row.family,
-                  let data = row.payload,
-                  row.payloadDigest == digest(HistoryPayload(
-                    family: family, version: Int(row.version), data: data
-                  )) else {
-                throw HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended)
-            }
-        }
-        return members
     }
 
     func scopeRecord() throws -> HistoryScopeRecord {
@@ -195,12 +198,18 @@ import Foundation
         return row
     }
 
-    func groupRecord(key: String) throws -> HistoryGroupRecord? {
-        try fetch(HistoryGroupRecord.self, predicate: NSPredicate(
-            format: "%K == %@ AND %K == %@",
-            #keyPath(HistoryGroupRecord.scopeKey), scope.uuidString,
-            #keyPath(HistoryGroupRecord.key), key
-        )).first
+    func groupRecord(key: String) throws -> HistoryOperationRecord? {
+        let operation = try operation(commandID: key)
+        return operation?.stage == "accepted" ? operation : nil
+    }
+
+    func operation(commandID: String) throws -> HistoryOperationRecord? {
+        let request = HistoryOperationRecord.fetchRequest()
+        request.predicate = NSPredicate(format: "%K == %@ AND %K == %@",
+            #keyPath(HistoryOperationRecord.scopeKey), scope.uuidString,
+            #keyPath(HistoryOperationRecord.commandID), commandID)
+        request.fetchLimit = 1
+        return try context.fetch(request).first
     }
 
     func transactionKey(_ id: UUID) -> String { scope.uuidString + ":" + id.uuidString }

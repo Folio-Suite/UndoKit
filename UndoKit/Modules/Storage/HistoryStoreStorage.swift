@@ -9,12 +9,14 @@ extension HistoryStore {
     #if DEBUG
     @TaskLocal static var failCopyAfterCreation = false
     #endif
-    static func acquireOwner(at url: URL, mode: HistoryOpenMode, access: HistoryStoreAccess) throws -> Int32 {
+    static func acquireOwner(at url: URL, mode: HistoryOpenMode, access: HistoryStoreAccess,
+                             createIfMissing: Bool = true) throws -> Int32 {
         let manager = FileManager.default
         var descriptor: Int32 = -1
         if access == .readWrite {
-            descriptor = Darwin.open(url.appendingPathExtension("owner").path,
-                                     O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+            let flags = O_RDWR | O_CLOEXEC | O_NOFOLLOW | (createIfMissing ? O_CREAT : 0)
+            descriptor = Darwin.open(url.appendingPathExtension("owner").path, flags, S_IRUSR | S_IWUSR)
+            if descriptor < 0, !createIfMissing, errno == ENOENT { return -1 }
             guard descriptor >= 0 else {
                 throw HistoryFailure(.unavailableStore, stage: .admission, disposition: .usable)
             }
@@ -162,7 +164,7 @@ extension HistoryStore {
         let directory = manager.temporaryDirectory.appendingPathComponent("UndoKit-inspection-\(UUID())")
         do {
             let before = try openingArtifactStamps(at: url)
-            guard before[""] != nil else {
+            guard let original = before[""] else {
                 throw HistoryFailure(.missingHistory, stage: .admission, disposition: .usable)
             }
             try manager.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -174,6 +176,21 @@ extension HistoryStore {
             guard before == (try openingArtifactStamps(at: url)) else {
                 throw HistoryFailure(.busy, stage: .admission, disposition: .usable,
                                      underlyingDescription: "History changed during inspection capture; retry opening")
+            }
+            let descriptor = Darwin.open(destination.path, O_RDONLY | O_CLOEXEC)
+            if descriptor >= 0 {
+                defer { Darwin.close(descriptor) }
+                var advice = radvisory(ra_offset: 0, ra_count: Int32(min(original.bytes, 64 * 1024 * 1024)))
+                _ = fcntl(descriptor, F_RDADVISE, &advice)
+                // A checkpointed WAL-mode database may arrive without its empty WAL.
+                // Core Data's read-only open needs that file in the private snapshot.
+                if before["-wal"] == nil, before["-journal"] == nil {
+                    var header = [UInt8](repeating: 0, count: 20)
+                    if pread(descriptor, &header, 20, 0) == 20,
+                       header.starts(with: "SQLite format 3\0".utf8), header[18] == 2, header[19] == 2 {
+                        try Data().write(to: URL(fileURLWithPath: destination.path + "-wal"), options: .withoutOverwriting)
+                    }
+                }
             }
             return directory
         } catch {
@@ -224,14 +241,28 @@ extension HistoryStore {
         limits.maxRecoveryPlans > 0 && limits.maxRecoveryPlans <= 1_024
     }
 
-    static func makeContainer(at url: URL, readOnly: Bool) throws -> NSPersistentContainer {
+    private static func bundledModelDirectory() throws -> URL {
         #if SWIFT_PACKAGE
         let bundle = Bundle.module
         #else
         let bundle = Bundle(for: HistoryStore.self)
         #endif
-        guard let modelURL = bundle.url(forResource: "History", withExtension: "momd"),
-              let model = NSManagedObjectModel(contentsOf: modelURL) else {
+        guard let url = bundle.url(forResource: "History", withExtension: "momd") else {
+            throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
+        }
+        return url
+    }
+
+    static func legacyModel() throws -> NSManagedObjectModel {
+        let url = try bundledModelDirectory().appendingPathComponent("HistoryV1.mom")
+        guard let model = NSManagedObjectModel(contentsOf: url) else {
+            throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
+        }
+        return model
+    }
+
+    static func makeContainer(at url: URL, readOnly: Bool, standalone: Bool = false) throws -> NSPersistentContainer {
+        guard let model = try NSManagedObjectModel(contentsOf: bundledModelDirectory()) else {
             throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
         }
         let container = NSPersistentContainer(name: "History", managedObjectModel: model)
@@ -244,6 +275,9 @@ extension HistoryStore {
         description.shouldAddStoreAsynchronously = false
         description.shouldMigrateStoreAutomatically = false
         description.shouldInferMappingModelAutomatically = false
+        if standalone {
+            description.setOption(["journal_mode": "DELETE"] as NSDictionary, forKey: NSSQLitePragmasOption)
+        }
         if readOnly { description.setOption(true as NSNumber, forKey: NSReadOnlyPersistentStoreOption) }
         container.persistentStoreDescriptions = [description]
         var loadError: Error?
@@ -255,7 +289,14 @@ extension HistoryStore {
                         underlyingDescription: "Could not close failed store before cleanup: \(error)")
                 }
             }
-            throw HistoryFailure(openCause(for: loadError), stage: .admission, disposition: .usable,
+            var cause = openCause(for: loadError)
+            if readOnly && cause == .compatibility,
+               let metadata = try? NSPersistentStoreCoordinator.metadataForPersistentStore(
+                   ofType: NSSQLiteStoreType, at: url, options: [NSReadOnlyPersistentStoreOption: true]),
+               try legacyModel().isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata) {
+                cause = .migrationRequired
+            }
+            throw HistoryFailure(cause, stage: .admission, disposition: .usable,
                                  underlyingDescription: String(describing: loadError))
         }
         return container
@@ -291,10 +332,10 @@ extension HistoryStore {
         }) else {
             throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
         }
-        let pending = HistoryTransactionRecord.fetchRequest()
-        pending.predicate = NSPredicate(format: "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND " +
-            "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND " +
-            "\(#keyPath(HistoryTransactionRecord.stage)) != %@",
+        let pending = HistoryOperationRecord.fetchRequest()
+        pending.predicate = NSPredicate(format: "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
+            "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
+            "\(#keyPath(HistoryOperationRecord.stage)) != %@",
                                         "accepted", "rejected", "cancelled")
         pending.fetchLimit = 1
         guard try allowingUnresolved || context.fetch(pending).isEmpty else {

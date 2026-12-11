@@ -79,7 +79,7 @@ The candidate uses three history tables and 207 lines for the history implementa
 
 ## Reproduce
 
-For this original two-store run, use revision `40626e1` on macOS with Xcode installed. The present branch runs the six-worker comparison.
+Use revision `40626e1` for the original two-store run. Use `8b1a873` for the final three-index experiment and its earlier controls. The runner applies each treatment to the pre-migration source at that revision. Run it from that checkout on macOS with Xcode installed.
 
 ```sh
 python3 prototypes/storage-bakeoff/run.py --depths 100 1000 10000 --output /tmp/undokit-storage.json

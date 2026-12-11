@@ -23,16 +23,13 @@ extension RetainedHistory {
 
     /// Validate the persisted transition chain rather than assuming every sequence
     /// is an accepted group: checkpoints and rejected requests legitimately consume numbers.
-    func validateRecoveryChain(_ plan: HistoryRecoveryPlan, rows: [HistoryGroupRecord],
+    func validateRecoveryChain(_ plan: HistoryRecoveryPlan, rows: [HistoryOperationRecord],
                                after cursor: Int64?, exhausted: Bool) throws {
         let forward = plan.direction == .forward
         var expected = plan.baselineAcceptedSequence
         if let cursor {
-            let request = HistoryGroupRecord.fetchRequest()
-            request.predicate = NSPredicate(
-                format: "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@ AND " +
-                    "\(#keyPath(HistoryGroupRecord.sequence)) == %@",
-                scope.uuidString, NSNumber(value: cursor))
+            let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
+                NSPredicate(format: "%K == %@", #keyPath(HistoryOperationRecord.sequence), NSNumber(value: cursor)))
             request.fetchLimit = 1
             guard let row = try context.fetch(request).first else { throw brokenRecoveryChain() }
             expected = forward ? cursor : row.previousAcceptedSequence

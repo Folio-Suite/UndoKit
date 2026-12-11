@@ -212,7 +212,7 @@ module UndoKit
         raise Assembly::VerificationError, "installed framework privacy manifest differs from its source declaration"
       end
       model = File.join(resource_root, "History.momd")
-      unless File.file?(File.join(model, "VersionInfo.plist")) && !Dir.glob(File.join(model, "*.mom")).empty?
+      unless %w[VersionInfo.plist HistoryV1.mom HistoryV2.mom].all? { |file| File.file?(File.join(model, file)) }
         raise Assembly::VerificationError, "installed framework compiled model is incomplete"
       end
       if ios

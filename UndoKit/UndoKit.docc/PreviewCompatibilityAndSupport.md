@@ -24,11 +24,14 @@ public API or persisted-compatibility breaks require a major release, with a
 supported forward migration or documented staged upgrade for supported stores.
 There is no downgrade guarantee or promise that older readers open newer stores.
 
-Any future structural migration requires explicit host opening permission,
-recoverable originals, validated replacement and commit after successful
-preparation. The current implementation exposes no speculative migration switch:
-automatic/inferred Core Data migration is disabled and incompatible models are
-refused. Structural migration cannot reinterpret opaque domain payloads.
+In this development version, opening a 0.2.0 history reports
+`migrationRequired`. Close writers, coordinate the history and its host document,
+then call `HistoryStore.migrate(from:to:workingIdentity:)` with a new destination.
+UndoKit validates and publishes the replacement, then retires the original
+SQLite family to the source filename with `.retired` appended. Retry with the
+same paths after interruption. Open the destination with the document's existing
+receipts before accepting edits. The host retains its document format, codecs
+and resources.
 
 ## Release identity and evidence
 
@@ -51,9 +54,9 @@ Actual floor/current OS behavioral tests remain required using appropriate
 runners, simulators, VMs or hardware. Physical tests address specific unresolved
 behaviors rather than a blanket device matrix. Binary archive/export/symbolication
 evidence remains separate. Qualification names its source/artifact/configuration,
-environment and limitations; a waived execution is not a runtime pass. Actual
-abrupt termination remains unqualified. Missing required behavioral evidence
-cannot be labelled passing.
+environment and limitations. The development migration suite terminates and
+restarts a real process at four points in the 0.2.0 handoff on macOS. Other
+termination scenarios and release-matrix results require their own evidence.
 
 ## Get help safely
 

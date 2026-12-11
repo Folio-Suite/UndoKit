@@ -1,5 +1,8 @@
 // SPDX-FileCopyrightText: 2026 the Folio Project
 // SPDX-License-Identifier: MIT
+
+// The ScaleWorkload support target belongs to the Swift package.
+#if SWIFT_PACKAGE
 import Foundation
 import ScaleWorkload
 import XCTest
@@ -26,3 +29,4 @@ import XCTest
         // This XCTest readback is same-process; the command owns fresh-process proof.
     }
 }
+#endif

@@ -45,11 +45,11 @@ extension HistoryTransactionCoordinator {
         guard !protection.hasRecoveryPlans, snapshot.isSuspended else {
             throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
         }
-        let pending = try history.fetch(HistoryTransactionRecord.self, predicate: NSPredicate(
-            format: "\(#keyPath(HistoryTransactionRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND " +
-                "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND " +
-                "\(#keyPath(HistoryTransactionRecord.stage)) != %@",
+        let pending = try history.fetch(HistoryOperationRecord.self, predicate: NSPredicate(
+            format: "\(#keyPath(HistoryOperationRecord.scopeKey)) == %@ AND " +
+                "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
+                "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
+                "\(#keyPath(HistoryOperationRecord.stage)) != %@",
             scope.uuidString, "accepted", "rejected", "cancelled"))
         guard !pending.isEmpty else {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
@@ -66,19 +66,19 @@ extension HistoryTransactionCoordinator {
         }
         let generation = UUID()
         do {
-            try deleteScopedRecords(HistoryTransactionRecord.self, scopePath: \.scopeKey)
-            try deleteScopedRecords(HistoryGroupRecord.self, scopePath: \.scopeKey)
+            try deleteScopedRecords(HistoryOperationRecord.self, scopePath: \.scopeKey)
             try deleteScopedRecords(HistoryCheckpointRecord.self, scopePath: \.scopeKey)
             try deleteScopedRecords(HistoryGapRecord.self, scopePath: \.scopeKey)
             try deleteScopedRecords(HistoryHoldRecord.self, scopePath: \.scopeKey)
             try deleteScopedRecords(HistoryRetiredCommandRecord.self, scopePath: \.scopeKey)
             let references = try history.fetch(HistoryResourceRecord.self, predicate: NSPredicate(
                 format: "\(#keyPath(HistoryResourceRecord.ownerKey)) BEGINSWITH %@", scope.uuidString + ":"))
-            for row in references {
-                try history.removeResourceReferences(ownerType: row.ownerType ?? "",
-                                             ownerKey: row.ownerKey ?? "")
-            }
+            try history.removeResourceReferences(references)
             let row = try history.scopeRecord()
+            row.positionTracked = true
+            row.undoHeadKey = nil
+            row.redoHeadKey = nil
+            row.redoDepth = 0
             row.generationID = generation.uuidString
             row.nextSequence = Int64(2)
             row.latestAcceptedSequence = Int64(0)
@@ -96,7 +96,7 @@ extension HistoryTransactionCoordinator {
             checkpoint.sequence = Int64(1)
             checkpoint.latestAcceptedSequence = Int64(0)
             checkpoint.recordedAt = Date()
-            checkpoint.family = baseline.family
+            checkpoint.family = Data(baseline.family.utf8)
             checkpoint.version = Int64(baseline.version)
             checkpoint.state = baseline.data
             checkpoint.stateDigest = history.digest(baseline)

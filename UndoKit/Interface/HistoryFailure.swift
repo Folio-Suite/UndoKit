@@ -23,6 +23,8 @@ public enum HistoryFailureCause: String, Sendable {
     case busy
     /// A schema, codec, encoded envelope or stored model cannot be interpreted safely.
     case compatibility
+    /// This history uses the supported 0.2.0 model. The host can explicitly migrate it to a new file.
+    case migrationRequired
     /// A cancellable pre-delivery operation or read was cancelled.
     case cancelled
     /// A host expected registered history, but no database exists at that location.

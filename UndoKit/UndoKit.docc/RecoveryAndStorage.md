@@ -17,6 +17,7 @@ editor without an explanation is difficult to distinguish from a broken app.
 | Busy delivery | Keep the owner; wait for the authoritative result. |
 | `requiresDraftDecision` | Offer `retryDraft()` and `discardDraft()` with an explanation of the retained draft. |
 | Suspended transaction | Await `session.reconcile()`; it consults the original host receipt. |
+| `migrationRequired` | Close the writer, coordinate the document, and upgrade the history as described in <doc:PreviewCompatibilityAndSupport>. |
 | Storage unavailable | Restore access to the original document, then finish closure before reopening it. |
 | Close did not reach `.closed` | Keep the session/domain lease and report the blocking issue. |
 

@@ -14,8 +14,8 @@ extension HistoryStore {
     /// invalid on input, so cursors cannot conflate two object identities.
     /// Counts and pages are committed snapshots, not a stable sequence across
     /// concurrent writes. Use `withRequiredObjects(in:cleanup:)` for destructive
-    /// host cleanup. Read-only sessions may call this method. A large required
-    /// set needs multiple pages and a count query for each distinct object.
+    /// host cleanup. Read-only sessions may call this method. Each page
+    /// reports distinct objects and their reference counts in one grouped fetch.
     public func requiredObjects(
         in retentionStore: UUID,
         after cursor: HistoryObjectReference? = nil,

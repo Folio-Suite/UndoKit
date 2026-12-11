@@ -16,14 +16,15 @@ extension RetainedHistory {
         guard !Task.isCancelled else {
             throw HistoryFailure(.cancelled, stage: .admission, disposition: .usable)
         }
-        let groups = try history.fetch(HistoryGroupRecord.self, predicate: NSPredicate(
-            format: "\(#keyPath(HistoryGroupRecord.scopeKey)) == %@", scope.uuidString),
-            sort: [NSSortDescriptor(key: #keyPath(HistoryGroupRecord.sequence), ascending: false)])
+        let groupRequest = HistoryOperationRecord.retainedGroups(in: scope)
+        groupRequest.fetchBatchSize = 256
+        groupRequest.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: false)]
+        let groups = try context.fetch(groupRequest)
         let protected = try protectedGroupKeys(groups: groups,
             targetDetailedGroups: policy.targetDetailedGroups)
         let candidates = groups.filter {
             $0.sequence < boundary.info.sequence &&
-            !protected.contains($0.key ?? "")
+            !protected.contains($0.commandID ?? "")
         }
         let keptCheckpoints = try protectedCheckpointIDs(including: checkpointID, policy: policy)
         let checkpoints = try history.fetch(HistoryCheckpointRecord.self, predicate: NSPredicate(
@@ -62,22 +63,31 @@ extension RetainedHistory {
         return keptCheckpoints
     }
 
-    private func removeConsolidated(groups selectedGroups: [HistoryGroupRecord],
+    private func removeConsolidated(groups selectedGroups: [HistoryOperationRecord],
                                     checkpoints selectedCheckpoints: [HistoryCheckpointRecord]) throws {
         do {
+            if !selectedGroups.isEmpty {
+                let actions = try history.fetch(HistoryActionRecord.self, predicate: NSPredicate(
+                    format: "%K IN %@", #keyPath(HistoryActionRecord.group), selectedGroups))
+                try history.removeResourceReferences(ownerType: "action", ownerKeys: try actions.map { action in
+                    guard let key = action.key else {
+                        throw HistoryFailure(.storage, stage: .finalization, disposition: .suspended)
+                    }
+                    return key
+                })
+            }
             for group in selectedGroups {
                 if Task.isCancelled {
                     throw HistoryFailure(.cancelled, stage: .admission, disposition: .usable)
                 }
                 try retireAcceptedGroup(group)
             }
-            for row in selectedCheckpoints {
-                try history.removeResourceReferences(ownerType: "checkpoint",
-                    ownerKey: history.transactionKey(try row.uuid(row.key)))
-                context.delete(row)
-            }
+            let keys = try selectedCheckpoints.map { history.transactionKey(try $0.uuid($0.key)) }
+            try history.removeResourceReferences(ownerType: "checkpoint", ownerKeys: keys)
+            for row in selectedCheckpoints { context.delete(row) }
             if !selectedGroups.isEmpty || !selectedCheckpoints.isEmpty {
                 let scopeRow = try history.scopeRecord()
+                if !selectedGroups.isEmpty { scopeRow.positionTracked = false }
                 scopeRow.committedVersion += 1
                 try history.saveRetention()
             }

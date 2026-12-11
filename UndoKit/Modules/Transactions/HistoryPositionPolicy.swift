@@ -16,14 +16,14 @@ struct HistoryPositionPolicy {
 
     enum Target {
         case session(SessionGroup)
-        case retained(HistoryGroupRecord)
+        case retained(HistoryOperationRecord)
     }
 
     private(set) var sessionGroups: [SessionGroup] = []
 
     static func retainedTarget(
-        for kind: HistoryDeliveryKind, groups: [HistoryGroupRecord]
-    ) -> HistoryGroupRecord? {
+        for kind: HistoryDeliveryKind, groups: [HistoryOperationRecord]
+    ) -> HistoryOperationRecord? {
         let candidates = groups.filter {
             kind == .undo ? $0.state == "applied" : $0.state == "undone"
         }
@@ -36,7 +36,7 @@ struct HistoryPositionPolicy {
 
     func eligibleInverse(
         for kind: HistoryDeliveryKind,
-        retained: (groups: [HistoryGroupRecord], invalidated: Bool)
+        retained: (groups: [HistoryOperationRecord], invalidated: Bool)
     ) -> Target? {
         guard !sessionGroups.contains(where: \.invalidated) else { return nil }
 
@@ -80,9 +80,9 @@ struct HistoryPositionPolicy {
 
     func acceptedRetained(
         kind: HistoryDeliveryKind,
-        group: HistoryGroupRecord,
-        target: HistoryGroupRecord?,
-        redoBranch: [HistoryGroupRecord]
+        group: HistoryOperationRecord,
+        target: HistoryOperationRecord?,
+        redoBranch: [HistoryOperationRecord]
     ) {
         group.state = kind == .command ? "applied" : "historical"
         switch kind {
@@ -93,7 +93,7 @@ struct HistoryPositionPolicy {
         }
     }
 
-    func prepareRejection(kind: HistoryDeliveryKind, retainedTarget: HistoryGroupRecord?) {
+    func prepareRejection(kind: HistoryDeliveryKind, retainedTarget: HistoryOperationRecord?) {
         guard kind != .command else { return }
         retainedTarget?.state = "invalid"
     }

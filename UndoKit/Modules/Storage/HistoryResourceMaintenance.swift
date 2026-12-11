@@ -29,11 +29,13 @@ extension HistoryStore {
         }
         request.predicate = NSPredicate(format: clauses.joined(separator: " AND "), argumentArray: values)
         request.resultType = .dictionaryResultType
-        request.propertiesToFetch = [
-            #keyPath(HistoryResourceRecord.objectKey),
-            #keyPath(HistoryResourceRecord.versionKey),
-        ]
-        request.returnsDistinctResults = true
+        let keys = [#keyPath(HistoryResourceRecord.objectKey), #keyPath(HistoryResourceRecord.versionKey)]
+        let count = NSExpressionDescription()
+        count.name = "referenceCount"
+        count.expression = NSExpression(forFunction: "count:", arguments: [NSExpression(forKeyPath: keys[0])])
+        count.expressionResultType = .integer64AttributeType
+        request.propertiesToGroupBy = keys
+        request.propertiesToFetch = [keys[0], keys[1], count]
         request.sortDescriptors = [
             NSSortDescriptor(key: #keyPath(HistoryResourceRecord.objectKey), ascending: true),
             NSSortDescriptor(key: #keyPath(HistoryResourceRecord.versionKey), ascending: true),
@@ -44,27 +46,15 @@ extension HistoryStore {
         let objects = try pageRows.map { row -> HistoryRequiredObject in
             let objectKey = row[#keyPath(HistoryResourceRecord.objectKey)] as? String ?? ""
             let versionKey = row[#keyPath(HistoryResourceRecord.versionKey)] as? String ?? ""
-            let count = try referenceCount(in: retentionStore, objectKey: objectKey, versionKey: versionKey,
-                                           entityName: resourceEntityName)
+            guard let count = row["referenceCount"] as? Int, count > 0 else {
+                throw HistoryFailure(.storage, stage: .admission, disposition: .suspended)
+            }
             return HistoryRequiredObject(reference: HistoryObjectReference(
                 storeID: retentionStore, objectKey: objectKey,
                 versionKey: versionKey.isEmpty ? nil : versionKey), referenceCount: count)
         }
         return HistoryRequiredObjectPage(objects: objects,
             nextCursor: rows.count > limit ? objects.last?.reference : nil)
-    }
-
-    private func referenceCount(in retentionStore: UUID, objectKey: String,
-                                versionKey: String, entityName: String) throws -> Int {
-        return try context.count(for: {
-            let countRequest = NSFetchRequest<NSFetchRequestResult>(entityName: entityName)
-            countRequest.predicate = NSPredicate(
-                format: "\(#keyPath(HistoryResourceRecord.storeID)) == %@ AND " +
-                    "\(#keyPath(HistoryResourceRecord.objectKey)) == %@ AND " +
-                    "\(#keyPath(HistoryResourceRecord.versionKey)) == %@",
-                retentionStore.uuidString, objectKey, versionKey)
-            return countRequest
-        }())
     }
 
     func isRetentionCleanupPending(for retentionStore: UUID) throws -> Bool {
@@ -80,10 +70,10 @@ extension HistoryStore {
         cleanup: @MainActor (HistoryStore) async throws -> Void
     ) async throws {
         try await activity.withMaintenance(in: self) {
-            let pending = HistoryTransactionRecord.fetchRequest()
-            pending.predicate = NSPredicate(format: "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND " +
-                "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND " +
-                "\(#keyPath(HistoryTransactionRecord.stage)) != %@",
+            let pending = HistoryOperationRecord.fetchRequest()
+            pending.predicate = NSPredicate(format: "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
+                "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
+                "\(#keyPath(HistoryOperationRecord.stage)) != %@",
                                             "accepted", "rejected", "cancelled")
             pending.fetchLimit = 1
             guard try context.fetch(pending).isEmpty else {

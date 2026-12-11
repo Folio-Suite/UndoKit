@@ -13,11 +13,11 @@ extension HistoryTransactionCoordinator {
         guard !snapshot.isSuspended else {
             throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
         }
-        let pending = try history.fetch(HistoryTransactionRecord.self, predicate: NSPredicate(
-            format: "\(#keyPath(HistoryTransactionRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND " +
-                "\(#keyPath(HistoryTransactionRecord.stage)) != %@ AND " +
-                "\(#keyPath(HistoryTransactionRecord.stage)) != %@",
+        let pending = try history.fetch(HistoryOperationRecord.self, predicate: NSPredicate(
+            format: "\(#keyPath(HistoryOperationRecord.scopeKey)) == %@ AND " +
+                "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
+                "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
+                "\(#keyPath(HistoryOperationRecord.stage)) != %@",
             scope.uuidString, "accepted", "rejected", "cancelled"))
         guard pending.isEmpty else {
             throw HistoryFailure(.unresolved, stage: .admission, disposition: .suspended)

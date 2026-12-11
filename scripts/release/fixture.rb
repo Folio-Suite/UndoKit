@@ -57,7 +57,8 @@ module CandidateFixture
       symbols = File.join(library, 'dSYMs', 'UndoKit.framework.dSYM')
       resources = target[:platform] == 'macos' ? File.join(framework, 'Resources') : framework
       files = [File.join(framework, 'UndoKit'), File.join(symbols, 'Contents/Resources/DWARF/UndoKit'),
-        File.join(resources, 'History.momd/VersionInfo.plist'), File.join(resources, 'History.momd/HistoryV1.mom')]
+        File.join(resources, 'History.momd/VersionInfo.plist'), File.join(resources, 'History.momd/HistoryV1.mom'),
+        File.join(resources, 'History.momd/HistoryV2.mom')]
       files.each { |file| FileUtils.mkdir_p(File.dirname(file)); File.write(file, File.basename(file)) }
       File.write(File.join(resources, 'PrivacyInfo.xcprivacy'), 'privacy-v1')
       File.write(File.join(resources, 'Info.plist'), JSON.generate(CFBundleShortVersionString: '0.2.0', CFBundleVersion: '9'))

@@ -71,6 +71,7 @@ import UndoKit
         guard session.status.phase == .ready else {
             let status = session.status
             await session.close()
+            if let issue = status.issue { throw issue }
             throw BenchError("Core Data open: \(status)")
         }
         return try CoreHistory(owners: owners, session: session, commands: session.commands(for: operation))

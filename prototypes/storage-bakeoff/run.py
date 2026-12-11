@@ -10,6 +10,7 @@ import json
 import math
 import platform
 import shutil
+import sqlite3
 import statistics
 import subprocess
 import sys
@@ -20,13 +21,21 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-BACKENDS = ("core", "pointers", "objects")
-PATCH = HERE / "core-data-pointers.patch"
-# Rotate the first three orders, pairing each with its reverse. Each backend
-# occupies each slot twice over six repeats, and each ordered pair occurs equally.
-ORDERS = (("core", "pointers", "objects"), ("objects", "pointers", "core"),
-          ("pointers", "objects", "core"), ("core", "objects", "pointers"),
-          ("objects", "core", "pointers"), ("pointers", "core", "objects"))
+BACKENDS = ("core", "pointers", "reopen", "objects")
+POINTER_PATCH = HERE / "core-data-pointers.patch"
+REOPEN_PATCH = HERE / "core-data-reopen.patch"
+# Two four-treatment Williams squares: each backend occupies every slot twice,
+# and every ordered pair occurs twice in adjacent slots across the eight repeats.
+ORDERS = (
+    ("core", "pointers", "objects", "reopen"),
+    ("pointers", "reopen", "core", "objects"),
+    ("reopen", "objects", "pointers", "core"),
+    ("objects", "core", "reopen", "pointers"),
+    ("core", "reopen", "objects", "pointers"),
+    ("reopen", "pointers", "core", "objects"),
+    ("pointers", "objects", "reopen", "core"),
+    ("objects", "core", "pointers", "reopen"),
+)
 
 
 def positive(value):
@@ -43,7 +52,7 @@ def options():
     parser.add_argument("--depths", nargs="+", type=positive, metavar="GROUPS")
     parser.add_argument("--payload-bytes", nargs="+", type=positive, metavar="BYTES")
     parser.add_argument("--edits", type=positive, help="edits per repeat, followed by one more Undo")
-    parser.add_argument("--repeats", type=positive, help="three-backend repeats per case (default: all six orders)")
+    parser.add_argument("--repeats", type=positive, help="four-backend repeats per case (default: eight balanced orders)")
     parser.add_argument("--reopens", type=positive, help="fresh-process reopens per backend per repeat")
     parser.add_argument("--scratch-path", type=Path,
                         default=Path.home() / "Library/Developer/Xcode/DerivedData/UndoKit/StorageBakeoff")
@@ -54,7 +63,7 @@ def options():
     args.depths = args.depths or ([8] if args.smoke else [100, 1000, 10000])
     args.payload_bytes = args.payload_bytes or ([64] if args.smoke else [64, 2048])
     args.edits = args.edits or (3 if args.smoke else 32)
-    args.repeats = args.repeats or (2 if args.smoke else 6)
+    args.repeats = args.repeats or (2 if args.smoke else len(ORDERS))
     args.reopens = args.reopens or (1 if args.smoke else 5)
     if min(args.depths) < 3:
         parser.error("depth must allow two Undos into the seed and a Redo")
@@ -82,17 +91,7 @@ def build(package, scratch):
     return Path(output(*command, "--show-bin-path")) / "Bakeoff"
 
 
-def build_executables(scratch):
-    # Build the pointer patch in a copy of the same package (including the same
-    # public session adapter), isolating both the dylib and the compiled model.
-    inputs = [REPO / "Package.swift", HERE / "Package.swift"]
-    for folder in (REPO / "UndoKit", REPO / "UndoKitTests", REPO / "scripts/scale/Workload",
-                   REPO / "scripts/scale/Probe", HERE / "Sources"):
-        inputs.extend(p for p in sorted(folder.rglob("*")) if p.is_file())
-    digest = hashlib.sha256(PATCH.read_bytes())
-    for path in inputs:
-        digest.update(str(path.relative_to(REPO)).encode() + b"\0" + bytes.fromhex(sha256(path)))
-    variant = scratch / "pointer-variants" / digest.hexdigest()
+def build_variant(variant, inputs, patches):
     source = variant / "UndoKit"
     if not source.exists():
         variant.mkdir(parents=True, exist_ok=True)
@@ -102,22 +101,41 @@ def build_executables(scratch):
                 destination = staged / path.relative_to(REPO)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, destination)
-            subprocess.run(["git", "apply", "--no-index", str(PATCH)], cwd=staged, check=True)
+            for patch in patches:
+                subprocess.run(["git", "apply", "--no-index", str(patch)], cwd=staged, check=True)
             # Only complete, successfully patched copies are reusable.
             try:
                 staged.rename(source)
             except OSError:
                 if not source.is_dir():
                     raise
+    return build(source / HERE.relative_to(REPO), variant / "build")
+
+
+def build_executables(scratch):
+    inputs = [REPO / "Package.swift", HERE / "Package.swift"]
+    for folder in (REPO / "UndoKit", REPO / "UndoKitTests", REPO / "scripts/scale/Workload",
+                   REPO / "scripts/scale/Probe", HERE / "Sources"):
+        inputs.extend(p for p in sorted(folder.rglob("*")) if p.is_file())
+
+    # Preserve the original pointer control and its content-addressed build cache.
+    digest = hashlib.sha256(POINTER_PATCH.read_bytes())
+    for path in inputs:
+        digest.update(str(path.relative_to(REPO)).encode() + b"\0" + bytes.fromhex(sha256(path)))
+    pointer_dir = scratch / "pointer-variants" / digest.hexdigest()
+    digest.update(REOPEN_PATCH.read_bytes())
+    reopen_dir = scratch / "reopen-variants" / digest.hexdigest()
+
     stock = build(HERE, scratch / "stock")
-    pointers = build(source / HERE.relative_to(REPO), variant / "build")
-    return {"core": stock, "pointers": pointers, "objects": stock}
+    pointers = build_variant(pointer_dir, inputs, [POINTER_PATCH])
+    reopen = build_variant(reopen_dir, inputs, [POINTER_PATCH, REOPEN_PATCH])
+    return {"core": stock, "pointers": pointers, "reopen": reopen, "objects": stock}
 
 
 def environment(exes):
-    inputs = [HERE / "Package.swift", HERE / "run.py", PATCH, *sorted((HERE / "Sources").rglob("*.swift"))]
+    inputs = [HERE / "Package.swift", HERE / "run.py", POINTER_PATCH, REOPEN_PATCH, *sorted((HERE / "Sources").rglob("*.swift"))]
     artifacts = {}
-    for name in ("core", "pointers"):
+    for name in ("core", "pointers", "reopen"):
         exe = exes[name]
         model = exe.parent / "UndoKit_UndoKit.bundle"
         compiled = sorted(p for p in model.rglob("*") if p.suffix in (".mom", ".omo"))
@@ -132,7 +150,7 @@ def environment(exes):
         "workingTreeStatus": output("git", "status", "--porcelain=v1", "--untracked-files=all").splitlines(),
         "productionTree": output("git", "rev-parse", "HEAD:UndoKit"),
         "sourceSHA256": {str(p.relative_to(HERE)): sha256(p) for p in inputs},
-        "artifacts": artifacts, "backendBuild": {"core": "core", "pointers": "pointers", "objects": "core"},
+        "artifacts": artifacts, "backendBuild": {name: "core" if name == "objects" else name for name in BACKENDS},
         "build": "release", "compiler": output("swift", "--version"),
         "xcode": output("xcodebuild", "-version"), "os": output("sw_vers", "-productVersion"),
         "osBuild": output("sw_vers", "-buildVersion"), "arch": platform.machine(),
@@ -141,7 +159,7 @@ def environment(exes):
 
 
 def worker_command(exes, backend, phase, directory, depth, edits, size):
-    selector = "core" if backend == "pointers" else backend
+    selector = "objects" if backend == "objects" else "core"
     return [str(exes[backend]), selector, phase, str(directory), str(depth), str(edits), str(size)]
 
 
@@ -179,6 +197,52 @@ def verify_recovery(exes, backend):
         for fork in (a, b):
             check("fork", fork)
             check("matched", fork)
+
+        # Replacing an interior receipt leaves the body, generation, history, last
+        # accepted token and count unchanged. Also test each direction of set inclusion.
+        other_command = "80F06BBC-C55D-405C-ABF8-000000000000"
+        changes = {
+            "replaced-middle": "UPDATE receipt SET command=:other WHERE sequence=:middle",
+            "missing-middle": "DELETE FROM receipt WHERE sequence=:middle",
+            "extra": """INSERT INTO receipt (sequence,scope,generation,command,member,before,after)
+                       SELECT (SELECT MAX(sequence) + 1 FROM receipt),scope,generation,:other,member,before,after
+                       FROM receipt WHERE sequence=:middle""",
+        }
+        for name, statement in changes.items():
+            divergent = shutil.copytree(a, root / name)
+            db = sqlite3.connect(divergent / "host.sqlite")
+            try:
+                sequence = db.execute("SELECT sequence FROM receipt ORDER BY sequence LIMIT 1 OFFSET 1").fetchone()[0]
+                amended = db.execute(statement, {"middle": sequence, "other": other_command})
+                if amended.rowcount != 1:
+                    raise ValueError(f"expected one altered receipt for {name}")
+                db.commit()
+            finally:
+                db.close()
+            result = check("refuse-open", divergent)
+            if result.get("mismatchRefused") is not True:
+                raise ValueError(f"{backend}: expected refusal for {name}")
+
+        # Preserve the complete host document and change only an interior accepted
+        # history identity on a closed copy, independently of the host-side controls.
+        divergent_history = shutil.copytree(a, root / "history-middle")
+        if backend == "objects":
+            change = """UPDATE events SET command=? WHERE seq=(SELECT seq FROM events WHERE stage='accepted'
+                        ORDER BY seq LIMIT 1 OFFSET 1)"""
+        else:
+            change = """UPDATE ZHISTORYTRANSACTIONRECORD SET ZCOMMANDID=?, Z_OPT=Z_OPT+1
+                        WHERE Z_PK=(SELECT Z_PK FROM ZHISTORYTRANSACTIONRECORD WHERE ZSTAGE='accepted'
+                        ORDER BY ZSEQUENCE LIMIT 1 OFFSET 1)"""
+        db = sqlite3.connect(divergent_history / "history" / "History.sqlite")
+        try:
+            if db.execute(change, (other_command,)).rowcount != 1:
+                raise ValueError("expected one altered history identity")
+            db.commit()
+        finally:
+            db.close()
+        if check("refuse-open", divergent_history).get("mismatchRefused") is not True:
+            raise ValueError(f"{backend}: expected refusal for changed history identity")
+
         (a / "history").rename(root / "saved")
         (b / "history").rename(a / "history")
         check("mismatch", a)
@@ -186,6 +250,8 @@ def verify_recovery(exes, backend):
         check("branch", branch)
         check("reopen-branch", branch)
     return {"recoveredHostCommitOnce": True, "refusedMixedForks": True,
+            "refusedSharedTipWithReplacedMiddleReceipt": True, "refusedMissingReceipt": True,
+            "refusedExtraReceipt": True, "refusedSharedTipWithChangedHistoryReceipt": True,
             "branchedAfterUndoAndReopened": True}
 
 
@@ -267,8 +333,8 @@ def main():
                      "editsPerRepeat": args.edits, "undosPerRepeat": args.edits + 1,
                      "pairedRepeats": args.repeats, "freshReopensPerRepeat": args.reopens},
         "method": "Each backend seeds once per case. Each repeat measures edits then Undo on an independent "
-                  "copy. All three backends finish before fresh-process reopen measurements, each on its own "
-                  "copy. Measurement order cycles through six permutations. Reopen order rotates by sample "
+                  "copy. All four backends finish before fresh-process reopen measurements, each on its own "
+                  "copy. Measurement order cycles through two four-treatment Williams squares. Reopen order rotates by sample "
                   "and repeat. All file copying and process "
                   "launches are outside timers. OS and filesystem caches are warm or uncontrolled. "
                   "Footprints are logical file lengths after process exit. Medians pool raw samples "

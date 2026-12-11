@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import UndoKit
 
 // Fixed-size printable ASCII. The same index always produces the same field value in either backend.
 private func field(_ index: Int, bytes: Int) -> String {
@@ -20,6 +21,17 @@ private func verify(_ host: BenchHost, value: String, count: Int) throws {
     guard snapshot.value == value, snapshot.receipts == count else {
         throw BenchError("Host mismatch at receipt \(count), got \(snapshot.receipts) receipts")
     }
+}
+
+private func isReceiptMismatch(_ error: Error) -> Bool {
+    if let issue = error as? HistoryFailure {
+        return issue.cause == .identityConflict && issue.stage == .admission
+            && issue.disposition == .suspended
+            && issue.underlyingDescription == "The document and history have different accepted receipts."
+    }
+    guard let issue = error as? BenchError else { return false }
+    return issue.description == "host is missing an accepted history receipt"
+        || issue.description == "host contains foreign receipts"
 }
 
 @main @MainActor
@@ -43,12 +55,14 @@ struct Probe {
         let start = DispatchTime.now().uptimeNanoseconds
         let host = try BenchHost(url: directory.appendingPathComponent("host.sqlite"), create: mode == "seed",
                                  stopAfterHostCommit: mode == "crash")
-        if mode == "mismatch" {
-            try verify(host, value: field(depth + 1, bytes: bytes), count: depth + 1)
+        if mode == "mismatch" || mode == "refuse-open" {
+            let before = try host.snapshot()
+            if mode == "mismatch" { try verify(host, value: field(depth + 1, bytes: bytes), count: depth + 1) }
             let session: any BenchHistory
             do { session = try await type.open(root: root, create: false, host: host) }
             catch {
-                try verify(host, value: field(depth + 1, bytes: bytes), count: depth + 1)
+                guard isReceiptMismatch(error) else { throw error }
+                try verify(host, value: before.value, count: before.receipts)
                 print(#"{"mismatchRefused":true,"valueVerified":true}"#)
                 return
             }

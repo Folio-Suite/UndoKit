@@ -126,6 +126,8 @@ def committed_corruption(layout, exe, accepted):
         target = " WHERE ZGROUP=(SELECT Z_PK FROM ZHISTORYOPERATIONRECORD WHERE ZCOMMANDID=?) AND ZORDINAL=0"
         damage = {"missing": (f"DELETE FROM {table}"+target,(COMMAND,)),
                   "ordinal": (f"UPDATE {table} SET ZORDINAL=4"+target,(COMMAND,)),
+                  "swapOrdinals": (f"UPDATE {table} SET ZORDINAL=1-ZORDINAL "
+                                   "WHERE ZGROUP=(SELECT Z_PK FROM ZHISTORYOPERATIONRECORD WHERE ZCOMMANDID=?)",(COMMAND,)),
                   "inverse": (f"UPDATE {table} SET ZUNDOPAYLOAD=x'39'"+target,(COMMAND,))}
     else:
         target = " WHERE scope=? AND seq=1 AND role='effect'"
@@ -146,7 +148,7 @@ def committed_corruption(layout, exe, accepted):
                 altered = plistlib.dumps(list(reversed(effects)),fmt=plistlib.FMT_BINARY)
                 assert db.execute("UPDATE evidence SET body=?"+target,(altered,*args)).rowcount == 1
             else:
-                assert db.execute(change,args).rowcount == 1
+                assert db.execute(change,args).rowcount == (2 if name == "swapOrdinals" else 1)
         path = copy / "host.json"
         before = json.loads(path.read_bytes())
         before_hash = digest(path)

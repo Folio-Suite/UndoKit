@@ -5,7 +5,9 @@ SPDX-License-Identifier: MIT
 
 # UndoKit storage bake-off
 
-The latest experiment writes accepted effects directly onto their retained Action rows. It compares edit, Undo and reopen on a Mac and an iPhone, measures journal writes, and interrupts a real writer between acceptance and finalization. [Staged Action results and recommendation](staged-actions.md)
+UndoKit will keep Core Data. The three-table SQLite experiment supplies latency and write comparisons for staged Actions on a Mac and a physical iPhone, together with shared recovery tests. [Direct SQLite measurements and recovery findings](direct-sqlite.md)
+
+The staged Action experiment writes accepted effects directly onto their retained Action rows. It compares edit, Undo and reopen on a Mac and an iPhone, measures journal writes, and interrupts a real writer between acceptance and finalization. [Staged Action results and recommendation](staged-actions.md)
 
 The payload experiment asks when sharing or compressing accepted Undo and Redo payloads pays for its cost. Four stores ran the same edit, Undo, reopen, and pruning workloads. Separate controls varied reuse and measured the cost of trying to compress ciphertext. [Payload storage results and recommendation](payloads.md)
 

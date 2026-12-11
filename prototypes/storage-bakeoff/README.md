@@ -5,7 +5,9 @@ SPDX-License-Identifier: MIT
 
 # UndoKit storage bake-off
 
-The latest experiment profiles verified reopen and compares five workers, including two Core Data variants that retain the Undo/Redo pointers. [Reopen profile and five-way measurements](reopen.md) · [Schema simplification opportunities](schema-notes.md)
+The latest experiment merges Transaction and Group into one durable operation. It compares speed and closed history size against the pointer and read-ahead baseline, including a separate workload with multi-member commands and pruning. [Merged operation measurements](operation.md)
+
+The preceding experiment profiles verified reopen and compares five workers, including two Core Data variants that retain the Undo/Redo pointers. [Reopen profile and five-way measurements](reopen.md) · [Schema simplification opportunities](schema-notes.md)
 
 The follow-up gives Core Data explicit Undo/Redo pointers, repeats all workloads across three stores, and estimates sync payload from changed database pages. [Three-way comparison and sync estimates](pointers.md)
 
@@ -69,7 +71,7 @@ The candidate uses three history tables and 207 lines for the history implementa
 
 ## Reproduce
 
-For this original two-store run, use revision `40626e1` on macOS with Xcode installed. The present branch runs the five-worker comparison.
+For this original two-store run, use revision `40626e1` on macOS with Xcode installed. The present branch runs the six-worker comparison.
 
 ```sh
 python3 prototypes/storage-bakeoff/run.py --depths 100 1000 10000 --output /tmp/undokit-storage.json

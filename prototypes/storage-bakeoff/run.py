@@ -26,6 +26,7 @@ POINTER_PATCH = HERE / "core-data-pointers.patch"
 REOPEN_PATCH = HERE / "core-data-reopen.patch"
 READ_AHEAD_PATCH = HERE / "core-data-read-ahead.patch"
 OPERATION_PATCH = HERE / "core-data-operation.patch"
+COMMAND_FIRST_PATCH = HERE / "core-data-command-first.patch"
 # Rotating the six-treatment Williams row places each backend in every slot once
 # and places every directed pair of distinct backends in adjacent slots once.
 ORDERS = tuple(
@@ -124,7 +125,7 @@ def build_executables(scratch):
     variants = {
         "reopen": [REOPEN_PATCH],
         "readAhead": [READ_AHEAD_PATCH],
-        "operation": [READ_AHEAD_PATCH, OPERATION_PATCH],
+        "operation": [READ_AHEAD_PATCH, OPERATION_PATCH, COMMAND_FIRST_PATCH],
     }
     for name, patches in variants.items():
         variant_digest = digest.copy()
@@ -137,6 +138,7 @@ def build_executables(scratch):
 
 def environment(exes):
     inputs = [HERE / "Package.swift", HERE / "run.py", POINTER_PATCH, REOPEN_PATCH, READ_AHEAD_PATCH, OPERATION_PATCH,
+              COMMAND_FIRST_PATCH,
               *sorted((HERE / "Sources").rglob("*.swift"))]
     artifacts = {}
     for name in ("core", "pointers", "reopen", "readAhead", "operation"):

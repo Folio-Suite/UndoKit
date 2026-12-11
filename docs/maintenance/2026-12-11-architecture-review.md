@@ -106,6 +106,6 @@ access injected damage and measured retained fields. The installed
 Xcode 27.2 (27B52) and Swift 6.4.2 differ from the required toolchain, so
 `ruby scripts/check-toolchain.rb` failed at the Xcode 27.1 check. This review
 covered local behavior only. The migration tests use [separate fixtures written
-by the released framework](../../scripts/migration/README.md). Recovering the
-original sealed counter remains [#76](https://github.com/Folio-Suite/UndoKit/issues/76).
+by the released framework](../../scripts/migration/README.md). The four histories in the original
+release seal have their own [baseline check](https://github.com/Folio-Suite/UndoKit/issues/76).
 Crash, device and candidate qualification remain outside this review.

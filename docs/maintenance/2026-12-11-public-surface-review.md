@@ -115,6 +115,13 @@ reconciliation suspended. One authoritative answer reopened ready at 21
 without repeating the effect. Distinct families cost hosts continued readers
 and family-specific receipt lookup. Same-family dispatch costs a new registration
 contract and tests for old effects, drafts, pending recovery and unknown versions.
+For example, a counter host could keep the same family and one receipt owner,
+use both codecs for reads and select the newer codec for writes. This is
+illustrative pseudocode for D3. The current API cannot register both this way.
+
+```swift
+register(family: "probe.delta", effectReaders: [v1, v2], effectWriter: v2, handler: counter)
+```
 
 **Live reuse.** [Matching](../../UndoKit/Interface/Application/HistorySession.swift)
 ignores limits. Repeating a live open with `maxMembers` reduced from 100 to 1
@@ -182,6 +189,8 @@ This includes `UndoKit@SwiftUICore`, excludes SPI and counts no relationships.
 The independent macOS Swift 6 client used the public package, complete concurrency
 checking, disposable V2 stores, a recording lease and in-memory actor receipts
 across session lifetimes. It simulated lost replies within one process.
+The reader example uses the `/private/tmp` run. The separate `/tmp` run accepted
+an extra two-member group while probing the changed limit.
 macOS 27.2.1, Xcode 27.2 (27B52) and Apple Swift 6.4.2 were installed.
 [The toolchain check](../../scripts/check-toolchain.rb) requires 27.1 and 6.4
 and failed. No crash, migration, hardware, VoiceOver, binary or release

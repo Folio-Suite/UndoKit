@@ -304,39 +304,8 @@ import UndoKit
             observations.append("Debug failed finalization required clean existing-only reopening, finalized the original group and preserved exact receipt bytes with zero new host delivery callbacks.")
             #endif
 
-            if UIDevice.current.userInterfaceIdiom == .pad {
-                let priorIDs = Set(owner.registry.activeScenes.map(\.id))
-                let activity = NSUserActivity(activityType: "app.foliosuite.UndoKit.DurableNotesSwiftUI.new")
-                UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil) { _ in }
-                try await waitUntil("A second independent SwiftUI scene did not open") {
-                    owner.registry.activeScenes.contains { !priorIDs.contains($0.id) && $0.session?.status.phase == .ready }
-                }
-                guard let peer = owner.registry.activeScenes.first(where: { !priorIDs.contains($0.id) }),
-                      peer.binding != nil, let peerLease = peer.lease else {
-                    throw Failure.check("Second scene did not retain an independent session owner")
-                }
-                _ = await peerLease.edit(title: "Independent", body: "Peer scope", in: peer.session!)
-                let peerReadout = try await peerLease.read()
-                let localReadout = try await lease.read()
-                try require(peerReadout.applicationCount == 1 && localReadout.note.title == "Pending",
-                    "The second iPad scene shared the first scene's host history")
-                guard let originalScene = owner.windowScene else {
-                    throw Failure.check("Original iPad scene window was not retained")
-                }
-                var activationFailure: String?
-                UIApplication.shared.requestSceneSessionActivation(originalScene.session, userActivity: nil, options: nil) { error in
-                    activationFailure = String(describing: error)
-                }
-                try await waitUntil("Original iPad scene did not reactivate: \(activationFailure ?? "no activation callback")") {
-                    originalScene.activationState == .foregroundActive && owner.session?.status.phase == .ready
-                }
-                try require(activationFailure == nil, "Original iPad scene activation failed: \(activationFailure ?? "unknown error")")
-                observations.append("An actual second iPad UIWindowScene opens and edits a separate durable scope.")
-            } else {
-                observations.append("Actual second-window isolation is checked on iPad; this run used an iPhone runtime.")
-            }
-
             let beforeProtection = try await lease.read()
+            let originalPosition = session.snapshot
             owner.protectedDataChanged(false)
             try require(!owner.protectedDataAvailable, "Protected-data transition did not hide the document")
             await owner.closeForBackground()
@@ -354,6 +323,8 @@ import UndoKit
             observations.append("Injected protected-data unavailability hides the editor, drains and closes, then reopens the original receipt set.")
 
             await owner.closeForBackground()
+            try require(session.status.phase == .closed,
+                "Original session did not close before its directory moved: \(session.status)")
             let movedDirectory = owner.documentURL.deletingLastPathComponent()
                 .appendingPathComponent("Preserved-\(owner.id)", isDirectory: true)
             let originalHostData = try Data(contentsOf: owner.documentURL.appendingPathComponent("Note.json"))
@@ -361,14 +332,23 @@ import UndoKit
             await owner.open()
             let preservedHostData = try Data(contentsOf: movedDirectory.appendingPathComponent("Note.json"))
             session = owner.session!
-            try require(session.status.phase != .ready
+            try require(session.status.phase == .blocked && session.status.issue?.cause == .missingHistory
                 && !FileManager.default.fileExists(atPath: owner.documentURL.path)
                 && preservedHostData == originalHostData,
                 "Unavailable original storage was replaced or its original host data changed")
             try FileManager.default.moveItem(at: movedDirectory, to: owner.documentURL)
             await owner.open()
-            session = owner.session!; binding = owner.binding!
-            try require(session.status.phase == .ready, "Returning original storage did not recover the same owner")
+            guard let restored = owner.session, restored.status.phase == .ready, let restoredBinding = owner.binding else {
+                throw Failure.check("Returning original storage failed: \(owner.status), " +
+                    "issue=\(String(describing: owner.session?.status.issue))")
+            }
+            session = restored; binding = restoredBinding
+            let restoredData = try Data(contentsOf: owner.documentURL.appendingPathComponent("Note.json"))
+            let restoredHost = try await lease.read()
+            try require(session.snapshot.scope == originalPosition.scope
+                && session.snapshot.generation == originalPosition.generation
+                && restoredData == originalHostData && restoredHost.deliveryCount == 0,
+                "Restoring the original storage changed its history or replayed a host edit")
             observations.append("Existing-only reopen refuses unavailable original storage and preserves the exact host file; restoring it recovers the same owner.")
 
             let stage = ["phase": "background", "sceneID": owner.id]
@@ -417,6 +397,55 @@ import UndoKit
             await recovered.closeForBackground()
             recovered.disconnectPresentation()
             observations.append("A mounted SwiftUI presentation releases its owner, editor, binding and hosting controller by weak-reference observation; its unsettled journal reopens decision-gated and retries once.")
+
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                // Settings can leave an iPad window visible. The real background check runs with
+                // one window; this check switches between two and verifies both before closing them.
+                let beforePeer = try await lease.read()
+                let priorIDs = Set(owner.registry.activeScenes.map(\.id))
+                let activity = NSUserActivity(activityType: "app.foliosuite.UndoKit.DurableNotesSwiftUI.new")
+                UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil) { _ in }
+                // A ready History Session can precede editor attachment and UIKit activation.
+                // Switching back during that transition can background both scenes on iPadOS 17.
+                var openedPeer: SwiftUINotesOwner?
+                try await waitUntil("A second active SwiftUI scene did not finish attaching its editor") {
+                    openedPeer = owner.registry.activeScenes.first {
+                        !priorIDs.contains($0.id) && $0.session?.status.phase == .ready &&
+                            $0.binding != nil && $0.foreground && $0.windowScene?.activationState == .foregroundActive
+                    }
+                    return openedPeer != nil
+                }
+                guard let peer = openedPeer, let peerSession = peer.session, let peerLease = peer.lease else {
+                    throw Failure.check("Second scene did not retain an independent session owner")
+                }
+                guard case .accepted = await peerLease.edit(title: "Independent", body: "Peer scope", in: peerSession) else {
+                    throw Failure.check("The independent iPad edit was not accepted")
+                }
+                let peerReadout = try await peerLease.read()
+                guard let originalScene = owner.windowScene else {
+                    throw Failure.check("Original iPad scene window was not retained")
+                }
+                var activationFailure: String?
+                UIApplication.shared.requestSceneSessionActivation(originalScene.session, userActivity: nil, options: nil) { error in
+                    activationFailure = String(describing: error)
+                }
+                try await waitUntil("Original iPad scene did not reactivate: \(activationFailure ?? "no activation callback")") {
+                    originalScene.activationState == .foregroundActive && owner.foreground
+                        && owner.session?.status.phase == .ready &&
+                        owner.binding != nil
+                }
+                try require(activationFailure == nil, "Original iPad scene activation failed: \(activationFailure ?? "unknown error")")
+                let localReadout = try await lease.read()
+                try require(peerReadout.applicationCount == 1 && peerReadout.receiptCount == 1
+                    && peerReadout.note.title == "Independent" && peerReadout.note.body == "Peer scope"
+                    && localReadout.note.title == "Pending" && localReadout.note == beforePeer.note
+                    && localReadout.receiptCount == beforePeer.receiptCount
+                    && localReadout.applicationCount == beforePeer.applicationCount,
+                    "The second iPad scene shared the first scene's host history")
+                observations.append("A second iPad UIWindowScene edited a separate durable scope and became active before the original scene reactivated.")
+            } else {
+                observations.append("Actual second-window isolation is checked on iPad; this run used an iPhone runtime.")
+            }
 
             let finalReadout = try await lease.read()
             let sceneOwners = owner.registry.activeScenes

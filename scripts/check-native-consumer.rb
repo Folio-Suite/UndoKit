@@ -323,13 +323,15 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
                                 "runtimeVersion" => runtime["version"], "reused" => true}
           puts "Selected existing iOS simulator: #{device['name']} / #{runtime['name']} / #{device['udid']}"
         else
-          runtime = runtimes.select { |entry| entry["isAvailable"] && entry["identifier"].start_with?("com.apple.CoreSimulator.SimRuntime.iOS-") }
-            .max_by { |entry| entry.fetch("version", "0").scan(/\d+/).map(&:to_i) }
-          device_types = JSON.parse(`xcrun simctl list devicetypes --json`).fetch("devicetypes")
-          device_type = device_types.find { |entry| entry["name"] == "iPhone 17" } || device_types.find { |entry| entry["name"].start_with?("iPhone") }
-          raise "no available iOS runtime or iPhone simulator device type found" unless runtime && device_type
-          udid = `xcrun simctl create "UndoKit Consumer #{SecureRandom.hex(4)}" #{device_type['identifier']} #{runtime['identifier']}`.strip
-          raise "could not create an owned iOS simulator" unless $?.success? && !udid.empty?
+          choices = runtimes.map do |entry|
+            next unless entry["isAvailable"] && entry["identifier"].start_with?("com.apple.CoreSimulator.SimRuntime.iOS-")
+            phone = entry.fetch("supportedDeviceTypes").find { |type| type["productFamily"] == "iPhone" }
+            [entry, phone] if phone
+          end
+          runtime, device_type = choices.compact.max_by { |entry, _phone| entry.fetch("version").scan(/\d+/).map(&:to_i) }
+          raise "no available iOS runtime supports an iPhone" unless runtime
+          udid = run!("xcrun", "simctl", "create", "UndoKit Consumer #{SecureRandom.hex(4)}",
+                      device_type.fetch("identifier"), runtime.fetch("identifier")).strip
           selected_simulator = {"udid" => udid, "name" => "UndoKit Consumer", "runtimeIdentifier" => runtime["identifier"], "runtimeVersion" => runtime["version"]}
           simulator_created = true
           puts "Owned iOS simulator: #{device_type['name']} / #{runtime['name']} (#{runtime['version']}) / #{udid}"

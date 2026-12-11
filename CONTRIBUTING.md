@@ -67,8 +67,10 @@ To use a particular installed iOS runtime, add `--device UDID` with `--platform
 both` or `ios-simulator`. The consumer runner refuses other booted simulators,
 boots the selected device only when needed, and shuts it down on exit only if
 it booted it. It never deletes a supplied device. Each launch uses fresh isolated
-stores and reports. Without `--device`, CI retains its latest-runtime selection
-and creates and deletes its own simulator. For the tracked iPadOS 27 simulator
+stores and reports. Without `--device`, CI creates and deletes its own simulator.
+It prefers the newest available iPhone runtime up through the selected Xcode SDK
+version, falling back to the newest installed version. At the same version, it
+prefers the image supporting the most device types. For the tracked iPadOS 27 simulator
 failure (FB25165352), use the available 26.5 device for local runtime checks.
 CI repeats both configurations. Debug-only injected failure cases do not exist
 in Release; all ordinary durability and consumer cases run in both. Clean builds

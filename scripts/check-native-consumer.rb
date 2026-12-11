@@ -328,7 +328,11 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
             phone = entry.fetch("supportedDeviceTypes").find { |type| type["productFamily"] == "iPhone" }
             [entry, phone] if phone
           end
-          runtime, device_type = choices.compact.max_by { |entry, _phone| entry.fetch("version").scan(/\d+/).map(&:to_i) }
+          sdk = Gem::Version.new(run!("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version").strip)
+          runtime, device_type = choices.compact.max_by do |entry, _phone|
+            version = Gem::Version.new(entry.fetch("version"))
+            [version <= sdk ? 1 : 0, version, entry.fetch("supportedDeviceTypes").size]
+          end
           raise "no available iOS runtime supports an iPhone" unless runtime
           udid = run!("xcrun", "simctl", "create", "UndoKit Consumer #{SecureRandom.hex(4)}",
                       device_type.fetch("identifier"), runtime.fetch("identifier")).strip

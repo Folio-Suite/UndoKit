@@ -13,6 +13,7 @@ import struct
 import subprocess
 import tempfile
 import zlib
+from itertools import permutations
 from collections import Counter
 from pathlib import Path
 
@@ -223,8 +224,8 @@ def main():
     if args.burst_edits:
         names = tuple(evidence["backends"])
         burst = {"edits": args.burst_edits, "undos": args.burst_edits + 1, "runs": []}
-        for repeat in range(3):
-            order = names if repeat % 2 == 0 else names[::-1]
+        orders = permutations(names) if set(names) == {"guarded", "manifest", "leanManifest"} else (names, names[::-1], names)
+        for order in orders:
             journal = {name: observe(Path(workers[name]), (args.seeds / name).resolve(),
                                     "journal-session" if {"direct", "manifest", "leanManifest"}.intersection(workers) else "measure", args, edits=args.burst_edits,
                                     route="direct" if name == "direct" else "core") for name in order}

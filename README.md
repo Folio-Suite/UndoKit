@@ -10,12 +10,10 @@ native live typing Undo/Redo while explicit editing transactions become persiste
 Undo Groups. History survives reopening; the app owns domain meaning and its
 primary data.
 
-**Published beta:** `0.2.0` and `0.2.1` are published releases. The
-[0.2.2 candidate](docs/releases/0.2.2.md) is under preparation;
-its source and documentation may still change
-before publication. Use the matching release and retained readiness evidence
-when assessing a published version. Do not treat a candidate, successful build,
-or simulator run as a qualified release.
+This checkout documents the [frozen 1.0 source API](docs/maintenance/api-baseline/README.md).
+For the published [0.2.2 beta](https://github.com/Folio-Suite/UndoKit/releases/tag/0.2.2),
+use the [matching guides](https://foliosuite.dev/UndoKit/versions/0.2.2/documentation/undokit/).
+The 1.0 release still awaits qualification.
 
 ## Try it in a small app
 
@@ -52,17 +50,18 @@ from UndoKit's history database.
 4. [Connect your model and receipts](UndoKit/UndoKit.docc/Integration/HostingYourModel.md).
    Declare each operation once; call sites submit typed values. Your host commits
    complete group effects and authoritative receipts atomically in its own store.
+5. [Localize group names](Examples/DurableNotes/README.md#naming-accepted-groups)
+   in the host. Keep stable keys in history and resolve them in the user's language.
+6. Follow the [recovery guide](UndoKit/UndoKit.docc/RecoveryAndStorage.md)
+   to reconcile interrupted transactions against authoritative receipts before retrying.
 
 UndoKit handles ordering, history persistence, native draft settlement and recovery.
 Your app retains its model and validates what an edit means. Closing a window
 releases its attachment; closing the document explicitly closes its shared session.
 
-Continue with the [DocC catalog](UndoKit/UndoKit.docc/UndoKit.md),
-[recovery guide](UndoKit/UndoKit.docc/RecoveryAndStorage.md) and
-[history compatibility policy](docs/history-compatibility.md). The
-[versioned hosted documentation site](https://foliosuite.dev/UndoKit/versions/0.2.0/)
-contains the published `0.2.0` snapshot; candidate documentation stays with its
-source until a matching version is published.
+Upgrading from a beta? Review the [caller changes](UndoKit/UndoKit.docc/FirstUndoGroup.md#moving-a-beta-host-to-10)
+and [history compatibility policy](docs/history-compatibility.md) before opening
+existing documents. Keep readers for operations already stored in history.
 
 ## Ownership
 
@@ -85,7 +84,7 @@ content from opaque payloads without the host's codecs and resources.
 | iOS/iPadOS Simulator | 17 | arm64, x86_64; separate device variant |
 
 Producer and initial consumer tooling: **Xcode 27.2 (27B52), Apple Swift 6.4.2,
-Swift 6 mode and complete concurrency checking**. These are the intended beta
+Swift 6 mode and complete concurrency checking**. These are development
 requirements. Exact tested environments and unqualified cases belong to each
 candidate's evidence; the matrix alone is not runtime qualification. Direct
 Objective-C and other Apple platforms are outside this contract.
@@ -127,9 +126,8 @@ and [when to delete the retired archive](docs/history-compatibility.md#when-to-d
 Use [GitHub Issues](https://github.com/Folio-Suite/UndoKit/issues) with a small
 sanitized reproduction and version/source, route, architecture, OS and tooling.
 Never post real host databases, user content or raw payloads. Follow
-[SECURITY.md](SECURITY.md) for private vulnerability reporting. Support for the
-latest published beta is best effort, with no response-time guarantee or
-routine backports; older betas receive upgrade guidance.
+[SECURITY.md](SECURITY.md) for private vulnerability reporting. See the
+[support policy](docs/support.md) for maintenance scope and upgrade guidance.
 
 UndoKit originated in Folio and is maintained independently. See
 [provenance](UPSTREAM.md), the [domain glossary](CONTEXT.md),

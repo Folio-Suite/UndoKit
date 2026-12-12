@@ -10,8 +10,8 @@ assembly command archives the dynamic framework in Release configuration for
 macOS 14 (arm64 and x86_64), iOS/iPadOS 17 device (arm64), and iOS/iPadOS 17
 simulator (arm64 and x86_64). Device and simulator archives remain separate.
 
-Run from a clean checkout and pass the planned framework version and build
-number:
+Run from a clean checkout with the planned version and build number.
+This example uses the published 0.2.2 beta values.
 
 ```sh
 ruby scripts/assemble-xcframework.rb --version 0.2.2 --build-number 4

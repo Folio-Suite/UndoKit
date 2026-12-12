@@ -11,13 +11,12 @@ use different distribution routes. Equal version strings alone do not establish
 runtime identity. The independent consumers compare Swift type metadata across
 the app/domain-framework boundary and count loaded UndoKit images.
 
-The beta platform contract declares macOS 14 arm64/x86_64, iOS/iPadOS 17 device arm64,
+The development platform contract declares macOS 14 arm64/x86_64, iOS/iPadOS 17 device arm64,
 and separate Simulator arm64/x86_64. Use Xcode 27.2 (27B52)/Apple Swift 6.4.2,
 Swift 6 and complete concurrency checking. These declarations do not qualify an
-untested runtime or compiler combination. Published `0.2.0` and `0.2.1`
-artifacts are available; `0.2.2` is a candidate and is not yet a published
-artifact. The procedures below apply to development integrations and selected
-published versions.
+untested runtime or compiler combination. Use the [0.2.2 guides](https://foliosuite.dev/UndoKit/versions/0.2.2/documentation/undokit/)
+for that published beta. To follow the 1.0 examples, pin the exact source
+revision of this checkout and review the [beta upgrade steps](../UndoKit/UndoKit.docc/FirstUndoGroup.md#moving-a-beta-host-to-10).
 
 ## Source Swift Package
 

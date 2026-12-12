@@ -8,6 +8,18 @@ import Foundation
 import UndoKit
 import XCTest
 
+private enum Phase: String {
+    case prepare, cancel, accept, recover, verify
+
+    var status: Int32 {
+        switch self {
+        case .prepare: 91
+        case .accept: 92
+        case .cancel, .recover, .verify: 0
+        }
+    }
+}
+
 @MainActor final class HistoryTransactionCrashTests: XCTestCase {
     private let process = HistoryTestProcess(testClass: HistoryTransactionCrashTests.self,
         selector: "UndoKitTests.HistoryTransactionCrashTests/testInterruptedGroupRecovery")
@@ -16,27 +28,27 @@ import XCTest
 
     func testInterruptedGroupRecovery() async throws {
         if let request = process.request {
-            try await child(request.phase, in: request.root)
+            try await child(XCTUnwrap(Phase(rawValue: request.phase)), in: request.root)
             try Data().write(to: request.root.appendingPathComponent(request.phase + ".checked"))
             return
         }
         let root = try testDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let prepared = root.appendingPathComponent("prepared")
-        try await process.run("prepare", root: try createDirectory(prepared), expected: 91)
-        try await process.run("cancel", root: prepared, expected: 0)
-        try requireCheck("cancel", in: prepared)
+        try await run(.prepare, in: createDirectory(prepared))
+        try await run(.cancel, in: prepared)
         let accepted = root.appendingPathComponent("accepted")
-        try await process.run("accept", root: try createDirectory(accepted), expected: 92)
-        try await process.run("recover", root: accepted, expected: 0)
-        try requireCheck("recover", in: accepted)
-        try await process.run("verify", root: accepted, expected: 0)
-        try requireCheck("verify", in: accepted)
+        try await run(.accept, in: createDirectory(accepted))
+        try await run(.recover, in: accepted)
+        try await run(.verify, in: accepted)
     }
 
-    private func requireCheck(_ phase: String, in root: URL) throws {
+    private func run(_ phase: Phase, in root: URL) async throws {
+        try await process.run(phase.rawValue, root: root, expected: phase.status)
         // XCTest can exit successfully when a selector matches no tests.
-        _ = try Data(contentsOf: root.appendingPathComponent(phase + ".checked"))
+        if phase.status == 0 {
+            _ = try Data(contentsOf: root.appendingPathComponent(phase.rawValue + ".checked"))
+        }
     }
 
     private func createDirectory(_ directory: URL) throws -> URL {
@@ -44,15 +56,16 @@ import XCTest
         return directory
     }
 
-    private func child(_ phase: String, in root: URL) async throws {
-        let host = CrashHost(try Migration020Fixture.host(in: root), exitOnAcceptance: phase == "accept")
-        let creating = phase == "prepare" || phase == "accept"
+    private func child(_ phase: Phase, in root: URL) async throws {
+        let host = CrashHost(try Migration020Fixture.host(in: root), exitOnAcceptance: phase == .accept)
+        let creating = phase.status != 0
         let store = try await HistoryStore.open(at: root.appendingPathComponent("History.sqlite"),
             workingIdentity: Migration020Fixture.working, mode: creating ? .create : .existing)
-        if creating {
+        switch phase {
+        case .prepare, .accept:
             try Data("resource".utf8).write(to: host.base.resourceURL)
             let engine = try await store.openScope(scope, mode: .create, host: host)
-            if phase == "accept" {
+            if phase == .accept {
                 _ = await engine.submit(command)
                 XCTFail("Writer returned from host acceptance")
                 return
@@ -61,34 +74,30 @@ import XCTest
             // save during submit is the preparation fence, before delivery starts.
             let center = NotificationCenter.default
             let observer = center.addObserver(forName: .NSManagedObjectContextDidSave,
-                                              object: nil, queue: nil) { _ in _exit(91) }
+                                              object: nil, queue: nil) { _ in _exit(Phase.prepare.status) }
             defer { center.removeObserver(observer) }
             _ = await engine.submit(command)
             XCTFail("Writer survived the requested interruption")
-            return
-        }
-        if phase == "verify" {
+        case .verify:
             let engine = try await store.openScope(scope, mode: .existing, host: host)
             try await verifyPublished(engine, host: host)
-            guard case .accepted = await engine.undo() else {
-                XCTFail("Cannot undo recovered group")
-                return
-            }
+            let undo = try Migration020Fixture.accepted(await engine.undo())
+            let inverse = try XCTUnwrap(host.base.receipts.first { $0.command == undo.token.command })
+            XCTAssertEqual(inverse.effects.map(\.after), [4, 0])
             XCTAssertEqual(host.base.value, 0)
-            guard case .accepted = await engine.redo() else {
-                XCTFail("Cannot redo recovered group")
-                return
-            }
+            let redo = try Migration020Fixture.accepted(await engine.redo())
+            let replay = try XCTUnwrap(host.base.receipts.first { $0.command == redo.token.command })
+            XCTAssertEqual(replay.effects.map(\.after), [4, 7])
             XCTAssertEqual(host.base.value, 7)
-            try await store.close()
-            return
-        }
-        XCTAssertEqual(try store.inspectScope(scope).pendingRecoveryCount, 1)
-        XCTAssertTrue(try store.historyPage(scope: scope, limit: 10).isEmpty)
-        if phase == "recover" {
-            try await recover(store, host: host)
-        } else {
-            try await verifyCancellation(store, host: host)
+            XCTAssertEqual(host.deliveries, 2)
+        case .cancel, .recover:
+            XCTAssertEqual(try store.inspectScope(scope).pendingRecoveryCount, 1)
+            XCTAssertTrue(try store.historyPage(scope: scope, limit: 10).isEmpty)
+            if phase == .recover {
+                try await recover(store, host: host)
+            } else {
+                try await verifyCancellation(store, host: host)
+            }
         }
         try await store.close()
     }
@@ -186,7 +195,7 @@ import XCTest
         let result = await base.deliver(delivery)
         // The host has replaced its state and receipt together. UndoKit has
         // not received the outcome and cannot have finalized the group.
-        if exitOnAcceptance, case .accepted = result { _exit(92) }
+        if exitOnAcceptance, case .accepted = result { _exit(Phase.accept.status) }
         return result
     }
 

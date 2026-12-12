@@ -14,7 +14,7 @@ Each restart uses the same scope, working identity, host files and history URL.
 | --- | --- |
 | 91, synchronously on the first context save after opening the scope | One pending operation and no published group. Opening cancels the preparation without a host lookup. An exact retry returns a usable failure and the host remains at zero. |
 | 92, after atomic replacement of host state and receipt, before returning acceptance | Both effects are in the host receipt and neither is published. Withholding the outcome keeps the session suspended. Restoring it and reconciling publishes both Actions without a second delivery or any rewrite of host evidence. |
-| Normal close after reconciliation | A further process observes one group, recovers the same token on retry, undoes to zero and redoes to 7. |
+| Normal close after reconciliation | A further process observes one group, recovers the same token on retry, undoes through 4 to zero and redoes through 4 to 7. |
 
 The first interruption depends on the preparation save coming first in the
 isolated writer. The pending count, absence of lookup and retry result check

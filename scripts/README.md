@@ -14,6 +14,7 @@ toolchain, shared DerivedData directory, simulator selection and cache locks.
 | Question | Command or procedure |
 | --- | --- |
 | Do the package tests pass? | `scripts/test-package.sh` and `scripts/test-package.sh -c release` |
+| Which test bundles run and how do I measure coverage? | [Test targets, platform differences and combined coverage](../docs/testing.md) |
 | Do Debug and Release clients see the reviewed API? | [Independent package and native consumers](../docs/maintenance/api-baseline/README.md#verify-or-propose-an-update) |
 | Can a host recover after process death? | On Mac run `scripts/test-package.sh --filter HistoryTransactionCrashTests` and repeat with `-c release`. The writer exits deliberately. A new process checks the same host and history. |
 | Does a supported store survive migration? | [Released writer, sealed fixtures and rollback checks](migration/README.md). Use copies of historical stores. |

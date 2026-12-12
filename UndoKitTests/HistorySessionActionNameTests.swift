@@ -117,9 +117,13 @@ import XCTest
         let manager = attachment.undoManager
         let commands = try session.commands(for: operation)
         assertAccepted(await commands.submit(1))
-        await host.pauseNextAndLoseReply()
+        let paused = XCTestExpectation(description: "Host accepted the pending edit")
+        await host.pauseNextAndLoseReply(signaling: paused)
         let submission = Task { await commands.submit(2) }
-        await host.waitUntilPaused()
+        guard await waitForHistoryTestSignal(paused) else {
+            await host.resume()
+            return
+        }
         XCTAssertFalse(manager.canUndo)
         XCTAssertEqual(manager.undoActionName, "")
         await host.resume()

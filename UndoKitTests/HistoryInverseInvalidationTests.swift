@@ -6,6 +6,7 @@ import UndoKit
 import XCTest
 
 extension HistoryRecordingTests {
+    // The transient Undo stack can become unusable while the host still needs the referenced resources.
     func testRejectedOffUndoBlocksOlderGroupsWithoutReleasingRequiredObjects() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

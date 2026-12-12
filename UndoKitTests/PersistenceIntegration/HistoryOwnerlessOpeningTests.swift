@@ -16,14 +16,15 @@ import XCTest
         do {
             let store = try await HistoryStore.open(
                 at: url, workingIdentity: Migration020Fixture.working, mode: .existing)
-            try await store.close()
             XCTFail("Opened an unsupported model for writing")
+            try? await store.close()
         } catch let failure as HistoryFailure {
             XCTAssertEqual(failure.cause, .migrationRequired)
         }
         XCTAssertEqual(try Migration020Checks.originalFiles(root), transferred)
     }
 
+    // The atomic rewrite preserves every byte but changes the file that would inherit the validation result.
     func testReplacementDuringOwnerlessPreflightRefusesWithoutRepeatingValidation() async throws {
         let root = try testDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -41,8 +42,8 @@ import XCTest
                 XCTAssertFalse(FileManager.default.fileExists(atPath: lease.path))
                 try Data(contentsOf: url).write(to: url, options: .atomic)
             }
-            try await store.close()
             XCTFail("Opened a replacement with the previous file's validation")
+            try? await store.close()
         } catch let failure as HistoryFailure {
             XCTAssertEqual(failure.cause, .busy)
         }

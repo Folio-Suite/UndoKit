@@ -40,7 +40,7 @@ def build_writer(scratch):
     (scratch / bundle.name).symlink_to(bundle, target_is_directory=True)
     sources = [
         tag / "UndoKitTests/PersistenceEvidenceHost.swift",
-        ROOT / "UndoKitTests/Migration020Fixture.swift",
+        ROOT / "UndoKitTests/PersistenceIntegration/Migration020Fixture.swift",
         ROOT / "scripts/migration/Published020Writer.swift",
     ]
     runner = scratch / "Published020Writer"

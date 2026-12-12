@@ -124,6 +124,7 @@ import XCTest
         }
     }
 
+    // Crash recovery must distinguish a saved intent from evidence that its delivery could have begun.
     func testFailedDeliveryFenceNeverDeliversPreparedCommandOnReopen() async throws {
         let fixture = try await makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }

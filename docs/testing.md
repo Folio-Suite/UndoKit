@@ -1,0 +1,98 @@
+<!--
+SPDX-FileCopyrightText: 2026 the Folio Project
+SPDX-License-Identifier: MIT
+-->
+
+# Testing UndoKit
+
+Use the [pinned toolchain and build locations](../CONTRIBUTING.md#build-and-validation).
+Run commands from the repository root.
+
+## Choose the test target
+
+| Boundary | Where the test belongs | What to observe |
+| --- | --- | --- |
+| A host using UndoKit | [UndoKitTests](../UndoKitTests/) | Receipts, delivery order, Undo and Redo, session state, retained objects and recovery |
+| UndoKit opening or migrating a document | [PersistenceIntegration](../UndoKitTests/PersistenceIntegration/) in UndoKitTests | Public store outcomes, preserved host data, published fixtures and fresh-process recovery |
+| A caller inside the package using UndoKitPersistence | [UndoKitPersistenceTests](../UndoKitPersistenceTests/) | Opening and copying a database, ownership, snapshots, publication and retirement |
+| A working app using the framework | [Durable Notes tests](../Examples/DurableNotes/Tests/DurableNotesCoreTests/) | Document ownership, saves, sync and native editor bindings |
+
+The private tests link only UndoKitPersistence. In Xcode their bundle needs its
+own compiled model because the static library loads the model from the bundle
+containing its record classes. SwiftPM supplies a resource bundle. Keep the
+[released store fixtures](../scripts/migration/README.md) with the framework
+tests so conversion still exercises the supported History Store entry point.
+
+## Run the suites
+
+```sh
+ruby scripts/check-toolchain.rb
+UNDOKIT_SCALE_SMOKE=1 scripts/test-package.sh
+UNDOKIT_SCALE_SMOKE=1 scripts/test-package.sh -c release
+scripts/test-package.sh --filter UndoKitPersistenceTests
+```
+
+Read the XCTest totals for **both** bundles. A filter can leave one bundle
+empty. The separate Swift Testing summary can also report zero tests.
+
+In Xcode choose the shared **UndoKit** scheme and **Product → Test** on My Mac
+and an iOS simulator. To run one bundle at the command line, append
+`-only-testing:UndoKitPersistenceTests` to the following command.
+
+```sh
+xcodebuild test -project UndoKit.xcodeproj -scheme UndoKit -destination 'platform=macOS'
+```
+
+The destinations and configurations exercise different paths.
+
+- SwiftPM Debug enables the Swift `DEBUG` failure injection hooks. The native
+  framework keeps its [reviewed API](maintenance/api-baseline/README.md) in
+  both configurations. Some integration fixtures also need `@testable` access.
+  For a local native Release test only, add `-configuration Release ENABLE_TESTABILITY=YES`.
+- Only SwiftPM builds the bounded scale workload. Without `UNDOKIT_SCALE_SMOKE=1`
+  its test explicitly skips.
+- Process interruption tests require macOS. The parent checks the expected
+  exit code for each crash and a fresh completion marker for every successful retry.
+  Children that return normally contribute separate profiles. A deliberate process
+  exit can bypass counter flushing, so use the assertions on recovered data to verify it.
+  The AppKit binding case also requires a Mac.
+- CI runs the package in both configurations, checks both native bundles on
+  macOS in Debug and runs the headless Durable Notes cases. For the two window
+  binding suites run the complete sample tests in an interactive Mac session.
+
+## Measure framework coverage
+
+On the pinned toolchain SwiftPM's default JSON can describe just the last test
+bundle. Use both test executables with the merged profile. Restrict the report
+to the two production source directories so test fixtures and generated model
+code cannot inflate the totals.
+
+```sh
+root="${UNDOKIT_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/UndoKit}"
+p="$root/Package/out/Products/Debug"
+UNDOKIT_SCALE_SMOKE=1 scripts/test-package.sh --enable-code-coverage
+
+report_undokit_coverage() {
+  xcrun llvm-cov report -instr-profile="$1" \
+    "$p/UndoKitTests.xctest/Contents/MacOS/UndoKitTests" \
+    -object "$p/UndoKitPersistenceTests.xctest/Contents/MacOS/UndoKitPersistenceTests" \
+    UndoKit UndoKitPersistence
+}
+report_undokit_coverage "$p/codecov/default.profdata"
+```
+
+To include the sample's app and editor paths, run the following in the same
+shell against the same checkout and toolchain, before rebuilding either suite.
+
+```sh
+swift test --package-path Examples/DurableNotes --scratch-path "$root/NotesTests" --enable-code-coverage
+xcrun llvm-profdata merge -sparse "$p/codecov/default.profdata" \
+  "$root/NotesTests/out/Products/Debug/codecov/default.profdata" -o "$root/with-notes.profdata"
+report_undokit_coverage "$root/with-notes.profdata"
+```
+
+Compare platform reports separately. Inspect the simulator run in Xcode's
+Report navigator with code coverage enabled. Mac line counts omit UIKit.
+Passing tests and covered lines leave separate questions for [independent
+consumers](maintenance/api-baseline/README.md), [installed apps](../Examples/DurableNotes/README.md),
+[production scale](production-scale.md) and [device qualification](release-qualification.md).

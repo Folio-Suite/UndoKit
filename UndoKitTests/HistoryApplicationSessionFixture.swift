@@ -37,11 +37,8 @@ actor SessionTestHost: HistoryOperationHandler {
     typealias Effect = Int
     var receipts: [HistoryToken: HistoryTypedOutcome<Int>] = [:]
     var values: [Int] = []
-    var pause = false
-    var loseReply = false
-    var paused: CheckedContinuation<Void, Never>?
-    var reachedPause: CheckedContinuation<Void, Never>?
-    var isPaused = false
+    private var paused: CheckedContinuation<Void, Never>?
+    private var deliveryPaused: XCTestExpectation?
     let log: SessionDeliveryLog?
     init(log: SessionDeliveryLog? = nil) { self.log = log }
     func apply(_ commands: [(UUID, Int)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Int> {
@@ -50,16 +47,12 @@ actor SessionTestHost: HistoryOperationHandler {
         let accepted = HistoryTypedOutcome.accepted(
             commands.map { HistoryTypedEffect(memberID: $0.0, undo: -$0.1, redo: $0.1) })
         receipts[context.token] = accepted
-        if pause {
-            pause = false
-            isPaused = true
-            reachedPause?.resume()
-            reachedPause = nil
-            await withCheckedContinuation { paused = $0 }
-            isPaused = false
-        }
-        if loseReply {
-            loseReply = false
+        if let deliveryPaused {
+            self.deliveryPaused = nil
+            await withCheckedContinuation {
+                paused = $0
+                deliveryPaused.fulfill()
+            }
             return .unresolved
         }
         return accepted
@@ -72,15 +65,11 @@ actor SessionTestHost: HistoryOperationHandler {
     }
     func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<Int> { receipts[token] ?? .unresolved }
     func delivered() -> [Int] { values }
-    func pauseNextAndLoseReply() {
-        pause = true
-        loseReply = true
-    }
-    func waitUntilPaused() async {
-        if isPaused { return }
-        await withCheckedContinuation { reachedPause = $0 }
+    func pauseNextAndLoseReply(signaling deliveryPaused: XCTestExpectation) {
+        self.deliveryPaused = deliveryPaused
     }
     func resume() {
+        deliveryPaused = nil
         paused?.resume()
         paused = nil
     }

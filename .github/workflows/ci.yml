@@ -44,6 +44,10 @@ jobs:
         run: |
           ruby scripts/documentation/tests/site_test.rb
           ruby scripts/documentation/release_asset_test.rb
+      - name: Verify XCFramework and release candidate contracts with fixtures
+        run: |
+          ruby scripts/xcframework/contract_test.rb
+          ruby scripts/release/candidate_test.rb
 
   swift-package:
     runs-on: xcode-27
@@ -74,12 +78,33 @@ jobs:
           UNDOKIT_SCALE_SMOKE: "1"
           CONFIGURATION: ${{ matrix.configuration }}
         run: scripts/test-package.sh --configuration "$(echo "$CONFIGURATION" | tr '[:upper:]' '[:lower:]')"
-      - name: Test Durable Notes document saves and recovery
+      - name: Exercise both test bundles in the shared Xcode scheme
+        if: matrix.configuration == 'Debug'
+        run: |
+          results="$RUNNER_TEMP/UndoKitTests.xcresult"
+          xcodebuild test -quiet -project UndoKit.xcodeproj -scheme UndoKit -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/UndoKitNativeTests" \
+            -resultBundlePath "$results" -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
+          xcrun xcresulttool get test-results tests --path "$results" > "$RUNNER_TEMP/tests.json"
+          ruby -rjson - "$RUNNER_TEMP/tests.json" <<'RUBY'
+          def passed_cases(node)
+            return 1 if node["nodeType"] == "Test Case" && node["result"] == "Passed"
+            node.fetch("children", []).sum { |child| passed_cases(child) }
+          end
+          bundles = JSON.parse(File.read(ARGV.first)).fetch("testNodes").flat_map { |plan| plan.fetch("children") }
+          %w[UndoKitTests UndoKitPersistenceTests].each do |name|
+            bundle = bundles.find { |item| item["nodeType"] == "Unit test bundle" && item["name"] == name }
+            abort "No passing tests in #{name}" unless bundle && passed_cases(bundle).positive?
+            puts "#{name} ran #{passed_cases(bundle)} tests"
+          end
+          RUBY
+      - name: Test Durable Notes sessions, document saves and recovery
         env:
           CONFIGURATION: ${{ matrix.configuration }}
         run: |
+          # Only the window binding suites require an interactive Mac session.
           swift test --package-path Examples/DurableNotes --scratch-path "$RUNNER_TEMP/DurableNotes" \
             --configuration "$(echo "$CONFIGURATION" | tr '[:upper:]' '[:lower:]')" \
-            --filter 'Notes(Session|Sync|SharedTip|Fingerprint)Tests'
+            --skip 'Notes(AppKitBinding|SwiftUIAppKit)Tests'
       - name: Run independent package and native consumers on macOS and iOS simulator
         run: scripts/check-consumer.sh --route both --platform both --configuration ${{ matrix.configuration }}

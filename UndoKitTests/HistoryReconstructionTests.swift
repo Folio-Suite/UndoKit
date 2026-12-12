@@ -6,6 +6,7 @@ import UndoKit
 import XCTest
 
 @MainActor final class HistoryReconstructionTests: XCTestCase {
+    // Replay into a separate value so the abandoned branch can be inspected while the live document stays put.
     func testReversePlanReconstructsDisplacedContinuationWithoutMovingCurrentState() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

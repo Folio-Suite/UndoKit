@@ -14,8 +14,7 @@ import XCTest
         selector: "UndoKitTests.HistoryMigrationCrashTests/testProcessDeathPreservesTheArchiveAndAllowsRetry")
 
     func testProcessDeathPreservesTheArchiveAndAllowsRetry() async throws {
-        if let request = process.request {
-            try await child(request.phase, root: request.root)
+        if try await process.runRequestedPhase(child) {
             return
         }
         let root = try testDirectory()

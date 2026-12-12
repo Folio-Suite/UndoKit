@@ -34,6 +34,7 @@ import XCTest
 }
 
 extension HistoryPersistenceFailureTests {
+    // The saved effects and the host’s receipt identities suffice even when the host cannot return the effects again.
     func testStagedObservedGroupRecoversWithIdentitiesOnlyAndSurvivesForeignPruning() async throws {
         let limits = HistoryLimits(maxUndoGroups: 1)
         let fixture = try await makeFixture(limits: limits)
@@ -120,6 +121,7 @@ extension HistoryPersistenceFailureTests {
         XCTAssertEqual(host.lookups, 0)
     }
 
+    // Without staged acceptance, an identity alone cannot reconstruct the effects needed for Undo.
     func testStagedMissingAcceptanceEvidenceWaitsForFullHostOutcome() async throws {
         let fixture = try await makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }

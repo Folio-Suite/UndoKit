@@ -144,7 +144,7 @@ complete branch chosen by the host. [Conflict and resolution evidence](diagnosti
 
 [The recipe](../UndoKitTests/Fixtures/preview-baseline.json),
 [its resource](../UndoKitTests/Fixtures/preview-resource-v1.txt), and
-[the public-behavior fixture generator](../UndoKitTests/HistoryOpeningCompatibilityTests.swift)
+[the public-behavior fixture generator](../UndoKitTests/PersistenceIntegration/HistoryOpeningCompatibilityTests.swift)
 retain fixed working/scope/command/member/checkpoint/resource identities, literal
 expected state and chronology, codec requirements, the unchanged model-source
 checksum, and the recipe's introduction source revision. The fixture host stores

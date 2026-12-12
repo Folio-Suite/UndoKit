@@ -108,14 +108,16 @@ extension HistoryOpeningCompatibilityTests {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         #if SWIFT_PACKAGE
-        let fixtures = try XCTUnwrap(Bundle.module.resourceURL).appendingPathComponent("Fixtures")
+        let recipeURL = try XCTUnwrap(
+            Bundle.module.url(forResource: "preview-baseline", withExtension: "json", subdirectory: "Fixtures"))
         #else
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
+        let recipeURL = try XCTUnwrap(
+            Bundle(for: HistoryOpeningCompatibilityTests.self)
+                .url(forResource: "preview-baseline", withExtension: "json"))
         #endif
-        let recipeURL = fixtures.appendingPathComponent("preview-baseline.json")
         let recipe = try JSONDecoder().decode(PreviewBaselineRecipe.self, from: Data(contentsOf: recipeURL))
-        try FileManager.default.copyItem(at: fixtures.appendingPathComponent(recipe.resourceFile),
-                                        to: directory.appendingPathComponent(recipe.resourceFile))
+        let resourceURL = recipeURL.deletingLastPathComponent().appendingPathComponent(recipe.resourceFile)
+        try FileManager.default.copyItem(at: resourceURL, to: directory.appendingPathComponent(recipe.resourceFile))
         let host = try PreviewBaselineHost(recipe: recipe, directory: directory)
         let store = try await HistoryStore.open(at: directory.appendingPathComponent("History.sqlite"),
                                                 workingIdentity: recipe.workingIdentity, mode: .create)

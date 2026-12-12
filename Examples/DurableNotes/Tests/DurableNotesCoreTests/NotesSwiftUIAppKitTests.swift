@@ -175,6 +175,7 @@ import XCTest
         XCTAssertEqual(session.status.phase, .closed)
     }
 
+    // SwiftUI can briefly remove a view while its document stays open. The draft still belongs to that document.
     func testTemporaryEditorDetachmentPreservesLiveNativeHistoryUntilExplicitSettlement() async throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

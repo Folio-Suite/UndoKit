@@ -50,6 +50,7 @@ import XCTest
         }
     }
 
+    // Core Data can read this model, but the file still lacks the registration that identifies an UndoKit history.
     func testUnregisteredCompatibleModelIsRefusedAndPreserved() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -185,8 +186,8 @@ import XCTest
         do {
             let unexpected = try await HistoryStore.open(at: url, workingIdentity: identity,
                                                          mode: mode, access: access)
-            try await unexpected.close()
             XCTFail("Unsupported history opened", file: file, line: line)
+            try? await unexpected.close()
         } catch let failure as HistoryFailure {
             XCTAssertEqual(failure.cause, cause, file: file, line: line)
             XCTAssertEqual(failure.stage, .admission, file: file, line: line)

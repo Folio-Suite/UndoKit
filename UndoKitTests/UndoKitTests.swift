@@ -23,9 +23,9 @@ import XCTest
     var deliveries = 0
     var rejectNext = false
     var loseReplyAfterSave = false
-    var pauseBeforeSave = false
     var resourcesByValue: [Int: [HistoryObjectReference]] = [:]
     private var deliveryContinuation: CheckedContinuation<Void, Never>?
+    private var deliveryPaused: XCTestExpectation?
 
     init(url: URL) throws {
         self.url = url
@@ -37,9 +37,12 @@ import XCTest
 
     func deliver(_ delivery: HistoryDelivery) async -> HistoryHostOutcome {
         deliveries += 1
-        if pauseBeforeSave {
-            pauseBeforeSave = false
-            await withCheckedContinuation { deliveryContinuation = $0 }
+        if let deliveryPaused {
+            await withCheckedContinuation {
+                deliveryContinuation = $0
+                deliveryPaused.fulfill()
+                self.deliveryPaused = nil
+            }
         }
         if let receipt = state.receipts[delivery.token.command] { return outcome(receipt) }
         let rejected = rejectNext
@@ -66,7 +69,14 @@ import XCTest
         return outcome(receipt)
     }
 
+    func pauseNextDelivery() -> XCTestExpectation {
+        let paused = XCTestExpectation(description: "Host delivery paused before saving")
+        deliveryPaused = paused
+        return paused
+    }
+
     func resumeDelivery() {
+        deliveryPaused = nil
         deliveryContinuation?.resume()
         deliveryContinuation = nil
     }
@@ -273,35 +283,6 @@ func payload(_ value: Int) -> HistoryPayload {
         XCTAssertEqual(page.count, 1)
         XCTAssertEqual(page[0].memberCount, 2)
         try await engine.close()
-    }
-
-    func testCloseReturnsQueuedUnstartedCommandWithoutHostDelivery() async throws {
-        let directory = try testDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let host = try CounterHost(url: directory.appendingPathComponent("host.json"))
-        let engine = try await HistoryEngine.open(
-            at: directory.appendingPathComponent("History.sqlite"), scope: UUID(),
-            workingIdentity: UUID(), mode: .create, host: host
-        )
-        host.pauseBeforeSave = true
-        let first = Task { await engine.submit(HistoryCommand(fingerprint: Data("first".utf8), payload: payload(1))) }
-        for _ in 0..<100 where host.deliveries == 0 { await Task.yield() }
-        let queued = Task { await engine.submit(HistoryCommand(fingerprint: Data("queued".utf8), payload: payload(2))) }
-        await Task.yield()
-        let release = Task { await Task.yield(); host.resumeDelivery() }
-        try await engine.close()
-        _ = await release.value
-        guard case .accepted = await first.value else {
-            XCTFail("Delivered first command lost")
-            return
-        }
-        guard case .failure(let failure) = await queued.value else {
-            XCTFail("Queued command executed during close")
-            return
-        }
-        XCTAssertEqual(failure.stage, .admission)
-        XCTAssertEqual(host.deliveries, 1)
-        XCTAssertEqual(host.value, 1)
     }
 
     func testIndependentCopyRebindsWorkingIdentityAndPreservesOriginal() async throws {

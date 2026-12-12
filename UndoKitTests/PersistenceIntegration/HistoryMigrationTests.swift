@@ -21,8 +21,8 @@ import XCTest
         XCTAssertGreaterThan(try XCTUnwrap(originals["History.sqlite-wal"]).count, 0)
         do {
             let old = try await HistoryStore.open(at: source, workingIdentity: Fixture.working, mode: .existing)
-            try await old.close()
             XCTFail("Implicitly opened release 0.2.0")
+            try? await old.close()
         } catch let failure as HistoryFailure { XCTAssertEqual(failure.cause, .migrationRequired) }
         XCTAssertEqual(try Check.originalFiles(dir), originals)
         try await HistoryStore.migrate(from: source, to: dest, workingIdentity: Fixture.working)
@@ -187,6 +187,7 @@ import XCTest
         XCTAssertEqual(try Data(contentsOf: dest), sentinel)
     }
 
+    // Publishing the destination gives permission to retire only the source that produced it.
     func testChangedSourceAfterPublicationDoesNotRetireReplacementBytes() async throws {
         struct SimulatedStop: Error {}
         let root = try testDirectory()
@@ -211,6 +212,7 @@ import XCTest
             legacy)
     }
 
+    // A journal that appears after archiving may contain another writer’s data.
     func testNewWALArrivingDuringRetirementSurvivesUntilExplicitlyResolved() async throws {
         let root = try testDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

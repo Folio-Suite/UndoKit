@@ -3,24 +3,22 @@ SPDX-FileCopyrightText: 2026 the Folio Project
 SPDX-License-Identifier: MIT
 -->
 
-# Preparing an UndoKit beta maintenance candidate
+# Preparing and publishing an UndoKit release
 
-The current planned maintenance release is `0.2.2`, framework build `4`, correcting
-native action-name presentation through the ordinary History Session route (#73).
-`0.2.0` was the first beta; `0.2.1` is the preceding published maintenance release.
-Use a plain three-part annotated tag and mark the GitHub release as a prerelease
-(beta). The [0.2.2 release notes and preparation checklist](releases/0.2.2.md)
-distinguish completed source checks from remaining artifact and promotion gates.
+Use this procedure for `1.0.0` and for later releases, including fixes for the
+latest stable version under the [support policy](support.md). The current
+published beta is [`0.2.2`, framework build `4`](https://github.com/Folio-Suite/UndoKit/releases/tag/0.2.2).
+Preparation produces a fixed candidate for qualification. Publication starts
+after explicit maintainer approval of that candidate. For 1.0, record this
+approval at [R1](https://github.com/Folio-Suite/UndoKit/issues/92).
 
-Preparation retains a candidate for qualification; it does not qualify it, create
-a tag, publish a GitHub release, deploy Pages, or approve promotion. Actual signed
-preparation requires approved Apple Distribution publisher and certificate details
-and secure access to its private key. The maintainer-approved publisher is
-Justin Croonenberghs under team `FT9KDL728H`; the
+Signed preparation requires approved Apple Distribution publisher and certificate
+details and protected access to the private key. The maintainer-approved publisher is
+Justin Croonenberghs under team `FT9KDL728H`. The
 [signing verification record](signing-identity.md) records the checked certificate
 and actual secure-timestamp probe. Recheck availability, validity and approval
-for each preparation. An Apple Development certificate cannot substitute.
-Development project signing settings do not establish release authority.
+for each preparation. Use the approved Apple Distribution identity for the kit
+and the host's own distribution identity for consumer app export.
 
 The accepted contracts are [binary installation](https://github.com/Folio-Suite/UndoKit/issues/7#issuecomment-6104427419),
 [release identity](https://github.com/Folio-Suite/UndoKit/issues/9), and
@@ -34,7 +32,34 @@ October Xcode 27.1 pin for new candidates. Historical reports and retained
 candidates keep their original toolchain identities. Changes to the producer,
 framework and documentation require a fresh candidate and requalification.
 
-## Inputs and authority
+## Choose the version and write release notes
+
+Use a plain `MAJOR.MINOR.PATCH` annotated Git tag and matching framework marketing
+version. Use a patch for compatible fixes and a minor for compatible additions.
+Breaking public API or persisted-history compatibility requires a major release
+from `1.0.0` onward. Keep the supported forward route from `0.2.0`, including
+across major releases. A schema migration needs host authorization, a recoverable
+original and a validated replacement. [History compatibility](history-compatibility.md)
+defines the supported migration and recovery contract.
+
+Advance the published framework build integer independently of the marketing
+version. As of 2026-12-11, GitHub's release inventory and the annotated tags record
+`0.1.0` (source-only build `1`) and betas `0.2.0`, `0.2.1` and `0.2.2` (binary
+builds `2`, `3` and `4`). Build `5` is the next available build if that inventory
+still holds. Refresh it before preparation and verify it again before approval
+and promotion. Unpublished attempts can share a proposed version and build, each
+with its own candidate identity and ZIP hash.
+
+Draft notes for the actual change and review them against the exact candidate.
+Include the version/build, supported platform and toolchain, source and binary
+installation, changes and any public API migration steps. Explain storage upgrade
+steps separately, including preservation of supported `0.2.0` histories, host
+requirements and how to recover the pre-upgrade pair. Link the matching DocC and
+the support and reporting routes. Summarize measured qualification, accepted
+limits and known issues. Include source commit, the approved signer and certificate
+fingerprint, ZIP and manifest SHA-256, and qualification evidence with the release.
+
+## Prepare the fixed inputs
 
 The [qualification policy](release-qualification.md) accepts declared-architecture
 builds without dedicated Intel execution and retains floor/current OS behavioral
@@ -43,12 +68,8 @@ does not establish those results. If revised release documentation affects
 qualification, prepare a new candidate rather than changing retained bytes.
 
 Select an exact clean source commit containing the intended release changes.
-Use the pinned Xcode 27.2 (27B52), Apple Swift 6.4.2 producer. Marketing version
-is `0.2.2`; planned framework build is `4`. Refresh the published identity inventory
-before preparation and require a build larger than every published framework build.
-Published releases `0.1.0`, `0.2.0` and `0.2.1` reserve builds `1`, `2` and `3`,
-respectively. Unpublished attempts may reuse the planned version/build; their signed
-ZIP hashes and candidate identities remain distinct.
+Use the pinned Xcode 27.2 (27B52), Apple Swift 6.4.2 producer. The commands below
+use `1.0.0` as the example. Supply the selected build after refreshing the inventory.
 
 Prepare these inputs outside the source checkout:
 
@@ -57,23 +78,21 @@ Prepare these inputs outside the source checkout:
   and the unsigned `UndoKit.xcframework`. Keep that entire directory unchanged.
 - A release documentation artifact from `scripts/documentation/site.rb` (#22):
   `manifest.json`, `producer.json`, `archive/` and `site/`. It must describe
-  `0.2.2`, the same clean source commit and pinned Xcode/Swift producer, channel `release`,
-  and base path `/UndoKit/versions/0.2.2/`. Both original DocC archive and staged
-  output are retained exactly; preparation performs no documentation build.
-  Retain full standalone clang output independently: this Xcode reports
+  `1.0.0`, the same clean source commit and pinned Xcode/Swift producer, channel `release`,
+  and base path `/UndoKit/versions/1.0.0/`. Both original DocC archive and staged
+  output are retained as built. Retain full standalone clang output. This Xcode reports
   `Apple clang version 21.0.0 (clang-2100.4.1.1)`, while the pinned Swift compiler
   identifies its embedded clang as `2100.4.1.1`. These are distinct evidence.
 - A maintainer-approved publisher record. This is an explicit local input,
-  supplied through the maintainer's trusted process; repository signing settings
-  are not substituted for approval. The record contains no private key.
+  supplied through the maintainer's trusted process. Keep the private key in Keychain.
 - A fresh maintainer-reviewed published identity inventory. Refresh it from
   actual published releases, tags and retained release evidence immediately before
-  preparation. An offline inventory cannot establish current remote state;
-  verify it again during approval and promotion. The tool retains and hashes it.
+  preparation. Verify the online records again during approval and promotion.
+  The tool retains and hashes the inventory.
 
 Stage documentation with the `Versioned documentation` Actions workflow
 (`documentation.yml`), operation `stage`, the selected full `source_commit`,
-version `0.2.2` and channel `release`. Download its retained output without
+version `1.0.0` and channel `release`. Download its retained output without
 rebuilding it:
 
 ```sh
@@ -84,10 +103,10 @@ tar -xf /absolute/path/to/retained/documentation-transport/undokit-docs-candidat
   -C /absolute/path/to/retained/documentation
 ```
 
-The extracted directory is the `--docs` input: `manifest.json`,
+Use the extracted directory as `--docs`. It has `manifest.json`,
 `producer.json`, `archive/`, and `site/` are at its root. Its manifest's
-`producerPath` and `producerSHA256` bind the original producer record;
-`sourceCommit`, `sourceDirty: false`, full toolchain and `producerCommand`
+`producerPath` and `producerSHA256` bind the original producer record.
+The `sourceCommit`, `sourceDirty: false`, full toolchain and `producerCommand`
 bind the documentation build. Archive/site tree hashes bind retained output.
 Keep the selected Actions run ID as staging evidence, and copy downloaded bytes
 to durable retention before the Actions artifact expires. Candidate preparation
@@ -112,9 +131,8 @@ and requires its matching usable codesigning identity/private key. It does not
 import certificates, export keys, configure keychains, or acquire signing access.
 The assembled signature must satisfy an Apple trust anchor requirement, the
 same approved leaf certificate and team, and strict signature verification.
-A secure `Timestamp=` must be present in the verified signature's metadata;
-local signing time is insufficient. Raw verification output and the extracted
-public signing certificate are retained.
+A secure `Timestamp=` must be present in the verified signature's metadata.
+Retain the raw verification output and the extracted public signing certificate.
 
 The inventory JSON has schema version `1`, repository `Folio-Suite/UndoKit`,
 `observedAtUTC` in ISO 8601 form, a nonempty `evidence` reference and a `published`
@@ -122,8 +140,8 @@ array. Each published binary identity includes three-part `version`, positive
 integer-string `frameworkBuildNumber`, full lowercase `sourceCommit`, and
 64-character lowercase `archiveSHA256`. For a historical source-only release, retain `installationRoute: "source-only"`,
 matching `tag`/`version`, `sourceCommit` and an `evidence` reference. Set
-`archiveSHA256` to `null`; retain a known published source framework build in
-`frameworkBuildNumber`, or `null` only when explicitly unknown. Both binary
+`archiveSHA256` to `null`. Record a known published source framework build in
+`frameworkBuildNumber`, using `null` only when explicitly unknown. Both binary
 and known source release builds are reserved for monotonicity. For example,
 `0.1.0` peels to `9e5cf63b7ba89247de8cedd9308329e74c13f82a`, and
 `git show 0.1.0:Project.xcconfig` records `CURRENT_PROJECT_VERSION = 1`, so its
@@ -137,7 +155,7 @@ identities and from local tags. Preparation never fetches, edits, or deletes tag
 Run the assembly command from the selected clean checkout first:
 
 ```sh
-scripts/assemble-xcframework.rb --version 0.2.2 --build-number BUILD --run-id UNIQUE
+scripts/assemble-xcframework.rb --version 1.0.0 --build-number BUILD --run-id UNIQUE
 ```
 
 After producing and staging the matching documentation artifact, prepare from
@@ -147,7 +165,7 @@ those fixed inputs. Use a fresh output path outside the checkout and inputs:
 scripts/release/candidate.rb prepare \
   --source /absolute/path/to/clean/UndoKit \
   --commit FULL_40_CHARACTER_COMMIT \
-  --version 0.2.2 --build-number BUILD \
+  --version 1.0.0 --build-number BUILD \
   --assembly /absolute/path/to/retained/assembly \
   --docs /absolute/path/to/retained/documentation \
   --publisher-approval /absolute/path/to/approved-publisher.json \
@@ -169,13 +187,13 @@ The build/archive inputs are never signed in place or removed on failure.
 
 ## Retained evidence and later verification
 
-A successful directory includes:
+A successful directory includes the following files.
 
-- `UndoKit.xcframework`, the finalized signed bundle;
-- `UndoKit-0.2.2-buildBUILD.xcframework.zip` and `SHA256SUMS`;
-- `manifest.json` and `manifest.sha256`;
-- `inputs/assembly/` with unchanged producer evidence, original archives and dSYMs;
-- `inputs/documentation/` with unchanged documentation archive, site and provenance;
+- `UndoKit.xcframework`, the finalized signed bundle
+- `UndoKit-1.0.0-buildBUILD.xcframework.zip` and `SHA256SUMS`
+- `manifest.json` and `manifest.sha256`
+- `inputs/assembly/` with unchanged producer evidence, original archives and dSYMs
+- `inputs/documentation/` with unchanged documentation archive, site and provenance
 - the approved publisher record, published inventory, signing log and public
   signing certificate under `inputs/`.
 
@@ -193,15 +211,12 @@ before qualification, and before promotion:
 scripts/release/candidate.rb verify --candidate /absolute/path/to/candidate
 ```
 
-Verification reads the retained bytes and verifies the signature, approved
-publisher and secure timestamp again. Original human-readable timestamp output
-remains retained provenance; locale or timezone display changes do not change
-candidate identity. Verification still requires a secure timestamp in the actual
-verified signature, the same signed bundle bytes, and approved leaf/team identity.
-A local `Signed Time=` value cannot substitute. Temporary extraction/certificate inspection
-uses an isolated temporary directory. Verification does not rebuild, sign,
-repack, rewrite manifests or repair a modified candidate. Checksums and manifest
-hashes identify bytes; approval must bind their trusted values separately.
+Verification checks the same signed bundle bytes, approved leaf certificate and
+team, and secure `Timestamp=` in the signature. Preserve the original timestamp
+display in the provenance. Locale and timezone display variations are accepted.
+The verifier reads the retained evidence and uses an isolated temporary directory
+for extraction and certificate inspection. Bind the trusted checksum and
+manifest hash values in the separate approval record.
 
 Use the signed candidate's bundle directly for binary consumer checks:
 
@@ -216,30 +231,89 @@ candidate verifier before inspecting/building a consumer. Conflicting unsigned
 assembly directories continue to use their original `provenance.json` route.
 Consumer evidence records which manifest kind supplied the source and artifact
 identity, its SHA-256, and the candidate ID/ZIP identity when applicable.
-Metadata hashes alone do not establish publisher authentication. A successful
-real signed candidate consumer run remains required when release signing access
-is available; synthetic external-tool tests do not satisfy it.
-
-Attach qualification results and maintainer approval as separate records binding
-`candidateID`, manifest SHA-256 and ZIP SHA-256. Do not append results to the
-candidate manifest or change retained documentation. A relevant source, artifact
-or documentation change requires a new preparation and applicable requalification.
-Promotion must use the exact approved ZIP, documentation output and source
-commit without rebuilding, re-signing or recompressing. Publication and live
-verification remain separate maintainer-controlled work (#28/#29). Publish the
-unchanged candidate `manifest.json` bytes as the GitHub release asset
-`UndoKit-0.2.2-manifest.json` (general form `UndoKit-<version>-manifest.json`).
-That exact asset name is the versioned documentation promotion workflow's
-release-provenance input. Changing an upload filename does not change the
-approved manifest bytes or its SHA-256; preserve both.
+Require strict signature verification and a successful consumer run with the
+real signed candidate.
 
 An output path inside the source or either original input is rejected before
 creating any directory or diagnostic file, including through symlink parents.
 Other failed attempts retain `preparation-failure.json` and any copied artifacts,
 partial signed bundle, certificate evidence and ZIP already produced. If final
 verification fails, an attempted manifest is retained as `unverified-manifest.json`.
-A failed attempt is rejected by `verify`; use a new output directory when retrying.
+`verify` rejects a failed attempt. Use a new output directory when retrying.
 Inspect and preserve original inputs and failure evidence before cleanup.
+
+## Qualify and obtain approval
+
+Record results against the exact source commit, `candidateID`, manifest and ZIP
+SHA-256, and staged documentation hashes. Include the actual toolchain,
+environment, configuration, installation route, commands and observations.
+Distinguish build coverage, runtime passes, accepted scope decisions, and open
+limitations using the [qualification policy](release-qualification.md). The 1.0
+gate requires [history and recovery](https://github.com/Folio-Suite/UndoKit/issues/88),
+[platform behavior](https://github.com/Folio-Suite/UndoKit/issues/89),
+[production scale](https://github.com/Folio-Suite/UndoKit/issues/90), and
+[consumer and documentation checks](https://github.com/Folio-Suite/UndoKit/issues/91).
+Verify upgrades on copies of the original `0.2.0` histories and verify that a
+refused upgrade leaves originals intact. Keep the qualification and approval
+records alongside the immutable candidate manifest.
+
+Obtain explicit maintainer approval binding the source, candidate ID, ZIP and
+manifest hashes and matching documentation to the qualification record. Stop if
+verification fails or a mandatory result remains open. Preserve evidence and
+resolve the failure before returning for approval. Any changed source, artifact
+or documentation input needs a new candidate, affected checks and fresh approval.
+
+## Publish the approved candidate
+
+1. Refresh the published identity inventory and reverify the approved candidate
+   and hashes. For 1.0, record publication in [R2](https://github.com/Folio-Suite/UndoKit/issues/93).
+   Create the annotated tag at the approved commit and publish the matching
+   GitHub release as a stable release (clear the prerelease designation). Keep
+   the maintainer's signed-commit practice.
+2. Publish the tagged source and examples, exact signed ZIP, `SHA256SUMS`,
+   qualification record and reviewed notes. Publish the original `manifest.json`
+   bytes under `UndoKit-<version>-manifest.json`. The published tag, version,
+   build and artifact bytes are immutable.
+3. Run `Versioned documentation` (`documentation.yml`) with `operation` set to
+   `publish-asset`, the version and the approved staging `candidate_run_id`.
+   It downloads the matching manifest and validates the original DocC artifact
+   before uploading `UndoKit-<version>-documentation.tar.gz`. This operation
+   needs the original Actions transport, which expires after 90 days. If it
+   has expired, use the [release asset packager](../scripts/documentation/release-asset.rb)
+   with the retained artifact and publicly downloaded manifest and upload the
+   verified archive under the same name as part of the approved publication.
+   See [permanent DocC assets](documentation-site.md#publish-a-permanent-release-asset).
+4. Promote the approved static DocC output to the versioned Folio Suite path
+   `/UndoKit/versions/<version>/` through the website's deployment process. The
+   legacy Pages `promote` workflow and `site.rb verify-release` require a
+   prerelease. The permanent release asset path validates artifact identity and
+   works with stable versions. Asset upload and live deployment are separate
+   operations. Move the hosted latest entry only after the matching release
+   and versioned documentation are reachable and verified.
+
+## Verify the public release and handle failures
+
+Resolve the public annotated tag to the approved commit and verify downloads
+from the published release. Compare the downloaded ZIP and manifest hashes
+against the approval record. Check the XCFramework signature against the
+approved signer and secure timestamp, and check the documentation asset's
+retained hashes against the published manifest.
+Install source and downloaded binary separately from a clean consumer. Exercise
+an edit and reopen and verify matching host state and History. Open the live
+versioned site and check installation guidance, search, symbol links, assets
+and direct refresh of a guide and a symbol deep link. Record actual results.
+For 1.0, keep [R3](https://github.com/Folio-Suite/UndoKit/issues/94) open until
+failures are resolved.
+
+If a publication step fails, stop subsequent steps and record the error, run ID
+and what is already public. Keep the previous verified documentation and latest
+entry in place. A missing asset or interrupted deployment can be retried with
+the same approved inputs after checking the public tag and any assets already
+present. Treat a duplicate upload as a cue to verify the existing bytes. Escalate
+any public identity mismatch or defective release to the maintainer. Mark a
+defective release withdrawn with its impact and paired-history recovery or
+upgrade guidance. Retain the shipped tag and artifact bytes as evidence and
+issue a newly qualified and approved version for the correction.
 
 ## Tooling checks and limits
 
@@ -247,7 +321,12 @@ Run `ruby scripts/release/candidate_test.rb`. The tests exercise the public CLI,
 retained hashes, actual ZIP creation/extraction, failure preservation and refusal
 paths using controlled filesystem/Git fixtures. Synthetic external `security`,
 `codesign`, `plutil` and `xcrun` executables isolate signing and platform inspection.
-Those tests do **not** establish an actual Apple Distribution signature, trusted
-signing access, secure timestamp service response, archive validity, consumer
-acceptance or hardware qualification. A real retained signed preparation with
-the approved publisher is still required before #25 can be completed.
+Run `ruby scripts/documentation/release_asset_test.rb` and
+`ruby scripts/documentation/tests/site_test.rb` for documentation hashing,
+binding, packaging and site checks.
+
+On 2026-12-11, the producer check passed on Xcode 27.2 (27B52) and Apple Swift
+6.4.2. The candidate, documentation asset and site tooling suites passed 15, 2
+and 16 tests respectively. Both asset tests also passed with the fixture version
+set to `1.0.0`. Actual signing, exact-candidate consumer and runtime qualification,
+and live verification require evidence at the release gates.

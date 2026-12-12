@@ -1,8 +1,0 @@
-# SPDX-FileCopyrightText: 2026 the Folio Project
-# SPDX-License-Identifier: MIT
-
-# Large raw runs remain downloadable alongside their human-readable reports.
-prototypes/storage-bakeoff/*measurements.json linguist-generated=true
-prototypes/storage-bakeoff/checks/*-results.json linguist-generated=true
-# A single space is valid context in a unified diff.
-prototypes/storage-bakeoff/*.patch whitespace=-blank-at-eol,-blank-at-eof

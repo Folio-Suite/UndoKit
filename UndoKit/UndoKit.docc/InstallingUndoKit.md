@@ -11,9 +11,8 @@ Select one dynamic runtime and resource owner per process.
 
 For a first app, choose **File > Add Package Dependencies…**, enter
 `https://github.com/Folio-Suite/UndoKit`, and add the dynamic **UndoKit** product to
-your app target. Select the source revision you intend to use and commit the
-resolved package record. For a published beta, select its immutable release
-tag; for an unqualified candidate, select its exact source commit.
+your app target. For a published release, select its immutable tag. To evaluate
+a source candidate, pin its exact commit. Commit the resolved package record.
 
 Add `import UndoKit` to your Swift sources. Xcode builds the package and its
 resource bundle; keep the matching compiled model and privacy resources when
@@ -42,8 +41,7 @@ macOS supports app embedding and deliberately host-managed shared framework
 installation. The host owns the shared location, loader paths, access and signing;
 UndoKit provides no system installer. iOS/iPadOS uses app embedding. One app-plus-
 domain-framework process must load one UndoKit image and the matching model/privacy
-resources. A source declaration, version string or successful link is insufficient
-proof of installed closure.
+resources. Verify the loaded image and bundled resources in the installed app.
 
 ## Artifacts and symbols
 
@@ -62,18 +60,18 @@ qualify a published binary's authentication.
 
 ## Current qualification boundary
 
-The development matrix is macOS 14 and iOS/iPadOS 17, with producer and initial
-consumer Xcode 27.2 build 27B52 / Apple Swift 6.4.2, Swift 6 language mode and complete
-concurrency checking. No direct Objective-C or other Apple-platform contract is
-added. Older/newer compilers require explicit qualification.
+The deployment floors are macOS 14 and iOS/iPadOS 17. The producer and initial
+consumer use Xcode 27.2 build 27B52 with Apple Swift 6.4.2, Swift 6 language mode,
+and complete concurrency checking. The supported interface is Swift on these
+platforms. Other toolchains require their own qualification.
 
 Build and simulator evidence is source/artifact-bound and does not imply
 floor-OS behavior, physical hardware, binary-distribution or release acceptance.
 Clean builds covering declared architectures satisfy CPU coverage without
 dedicated Intel execution; actual OS behavior remains a separate requirement. A
 development version label is not qualification. Use retained evidence for the exact
-selected candidate or published release. Beta updates require rebuilding/relinking
-all clients in a process; no drop-in ABI replacement is promised.
+selected candidate or published release. Rebuild and relink clients together when
+upgrading. Qualification covers the assembled runtime for the selected build.
 
 ## Topics
 

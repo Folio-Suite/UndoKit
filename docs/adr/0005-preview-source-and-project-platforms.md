@@ -3,15 +3,15 @@ SPDX-FileCopyrightText: 2026 the Folio Project
 SPDX-License-Identifier: MIT
 -->
 
-# Preview source and project platforms
+# Source and native framework platforms
 
 The accepted resolutions of [#5](https://github.com/Folio-Suite/UndoKit/issues/5)
 and [#7](https://github.com/Folio-Suite/UndoKit/issues/7) extend the independent
 Swift package and native framework project to macOS 14 (arm64 and x86_64),
 iOS/iPadOS 17 (device arm64), and separate simulator arm64/x86_64 products.
-This supersedes ADR 0004's macOS-only baseline and iOS deferral. Both routes
+Both routes
 carry their compiled Core Data model and privacy manifest and use Swift 6,
-complete concurrency checking, and producer Xcode 27.0 (27A266a)/Swift 6.4.
+complete concurrency checking and the [pinned producer](../../CONTRIBUTING.md#build-and-validation).
 
 The dynamic product and one-runtime-per-process rule remain: hosts and shared
 domain frameworks must use the same UndoKit runtime. Independent consumers

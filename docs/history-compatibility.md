@@ -48,12 +48,13 @@ model/identity validation. Hosts must explicitly close sessions.
 
 ## Migration and continuity promises
 
-The development model, `HistoryV2`, stores a whole undoable operation and its
-ordered actions together. The framework ships the original `HistoryV1` reader
-for histories written by 0.2.0. Three fetch indexes cover the operation receipt
-scan, resource ownership and resource identity. The [storage comparison](../prototypes/storage-bakeoff/core-data-schema.md#covering-the-receipt-read)
-records the reopen improvement and additional journal writes. An ordinary open
-of a V1 history reports `migrationRequired`. Core Data automatic migration and inferred mapping are disabled.
+HistoryV2 stores a whole operation with its ordered actions. Three indexes
+cover receipts, resource ownership and resource identity. The [storage comparison](https://github.com/Folio-Suite/UndoKit/blob/74005f8529a68d235c6bfc1592e3a70b29d1aa41/prototypes/storage-bakeoff/core-data-schema.md#covering-the-receipt-read)
+records the tradeoff between faster reopen and additional journal writes.
+
+The framework includes the HistoryV1 model for histories written by 0.2.0.
+An ordinary open of V1 reports `migrationRequired`. Only the host can
+authorize migration. Automatic migration and inferred mapping are disabled.
 
 Close the document's history writer and coordinate the complete history family,
 destination and host document across file presenters. Call
@@ -98,30 +99,22 @@ coordination. In iCloud Drive, that deletion syncs to other devices. Confirm the
 upgraded document is usable wherever the old copy is still needed, or preserve
 a separate copy of the matched pre-upgrade document and history first.
 
-The published `0.2.0` beta establishes the supported persisted-history baseline.
-Patches preserve public source
-compatibility and documented behavior; minor `0.x` releases may break source APIs
-with explicit migration notes. Supported histories remain usable directly or
-through supported structural migration, subject to host codecs and resources.
+## Compatibility guarantees
 
-From `1.0.0`, breaking public APIs or persisted-history compatibility requires a
-major release. Within a major release, supported old stores and callers continue
-to work. Minor schema additions must be additive and non-critical: absence must
-leave existing semantics, acceptance, and recovery intact. Older readers are not
-promised access to newer stores.
+Supported histories start with `0.2.0`. Within 1.x, existing callers and
+supported histories must continue to work. Minor schema additions must
+preserve the meaning, acceptance and recovery of older data even when new
+fields are absent. See the [support policy](support.md) for release scope.
 
-A major release must provide a supported forward migration or documented staged
-upgrade route for supported stores, including the qualified-preview-to-`1.0.0`
-transition. Supported migration requires explicit host permission, a recoverable
-original and a validated replacement. The host may grant permission under its
-own upgrade policy.
+A breaking change requires a major release and a supported forward migration
+or staged upgrade path. This includes the upgrade from the beta. Keep the
+original recoverable and validate its replacement. A format mismatch never
+authorizes clearing history or resetting a generation.
 
-There is no downgrade guarantee. Restoring an older application may require a
-coherent pre-upgrade copy of both host state and history. A format mismatch never
-authorizes clearing history or resetting a generation. Structural migration does
-not rewrite opaque host payload meaning. Hosts retain required codecs, resources,
-semantic validation, authoritative receipts, and recovery evidence. History-store
-migration is not a distributed atomic transaction with host data.
+Older readers may refuse newer stores. Restore the matched pre-upgrade
+copy to downgrade. UndoKit migrates the structure of history independently
+of the document. The host still supplies the original codecs, resources,
+semantic validation, authoritative receipts and recovery evidence.
 
 ## Verifying a 0.2.0 upgrade
 
@@ -137,7 +130,7 @@ fresh process. [Fixture provenance and reproduction](../scripts/migration/README
 
 A live iCloud Drive check transferred a newly created history and a migrated
 0.2.0 history from Mac to iPhone and back. Each device verified document receipts
-and refused a deliberately mismatched pair. [Live iCloud qualification](diagnostics/2026-12-11-history-v2-icloud.md)
+and refused a deliberately mismatched pair. [iCloud Drive handoff evidence](diagnostics/2026-12-11-history-v2-icloud.md)
 
 In a separate test, both devices published divergent edits from the same base.
 iCloud briefly supplied one device's note with the other's history. UndoKit

@@ -20,26 +20,31 @@ let binding = try await attachment.bindAppKit(
     localEditors: [controller.scratchEditor])
 ```
 
-Supply `attachment.undoManager` through the normal window/document/responder
-provider. Keep the attachment and binding in the presentation owner. Standard Edit
-menu actions and keyboard commands retain native routing; no alternate text-input
-system is needed. Binding callbacks weakly retain their presentation owner.
+Supply `attachment.undoManager` through the normal window, document, or responder
+provider. The window owner retains its editors, attachment, and binding. Standard
+Edit menu actions and keyboard commands use the native responder chain.
 
-AppKit's text editor and text storage register against the supplied facade. Exact
-recognized targets forward to a dedicated native live manager. Event grouping,
-coalescing, selection, marked text and native notifications stay in AppKit. This
-mechanical distinction from UIKit is intentional; transaction policy is shared.
+Registrations targeting the bound editor or its text storage go to a dedicated
+live manager. AppKit still owns event grouping, coalescing, selection, and marked
+text. Use typed Commands for application edits so those edits enter durable history.
 
-Live Undo/Redo remains on that live stack, even when Undo reaches the original
-baseline. Commit or a supported focus boundary settles the field transaction through
-the session FIFO. Durable Undo/Redo first settles the preceding live transaction.
-A rejected prerequisite never falls through to an older group. Scratch editors
-remain local and never borrow durable document history when empty.
+Live Undo/Redo uses that stack even when Undo reaches the original value and
+only Redo is available. Scratch focus stays on the scratch editor's own stack,
+including when it is empty.
 
-While durable work waits or executes, new editing is blocked. Existing composition
-can finish without forced unmarking. An accepted receipt can precede failed
-refresh; observe session status before re-enabling controls. Unknown registrations
-remain retained and block the integration until explicitly reconciled.
+Commit, editing end, and focus entering another bound editor request settlement
+through the session's ordered queue. A submitted semantic Command or explicit
+document Undo/Redo first settles the live transaction. Rejection or uncertainty
+stops that dependent request. A SwiftUI remount can suppress its editing-end
+notification as a settlement boundary.
+
+Await `binding.commit()` for a submission result. It returns a busy result
+while a bound editor has marked text. The synchronous `binding.requestCommit()`
+can defer settlement until composition finishes. For responder operations that
+already queued work, `binding.waitForOperations()` waits for those requests.
+An accepted receipt can precede a failed refresh. Check session status before
+re-enabling editing. Unknown registrations block the integration until the host
+has reconciled their effects and certified that their callbacks can be released.
 
 Presentation detach releases its bindings while the application collection retains
 the session and recovery evidence. Close the session only at the domain ownership

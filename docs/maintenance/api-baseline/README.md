@@ -35,8 +35,9 @@ Compared with the pre-C1 macOS graph, the inventory removes the twelve
 generated Core Data aliases and adds `.noChange` to `HistoryResult` and
 `HistorySubmissionResult`. See [caller migration examples](../../../UndoKit/UndoKit.docc/FirstUndoGroup.md#moving-a-beta-host-to-10)
 for exhaustive switches, Foundation replacements and reader registration.
-The [naming review](../2026-12-11-naming-and-localization.md) keeps focus-aware
-controls separate from pre-settlement transaction eligibility.
+Validate focused editor commands against the manager handling the action.
+The session reports combined availability, and its transaction snapshot
+only describes engine eligibility. See [native routing](../../native-routing-contract.md).
 
 A beta host that previously treated every non-acceptance as a refusal
 can now distinguish a no-op. For example, when choosing a status message

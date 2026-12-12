@@ -5,15 +5,14 @@ SPDX-License-Identifier: MIT
 
 # UndoKit
 
-Durable application history for Swift apps on macOS, iPhone and iPad. Hosts keep
-native live typing Undo/Redo while explicit editing transactions become persistent
-Undo Groups. History survives reopening; the app owns domain meaning and its
-primary data.
+UndoKit gives Swift apps persistent Undo and Redo on Mac, iPhone and iPad.
+A user can undo individual keystrokes in an active editor, commit an edit,
+then close and reopen the document and undo the entire edit.
+Your app keeps its data model and decides what each edit means.
 
-This checkout documents the [frozen 1.0 source API](docs/maintenance/api-baseline/README.md).
-For the published [0.2.2 beta](https://github.com/Folio-Suite/UndoKit/releases/tag/0.2.2),
-use the [matching guides](https://foliosuite.dev/UndoKit/versions/0.2.2/documentation/undokit/).
-The 1.0 release still awaits qualification.
+This checkout targets the [1.0 API](docs/maintenance/api-baseline/README.md).
+Qualification is in progress. For the published [0.2.2 beta](https://github.com/Folio-Suite/UndoKit/releases/tag/0.2.2),
+use the [versioned guides](https://foliosuite.dev/UndoKit/versions/0.2.2/documentation/undokit/).
 
 ## Try it in a small app
 
@@ -39,16 +38,16 @@ from UndoKit's history database.
 ## Integrate your own document
 
 1. [Add the dynamic UndoKit product](docs/installation.md) to your app. The source
-   package is the simplest starting route; native-project and XCFramework routes
+   package is the simplest starting route. Native-project and XCFramework routes
    are also supported.
 2. [Open one shared session and submit a typed edit](UndoKit/UndoKit.docc/FirstUndoGroup.md).
-   Keep `HistorySessions` in your app owner; share a `HistorySession` across windows
+   Keep `HistorySessions` in your app owner. Share a `HistorySession` across windows
    displaying the same document. Give each presentation its own attachment.
 3. Bind your native editor and supply the attachment's UndoManager through the
    platform's normal responder route. In SwiftUI, retain the native editor/binding
    outside transient view values and present it with `NativeHistorySwiftUIEditor`.
 4. [Connect your model and receipts](UndoKit/UndoKit.docc/Integration/HostingYourModel.md).
-   Declare each operation once; call sites submit typed values. Your host commits
+   Declare each operation once and submit typed values at the call site. Your host commits
    complete group effects and authoritative receipts atomically in its own store.
 5. [Localize group names](Examples/DurableNotes/README.md#naming-accepted-groups)
    in the host. Keep stable keys in history and resolve them in the user's language.
@@ -57,7 +56,7 @@ from UndoKit's history database.
 
 UndoKit handles ordering, history persistence, native draft settlement and recovery.
 Your app retains its model and validates what an edit means. Closing a window
-releases its attachment; closing the document explicitly closes its shared session.
+requires detaching that window. Close the shared session when the document closes.
 
 Upgrading from a beta? Review the [caller changes](UndoKit/UndoKit.docc/FirstUndoGroup.md#moving-a-beta-host-to-10)
 and [history compatibility policy](docs/history-compatibility.md) before opening
@@ -83,16 +82,14 @@ content from opaque payloads without the host's codecs and resources.
 | iOS/iPadOS device | 17 | arm64 |
 | iOS/iPadOS Simulator | 17 | arm64, x86_64; separate device variant |
 
-Producer and initial consumer tooling: **Xcode 27.2 (27B52), Apple Swift 6.4.2,
-Swift 6 mode and complete concurrency checking**. These are development
-requirements. Exact tested environments and unqualified cases belong to each
-candidate's evidence; the matrix alone is not runtime qualification. Direct
-Objective-C and other Apple platforms are outside this contract.
+Build with **Xcode 27.2 (27B52) and Apple Swift 6.4.2**, in Swift 6 mode
+with complete concurrency checking. The table lists build targets. Check
+the selected release’s evidence for tested environments. Direct Objective-C
+use and other Apple platforms are outside the supported matrix.
 
-Beta updates require rebuilding/relinking every client in a process against
-one selected UndoKit version and supply route. No drop-in ABI replacement or
-blanket compiler compatibility is promised. See [binary integration](docs/binary-distribution.md)
-for resources, signing and bundled exact-build dSYMs.
+Use one UndoKit runtime per process. When upgrading, rebuild the app and its
+frameworks against the same version. See [binary integration](docs/binary-distribution.md)
+for resources, signing and matching dSYMs.
 
 ## Build and verify
 
@@ -118,7 +115,7 @@ reports distinguish full workloads, simulator smoke and physical measurements.
 
 There is no promised migration from `0.1.0` or experimental stores. Unsupported
 stores are preserved and refused. The published `0.2.0` baseline establishes the
-supported persisted-history contract. This development version upgrades that
+supported persisted-history contract. UndoKit 1.0 upgrades that
 format explicitly, validates the replacement and automatically archives the old
 history. See the [migration and recovery instructions](docs/history-compatibility.md#migration-and-continuity-promises)
 and [when to delete the retired archive](docs/history-compatibility.md#when-to-delete-a-retired-archive).
@@ -129,8 +126,13 @@ Never post real host databases, user content or raw payloads. Follow
 [SECURITY.md](SECURITY.md) for private vulnerability reporting. See the
 [support policy](docs/support.md) for maintenance scope and upgrade guidance.
 
-UndoKit originated in Folio and is maintained independently. See
-[provenance](UPSTREAM.md), the [domain glossary](CONTEXT.md),
-[accepted architecture decisions](docs/adr/0004-independent-source-package.md),
-[historical design evidence](docs/imported-design/README.md) and the
-[MIT license](LICENSE). Historical proofs do not qualify the production release.
+## Find your way around
+
+- **App developers** can follow the [integration guides](docs/README.md#integrate-undokit)
+  and the [DocC catalog](UndoKit/UndoKit.docc/UndoKit.md).
+- **Contributors** can start with the [domain glossary](CONTEXT.md),
+  [implementation guide](docs/README.md#work-on-the-framework) and [contribution guide](CONTRIBUTING.md).
+- **Release maintainers** can follow the [qualification and distribution steps](docs/README.md#qualify-a-release).
+
+UndoKit originated in Folio and is maintained independently under the
+[MIT license](LICENSE). See [source provenance](UPSTREAM.md).

@@ -13,36 +13,30 @@ should retain their finer live-editing Undo for immediate use where supported,
 without requiring those micro-edits to be serialized or recreated after reopen.
 
 The framework owns binding lifecycle, draft journaling, admission, settlement,
-recovery and cleanup; hosts supply domain meaning, authoritative outcomes,
+recovery and cleanup. Hosts supply domain meaning, authoritative outcomes,
 draft mapping and application presentation policy. Marked-text composition
-prevents settlement and must be preserved, never forcibly committed. A durable
-Undo of an unsettled draft accepts that draft before reversing its group;
-rejection or uncertainty stops that invocation.
+must be allowed to finish before settlement. A durable Undo of an unsettled
+draft accepts that draft before reversing its group. Rejection or uncertainty
+stops that invocation.
 
-This revises the UIKit persisted typing-coalescing requirement in the
-[native-routing contract](../native-routing-contract.md), while preserving
-native editing, selection, composition and native command presentation. The
-26.5 probe proved that software-keyboard assistant Undo/Redo reaches a supplied
-manager, but typing did not register directly in that replacement manager.
-A refined getter-only adapter exposes the control's original manager and returns
-a facade that routes open-transaction Undo/Redo to it. Real software-keyboard
-typing and assistant Undo/Redo reversed and reapplied `Alpha`, including local
-Redo after returning to the baseline. Explicit rejection preserved that history;
-explicit acceptance cleared only the known original stack with focus intact,
-then assistant Undo reached a seeded counter. Manager exhaustion and value
-equality were never transaction boundaries.
+The historical iPadOS 26.5 probe established that keyboard assistant Undo/Redo
+reaches a supplied manager, while typing records its live operations in the
+original manager. The getter-only adapter exposes the original manager and
+returns a facade that routes open-transaction Undo/Redo to it. This preserves
+live Redo at the original value and keeps selection, marked text, and native
+command presentation with UIKit. Persisted groups follow the framework's
+[native-routing contract](../native-routing-contract.md).
 
-That probe used source SHA256
-`d406f7ab97d726d92f5fc4142d2fd527812c0f798edd1a1b494d027539fad85e`,
-runtime run `71C336EF-4B86-452C-931F-67FBF4265563`, and the standalone
-`NativeRoutingLive26` app on iPadOS 26.5. Local source/runtime evidence is retained
-at `/Users/ctwelve/Developer/UndoKit/build/Diagnostics/UIKit-Live-Undo-26_5-2026-10-12`.
-The synchronous counter establishes routing, not persistence, asynchronous
-acceptance, hardware shortcuts, or physical IME qualification.
-The supported binding must establish
-how local callbacks and durable groups coexist, retire only known local work
-after authoritative acceptance, and state any remaining native limitations.
-No idle-timer approximation or private typing-stack serialization is adopted.
+The probe covered live routing using a synchronous counter. The installed
+[UIKit example](../../Examples/DurableNotes/UIKit/README.md) exercises
+durable acceptance and recovery in the current binding. The design retires
+known local work after authoritative acceptance and retains unknown callbacks
+for host review.
+
+The current UIKit binding requests settlement on entry to a different bound
+editor, explicit commit, or semantic work. Editing end alone can leave an open
+draft. Hosts that require a standalone editing-end commit can use the explicit
+settlement API. See the [UIKit binding guide](../uikit-history-binding.md).
 
 ## AppKit extension
 

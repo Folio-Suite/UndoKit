@@ -5,12 +5,11 @@ SPDX-License-Identifier: MIT
 
 # Release qualification
 
-The maintainer-approved [2026-10-15 amendment](https://github.com/Folio-Suite/UndoKit/issues/57)
-and [ADR 0008](adr/0008-os-behavioral-qualification.md) distinguish CPU build
-coverage from OS behavioral execution. They replace the blanket Intel/physical
-hardware procurement requirements in the earlier [platform](https://github.com/Folio-Suite/UndoKit/issues/5)
-and [acceptance](https://github.com/Folio-Suite/UndoKit/issues/8) resolutions.
-Historical reports retain their original measured meaning.
+Use the same candidate for history recovery, platform behavior, production
+scale and distribution checks. [ADR 0008](adr/0008-os-behavioral-qualification.md)
+and [the approved amendment](https://github.com/Folio-Suite/UndoKit/issues/57)
+distinguish architecture coverage from operating system behavior. Keep measured
+results and policy exceptions separate.
 
 ## Architecture acceptance
 
@@ -32,13 +31,10 @@ binary/dSYM UUID pairing.
 Run the applicable production suite on the declared floor and selected current
 macOS and iOS/iPadOS runtimes. CI runners, simulators, VMs or hardware may provide
 that execution; record exact OS/build and toolchain versions and cover iPhone/iPad
-native differences where relevant. Missing OS execution remains open. The
-environment inventory still tracks OS access and specific physical questions.
+native differences where relevant. Missing OS execution remains open. Record
+the available runtimes and any behavior that still needs a physical device.
 
-For the `0.2.0` first beta only, the [iPad 26.x substitution record](diagnostics/2026-10-17-first-beta-ipad-qualification.md)
-documents the maintainer's 17 October 2026 direction and the unresolved 27 gap.
-
-Keep the existing public seams: production APIs with durable host state and
+Exercise production APIs with durable host state and
 authoritative receipts, installed independent consumers, and source-bound
 artifact/documentation checks. Retain Debug/Release coverage where applicable;
 Debug-only failure injection does not become a Release requirement. Retain:
@@ -87,8 +83,11 @@ environment. Historical prototypes do not qualify current production behavior.
 
 Signing, archive/export/launch, useful symbolication, compiled examples,
 DocC/link/license checks, hosted documentation and exact candidate approval remain
-separate gates. Abrupt termination remains unqualified. This policy does not
-authorize publication.
+separate gates. The [macOS interruption tests](../UndoKitTests/HistoryTransactionCrashTests.swift)
+exercise specific process exits during preparation and after host acceptance.
+Record them on the selected revision. Power loss, mobile suspension and other
+interruption points require their own evidence. Publication requires separate
+approval.
 
 Keep candidate bytes/manifests unchanged. Qualification-relevant source or release
 documentation changes require a new candidate identity and applicable requalification.

@@ -90,14 +90,29 @@ preview](docs/documentation-site.md) for DocC builds and evidence limits.
 
 ## Versioning and dependencies
 
-The source package begins at `0.1.0` with independent release tags. Consumer
-requirements follow the consumer's stage: development allows updates within the
-selected major version (including across minor versions during `0.x`); beta
-allows updates within the selected minor version; release engineering requires
-an exact version. Commit resolved dependency records at every stage. Stage
-transitions are deliberate and are not inferred from UndoKit's version number.
-Pre-alpha API and storage compatibility remain bounded by the documented
-contracts; a dependency range is not a promise of persisted-format migration.
+Consumers in development may track compatible releases within a major version.
+Beta consumers stay within a minor version. Pin an exact version for release
+engineering and commit the resolved dependencies at every stage. See the
+[support policy](docs/support.md) for source and history compatibility.
+
+Before changing a public declaration, read the [API review procedure](docs/maintenance/api-baseline/README.md).
+The public API check compares Swift declarations and relationships. Review behavior,
+documentation, default values and compatibility with existing histories separately.
+
+## Documentation changes
+
+Write a DocC summary for each public declaration. Explain what callers need to
+know before invoking an operation and what can still happen if it fails. Cover
+ownership, isolation, cancellation, retry identity, side effects and resource
+lifetimes where applicable. Put shared contracts on protocol requirements.
+Describe any extra restrictions where the implementation introduces them.
+
+Use implementation comments to explain decisions that are easy to reverse by
+mistake. For example, the two saves before host delivery tell a later process
+whether it can cancel preparation or must ask the host for an outcome. Link
+to the [domain glossary](CONTEXT.md) and [guides](docs/README.md) for vocabulary
+and longer explanations. Follow the [DocC checks](docs/documentation-site.md)
+for both platforms.
 
 ## Licensing
 

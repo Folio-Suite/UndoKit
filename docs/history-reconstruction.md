@@ -76,21 +76,3 @@ For current measurements, follow the [production scale protocol](production-scal
 The Mac runner uses a durable host and checks reopen in fresh processes. The
 bounded 100-group package test checks reopen in the same process. Its CI run
 does not qualify the 10,000-group workload.
-
-### Measured production-engine case
-
-On 2026-09-30, the maintainer’s Mac completed the guarded 10,000-group Release
-run with a process-local host at `25e7bbd279e57bfea0d367616b7b0526aebed143`.
-
-| Phase | Result |
-| --- | --- |
-| Fixture construction | 10,000 accepted groups in 320.25 seconds |
-| Far-back read | 9,999 transitions in 1.735 seconds, reconstructed state verified |
-| Divergent read | 101 transitions in 0.019 seconds, displaced state verified |
-| Overall including build | 341.64 seconds |
-| Peak sampled descendant RSS | 733,822,976 bytes |
-| Peak sampled owned footprint | 128,012,288 bytes |
-
-The later lifecycle rebase changes failure handling and closure; its functional
-suite is rerun separately. This case does not qualify 100,000 production groups,
-large payloads, host database throughput, or document UI responsiveness.

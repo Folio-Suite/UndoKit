@@ -7,60 +7,61 @@ SPDX-License-Identifier: MIT
 
 Ordinary editing uses a `HistoryOperation<Command>` declaration and a session-bound
 `HistoryCommands<Command>` handle. The declaration binds the actual handler,
-stable family, current Command/effect codecs and canonical Intent Fingerprint.
-Define these facts once during host setup; call sites submit typed values or
-atomic groups. There is no mandatory checkpoint-state codec.
+stable family, current Command and effect codecs, and canonical Intent
+Fingerprint. Define it once during host setup. Editing code submits typed
+values or atomic groups. Checkpoint-state encoding is a separate capability.
 
-`HistoryOperationHandler` keeps execution on its actor.
-`MainActorHistoryOperationHandler` supports Cocoa domain models. The host owns
-validation, semantic no-ops, all-or-none group effects, authoritative receipts,
-compensation, resource references and restoration meaning. Outcomes must name the
-complete delivered member sequence. A mixed-family atomic executor requires a
-matching authoritative outcome lookup; independent successful callbacks cannot
-prove atomicity.
+`HistoryOperationHandler` keeps delivery on its actor.
+`MainActorHistoryOperationHandler` handles main-actor-owned data such as Cocoa
+document models. The host owns validation, semantic no-ops, all-or-none group
+effects, authoritative receipts, compensation, resource references and
+restoration meaning. Commit the complete accepted effect and token-bound
+receipt atomically. Return accepted effects in delivered member order.
+Mixed-family work requires paired callbacks for whole-group atomic execution
+and authoritative lookup by token. See
+[Connect your own model](../UndoKit/UndoKit.docc/Integration/HostingYourModel.md).
 
 ## Admission and stable intent
 
-Ordinary Command values are transferable. A declaration's capture function freezes
-intent synchronously before encoding can suspend; the host must explicitly copy
-mutable reference content where necessary. Sendable conformance alone does not
-make a Command immutable. Codecs run on the registered handler's actor.
+Ordinary Command values are transferable. A declaration's capture function
+runs synchronously before encoding can suspend. Copy mutable reference content
+there so the encoded group represents the submitted intent. Codecs and
+fingerprint construction run on the registered handler's actor.
 
-The shared transaction owner reserves FIFO position and generation before async
-encoding. Capacity counts encoding reservations. Cancellation, closure and
-uncertainty terminalize waiting slots exactly once; late encoding cannot revive
-them. Handles bind the actual registration, session epoch and History Generation.
-A retired handle cannot target a replacement session or silently adopt its current
-generation.
+The session reserves FIFO position and generation before async encoding.
+Capacity counts encoding reservations. Cancellation, closure and uncertainty
+can finish a waiting request before its encoder completes. Handles bind the
+actual registration, session epoch and History Generation. Reacquire them when
+reopening a session or after the generation changes.
 
-`HistorySubmissionResult` distinguishes unexecuted requests from delivered unresolved
-work. An uncertain active operation stops queued followers explicitly. Recovery
-consults original evidence and never automatically replays those followers.
+`HistorySubmissionResult` distinguishes unexecuted requests from unresolved work
+whose effects may have reached the host. An uncertain operation stops further
+delivery and waiting requests return as unexecuted. Recovery consults evidence
+for the original identity. Submit still-needed changes as fresh intent after
+recovery.
 
 ## Actor-local advanced access
 
-For non-Sendable domain values, declare `HistoryLocalOperation<Handler>` and obtain
-a `HistoryLocalCommands<Handler>` handle. Invoke submission on that exact handler.
-Canonical fingerprint and encoded bytes are captured synchronously on the owning
-actor before the first suspension; only encoded values cross into the session.
-This path uses the same admission owner and generation fences. It does not expose
-an engine underneath an active ordinary session.
+For non-Sendable domain values, declare `HistoryLocalOperation<Handler>` and
+obtain a `HistoryLocalCommands<Handler>` handle. Invoke submission on that exact
+handler. The fingerprint and encoded bytes are captured synchronously on the
+owning actor. The resulting Command enters the same session queue and is
+checked against the bound History Generation at admission.
 
 ## Codecs and checkpoints
 
-Codec identity and configuration are embedded with stored payloads. Current codec
-versions and settings must match during delivery and inverse decoding. Unsupported
-representations fail explicitly without mutating their bytes. This pre-release
-interface has no old registration API, compatibility wrapper or legacy decoder
-list.
+Each encoded Command or effect carries the family, schema version and codec
+identity and settings. Delivery and inverse decoding require compatible values.
+Keep those stable when reopening existing history. Unsupported representations
+fail explicitly and their stored bytes are preserved.
 
-Checkpoint and reconstruction support is separate from ordinary Command setup.
-Hosts encode coherent historical state and interpret it using their declared
-codecs, then use focused advanced reading/retention capabilities. A retained state
-read does not restore live domain state. Restoration is a new host-validated
-Command with explicit provenance.
+Hosts encode coherent Historical States and interpret them using their
+declared codecs, then use the session's advanced reading and retention
+capabilities. Reading a retained state leaves live state in place. Restoration
+is a new host-validated Command with explicit provenance.
+See the [reconstruction guide](history-reconstruction.md).
 
-For fully opaque integrations, `HistoryHost`, `HistoryStore` and `HistoryEngine`
-remain the lower-level boundary. Opening another owner for a session's working
-scope is a conflict. Native field settlement, ordinary typed submission and
-session advanced mutations all respect the existing owner and its fences.
+A deliberately opaque integration uses `HistoryHost`, `HistoryStore` and
+`HistoryEngine` directly. An application using a shared History Session uses
+its advanced capability to perform lower-level operations through the same
+owner. See the [shared session interface](session-interface-design.md).

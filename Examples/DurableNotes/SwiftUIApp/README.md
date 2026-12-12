@@ -32,10 +32,11 @@ registry. Never reset a document by deleting only its host state or history.
 Type `Alpha` in Body, use standard Cmd-Z/Shift-Cmd-Z and inspect the real Edit
 menu at the baseline. No durable application is delivered for these live steps.
 **Rebuild SwiftUI editor views** forces `.id` reconstruction; the same editor,
-selection and live manager survive. **Commit typing** settles one durable group;
-subsequent native Undo/Redo uses durable history. **Apply grouped example** changes
-both note fields in one group. The local scratch editor retains isolated native
-Undo and an empty stack never falls through to the document's history.
+selection and live manager survive. **Commit typing** requests one durable group.
+After acceptance and refresh, native Undo/Redo uses durable history. Editing end,
+focus entering another bound editor, and semantic requests can also settle a
+draft. **Apply grouped example** changes both note fields in one group. The
+focused scratch editor keeps its own Undo route even when its stack is empty.
 
 The recovery, marked-text, delayed-outcome, rejection and close/reopen buttons
 follow the AppKit example's observation sequence. Debug additionally demonstrates
@@ -58,17 +59,7 @@ with actual `NSHostingView` content. Its retained `NativeReport.json` records na
 control/responder observations, real SwiftUI identity reconstruction, independent
 host receipts/reopen, runtime architecture and loaded embedded UndoKit identity.
 Weak teardown tests dispose a real SwiftUI host while blocked recovery retains
-unknown registration evidence. Programmatic `NSTextInputClient` composition is
-separate from human input-source/IME qualification; actual keyboard/menu review
-is reported separately from responder API checks. Floor macOS, Intel, publisher
-signing, binary distribution and forced termination remain unqualified.
-
-Historical evidence from before this shared-session migration: on 2026-10-15, the selected arm64 Mac running macOS 27.0.1 (26A434), Xcode
-27.0 (27A266a) and Swift 6.4 passed Debug (18 Notes tests) and Release (17),
-plus both installed native harnesses. Retained evidence is under the shared
-`Evidence/DurableNotesSwiftUI` root, runs `20261015T175732Z-6fd29e` (Debug)
-and `20261015T175807Z-214e28` (Release). Historical Setup commands use the runner's
-original `run-durable-notes-swiftui.rb` name; it was subsequently renamed with
-`-macos` to coexist with the independent iOS runner. This rename changes no
-runtime source. Actual keyboard/menu observations remain separate from these
-programmatic native reports.
+unknown registration evidence. The installed composition checks use programmatic
+`NSTextInputClient` marked text. See the
+[release qualification policy](../../../docs/release-qualification.md) for
+broader OS, input, and distribution coverage.

@@ -25,12 +25,11 @@ The accepted contracts are [binary installation](https://github.com/Folio-Suite/
 [public onboarding](https://github.com/Folio-Suite/UndoKit/issues/10#issuecomment-6104631432).
 Qualification remains governed by [the acceptance gates](https://github.com/Folio-Suite/UndoKit/issues/8).
 
-On 2026-12-11, the maintainer advanced the producer to Xcode 27.2
-(27B52) with Apple Swift 6.4.2 (`swiftlang-6.4.2.1.9`). The embedded
-and standalone clang builds are both `2100.4.1.1`. This supersedes the
-October Xcode 27.1 pin for new candidates. Historical reports and retained
-candidates keep their original toolchain identities. Changes to the producer,
-framework and documentation require a fresh candidate and requalification.
+Use Xcode 27.2 (27B52) and Apple Swift 6.4.2 (`swiftlang-6.4.2.1.9`).
+Both the embedded and standalone clang builds are `2100.4.1.1`.
+Check the toolchain against the selected checkout with
+`ruby scripts/check-toolchain.rb`. If the source, producer or documentation
+changes, assemble a new candidate and repeat the affected checks.
 
 ## Choose the version and write release notes
 
@@ -68,6 +67,8 @@ does not establish those results. If revised release documentation affects
 qualification, prepare a new candidate rather than changing retained bytes.
 
 Select an exact clean source commit containing the intended release changes.
+For [1.0 assembly](https://github.com/Folio-Suite/UndoKit/issues/87), verify
+that CI passed on that SHA. Retain the run ID with the evidence.
 Use the pinned Xcode 27.2 (27B52), Apple Swift 6.4.2 producer. The commands below
 use `1.0.0` as the example. Supply the selected build after refreshing the inventory.
 
@@ -75,7 +76,9 @@ Prepare these inputs outside the source checkout:
 
 - The retained output directory from `scripts/assemble-xcframework.rb`, including
   `provenance.json`, all three original `.xcarchive` outputs and original dSYMs,
-  and the unsigned `UndoKit.xcframework`. Keep that entire directory unchanged.
+  and the unsigned `UndoKit.xcframework`. Keep the entire directory unchanged at its original path through preparation.
+  The producer can record absolute archive paths. The verifier checks that each
+  resolves inside the supplied assembly directory.
 - A release documentation artifact from `scripts/documentation/site.rb` (#22):
   `manifest.json`, `producer.json`, `archive/` and `site/`. It must describe
   `1.0.0`, the same clean source commit and pinned Xcode/Swift producer, channel `release`,

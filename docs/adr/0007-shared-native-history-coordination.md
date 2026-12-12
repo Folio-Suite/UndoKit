@@ -49,28 +49,11 @@ support for keeping an arbitrary existing manager instance would require a
 separately proven advanced adapter.
 
 Preserve the live/durable behavior established by
-[ADR 0006](0006-uikit-live-and-durable-undo.md). An isolated native-method AppKit
-experiment on macOS 27.0.1 passed 17 checks: when the window exposes the facade,
-the text view's original manager can resolve to that same facade. A delegate can
-supply a separate live manager, but native text registrations still enter the
-facade and need AppKit forwarding. This supports a small platform adapter and
-does not justify replacing the existing dedicated live stack. The experiment
-does not qualify real typing, composition, durable acceptance or other OS
-versions. Platform differences survive where native evidence requires them,
-rather than cause duplicated coordination logic.
+[ADR 0006](0006-uikit-live-and-durable-undo.md). Use the
+[session design](../session-interface-design.md) for the current ownership
+and admission rules. AppKit and UIKit share the decision to settle an edit,
+while platform adapters own their responder chains and text input callbacks.
 
-This is greenfield work. The maintainer waives backward compatibility for public
-declarations and pre-release persisted formats, including draft journals. Do not
-add legacy adapters, older-format readers or migration paths for this refactor;
-Folio and KitchenMemory will conform after the design stabilizes. Current-format
-durability and recovery remain required. Retain deliberate lower-level integration
-access. Organize `Interface/` by supported access path, with genuinely shared
-contracts at its root. The ordinary module owns framework storage, journals,
-queueing and lifecycle coordination; host adapters retain domain ownership,
-atomic outcome evidence and application policy. Concrete declaration spelling
-and internal mechanics are implementation choices, constrained by this decision
-and the [session interface design](../session-interface-design.md).
-
-This records the accepted architecture, not a completed implementation.
-Host-authoritative outcomes, actor isolation and the existing durable acceptance
-and recovery guarantees remain required.
+The original decision applied to a pre-release refactor. Changes to public
+declarations and persisted formats now follow the [support policy](../support.md)
+and [migration contract](../history-compatibility.md).

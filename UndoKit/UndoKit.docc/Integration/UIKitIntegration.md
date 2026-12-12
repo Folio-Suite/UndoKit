@@ -60,12 +60,14 @@ change the document.
 
 ## Commit, background and reopen
 
-An explicit Save/Commit action can await `binding.commit()`. Inspect the result
-and session status before proceeding. Native editing-end boundaries also settle
-complete drafts. A submitted semantic operation uses the same shared session.
+Use `await binding.commit()` for a Save or Commit action, then inspect the result
+and session status before proceeding. When another editor bound to the same session
+begins editing, its focus boundary can queue settlement of the preceding draft.
+Losing focus from the same text view alone can leave that draft live. Use explicit
+commit when your UI needs a definite settlement result regardless of focus.
 
-Backgrounding and protected-data changes are ownership events, not permission
-to discard a pending effect. Stop admitting new UI work, give in-flight work a
+On backgrounding or loss of protected-data access, preserve pending effects.
+Stop admitting new UI work, give in-flight work a
 bounded background opportunity to reach a recoverable boundary, and retain a
 blocked owner if closure cannot finish. On return, close that owner successfully
 before reacquiring returned storage with `.existing`.

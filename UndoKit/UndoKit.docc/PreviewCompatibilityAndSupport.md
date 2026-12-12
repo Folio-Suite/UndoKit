@@ -1,36 +1,32 @@
-# Beta compatibility and support
+# Compatibility and support
 
 <!--
 SPDX-FileCopyrightText: 2026 the Folio Project
 SPDX-License-Identifier: MIT
 -->
 
-Distinguish intended support, actual qualification and published identity.
+Check the supported history upgrade, the version you use, and its qualification.
 
 ## Beta promises
 
-The published 0.2.0 beta establishes the supported history baseline.
-Version 0.2.2 shipped the native action name resolver. This checkout
-documents the 1.0 source API while release qualification remains pending.
-No migration from tagged 0.1.0 or experimental stores
-is promised. Unsupported history is preserved and refused.
+The published 0.2.0 history format is the supported upgrade baseline. Tagged
+0.1.0 and experimental stores are outside that migration contract. Opening an
+unsupported format refuses the store and preserves its history.
 
-After the qualified beta, patches preserve public source compatibility and
-documented behavior; minor 0.x releases may change APIs with migration guidance.
-Supported retained histories remain usable directly or through supported
-structural migration, subject to the host's retained codecs/resources. From 1.0,
-public API or persisted-compatibility breaks require a major release, with a
-supported forward migration or documented staged upgrade for supported stores.
-There is no downgrade guarantee or promise that older readers open newer stores.
+From 1.0, public API or persisted-compatibility breaks require a major release
+with a supported forward migration or documented staged upgrade. Forward
+compatibility for supported retained History depends on the host preserving the
+codecs and resources needed to interpret it. The supported path is forward. For
+rollback, keep matching copies of the original history, host data, and resources.
 
-In this development version, opening a 0.2.0 history reports
-`migrationRequired`. Close writers, coordinate the history and its host document,
-then call `HistoryStore.migrate(from:to:workingIdentity:)` with a new destination.
-UndoKit validates and publishes the replacement, then retires the original
-SQLite family to the source filename with `.retired` appended. Retry with the
-same paths after interruption. Open the destination with the document's existing
-receipts before accepting edits. The host retains its document format, codecs
-and resources.
+Opening a 0.2.0 store with the 1.0 source reports `migrationRequired`. Close writers,
+coordinate both history paths and the host document, then call
+``HistoryStore/migrate(from:to:workingIdentity:)`` with a new destination. UndoKit
+validates and publishes the converted store before retiring the original SQLite
+family to the source filename with `.retired` appended. An interruption can leave a
+valid destination with retirement pending. Retry with the same paths and working
+identity. Reopen with the document's existing receipts before accepting edits.
+The host retains responsibility for its document format, codecs, and resources.
 
 ### Cleaning up after migration
 
@@ -46,18 +42,14 @@ synced devices. Future launches should open the new history directly.
 
 ## Release identity and evidence
 
-A published release uses an immutable plain three-part annotated tag, matching
-marketing version, monotonic framework build number, source commit and final
-archive checksum. The complete dynamic XCFramework includes matching dSYMs and
-model/privacy resources. Approved Apple Distribution signing with secure timestamp
-precedes the one release ZIP/checksum; qualification and promotion use those same
-bytes without rebuilding or re-signing.
+A published release records its immutable three-part tag, framework build number,
+source commit, and final archive checksum. The dynamic XCFramework includes matching
+dSYMs and model and privacy resources. Use the exact signed archive covered by the
+release evidence. See <doc:InstallingUndoKit> for artifact verification.
 
-Documentation snapshots must identify their version/source. Development docs must
-be labelled separately. A latest-release pointer advances only when the matching
-release is available. Corrections must be visible; newer API guidance must not
-silently replace a historical contract. GitHub release and website deployment are
-coordinated steps, without an atomic-publication promise.
+Use the documentation snapshot for your selected version or source commit.
+These guides describe the 1.0 source API. Check qualification separately for the
+exact candidate or published artifact.
 
 The [qualification amendment](https://github.com/Folio-Suite/UndoKit/issues/57)
 accepts clean declared-architecture builds without dedicated Intel execution.
@@ -65,9 +57,9 @@ Actual floor/current OS behavioral tests remain required using appropriate
 runners, simulators, VMs or hardware. Physical tests address specific unresolved
 behaviors rather than a blanket device matrix. Binary archive/export/symbolication
 evidence remains separate. Qualification names its source/artifact/configuration,
-environment and limitations. The development migration suite terminates and
-restarts a real process at four points in the 0.2.0 handoff on macOS. Other
-termination scenarios and release-matrix results require their own evidence.
+environment and limitations. Migration interruption checks qualify only the
+measured handoff points and environments. Consult the release's evidence for
+applicable operating systems, native editing, and termination scenarios.
 
 ## Get help safely
 
@@ -77,10 +69,9 @@ embedded/shared installation, device/model/architecture, OS/build, Xcode/Swift
 versions and language mode, configuration, expected/actual behavior and sanitized
 diagnostics. Do not upload real host databases, user content or raw payloads.
 
-Suspected vulnerabilities use the verified private route in SECURITY.md rather
-than public issues, discussions or PRs. Support targets the latest stable release, or the
-latest published beta until the first stable release ships. Maintenance is
-best effort. Response times and backports are discretionary. Older versions
-receive upgrade guidance as practical. That support policy does not weaken the forward
-persisted-history continuity contract. Reports outside the qualified matrix do not
-extend support.
+Report suspected vulnerabilities privately. [Repository security policy](https://github.com/Folio-Suite/UndoKit/blob/main/SECURITY.md)
+
+Support targets the latest stable release, or the latest published beta until the
+first stable release is published. Maintenance is best effort. Response times and
+backports are discretionary. For an older version, include the upgrade path you
+tried and any issue opening its supported retained History.

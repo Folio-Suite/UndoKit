@@ -1,0 +1,28 @@
+{
+  "commit": "8d3ab774379413e9f330ce198aa27cb91eb4b74b",
+  "compiledModelSHA256": "56f28ee4f91be7010825d6047ef52b5dff2e3bfdb696d31eeff946f4b5992db9",
+  "profiles": {
+    "linear": {
+      "compressedSHA256": "39827265146a8c3fd00a3cc7166513d66957bc448729f4d230320ad2548d44e1",
+      "originalsSHA256": {
+        "History.sqlite": "d0e4409c6e7f389ea69e3671b20fb63bc185610a3a0070b954c158e17e06288d",
+        "History.sqlite-shm": "dfb214b9288b8229e00f12e7a3889c57c910f01fb36dc67490a4e82c6d34cbfb",
+        "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "host-state.json": "6b1f7cf204e2023c3a2ad3f950a7fd766b0051a861b9955f960ea7ea50e9da6c",
+        "retained-resource.txt": "a89b125fed2398fbc0bc2ed192eed9c346aed401bab3c7ca74d6d08eeb6a8863"
+      },
+      "stages": {
+        "accepted": 132
+      },
+      "writerExit": 0
+    }
+  },
+  "tag": "0.2.0",
+  "writerLibrarySHA256": "dec4a5c64fa1ade78146a9ba24a885519d780dbdc965786520ccd8b2b840fa3d",
+  "writerSourcesSHA256": {
+    "Linear020Writer.swift": "be7263ba9cb7dd300b0a8353950d07ab55d93a2cc105dab498884f172bffa11c",
+    "Migration020Fixture.swift": "917a2848a95abdfb484e18f4ac45104acb2f7ae8ca60bb60920d1db55b598272",
+    "PersistenceEvidenceHost.swift": "09c044a2c587509d269f0c493b014c0cc94de6c1dc5bbd1173e417700be8e430"
+  }
+}

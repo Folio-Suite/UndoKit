@@ -30,6 +30,34 @@ import XCTest
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.appendingPathExtension("retired").path))
     }
 
+    // A cooperating writer can lock the replacement owner even while migration holds the old inode.
+    func testOwnerReplacementBeforePublicationRequiresAFreshMigration() async throws {
+        let directory = try persistenceDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("Original.sqlite")
+        let owner = source.appendingPathExtension("owner")
+        let destination = directory.appendingPathComponent("Migrated.sqlite")
+        try writeDatabase(at: source, provenance: Data("original".utf8))
+        let original = try Data(contentsOf: source)
+        try Data().write(to: owner)
+        let replacement = Data("new owner".utf8)
+        do {
+            try await StoreMigration.run(from: source, to: destination, convert: convertDatabase,
+                readProvenance: { try readProvenance(at: $0) }, checkpoint: { phase in
+                    if case .beforePublish = phase { try replacement.write(to: owner, options: .atomic) }
+                })
+            XCTFail("Published after losing the source lease")
+        } catch StoreMigration.Failure.sourceChanged {}
+        XCTAssertEqual(try Data(contentsOf: owner), replacement)
+        XCTAssertEqual(try Data(contentsOf: source), original)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+
+        try await StoreMigration.run(from: source, to: destination, convert: convertDatabase,
+            readProvenance: { try readProvenance(at: $0) }, checkpoint: { _ in })
+        XCTAssertNotNil(try readProvenance(at: destination))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+    }
+
     func testCancellationBeforePublicationPreservesSourceAndAllowsRetry() async throws {
         let directory = try persistenceDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

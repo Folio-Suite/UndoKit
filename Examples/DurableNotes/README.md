@@ -23,16 +23,25 @@ The application retains a `HistorySessions` collection. `NotesDocumentLease` acq
 let lease = NotesDocumentLease(directory: directory)
 let session = await lease.openSession(in: sessions, mode: .existing)
 let commands = try lease.commands(in: session)
-await commands.submitGroup([
+let result = await commands.submitGroup([
     NoteChange(field: .title, expected: "", replacement: "Shopping"),
     NoteChange(field: .body, expected: "", replacement: "Tea and bread")
 ])
+guard case .accepted = result else {
+    // Keep the session. Handle the result before continuing this example.
+    return
+}
 let attachment = try session.attach(owner: windowController)
 let binding = try await attachment.bindAppKit(editors: [
     (titleEditor, try lease.field(.title, in: session)),
     (bodyEditor, try lease.field(.body, in: session))
 ])
 ```
+
+This example expects an existing note with empty fields. For other notes, use
+`lease.changes(title:body:)` to derive changes from current values. Treat
+`.noChange` as a no-op and [reconcile unresolved work](../../UndoKit/UndoKit.docc/RecoveryAndStorage.md)
+before retrying.
 
 Keep the attachment with the presentation. Each field supplies its own stable identity, mapping and authoritative revision; equal strings do not establish equal revisions. Ordinary edits, native settlement, durable Undo/Redo and recovery share one session admission owner. Results distinguish accepted/rejected work from unexecuted requests and unresolved delivered work. A successfully closed session and its handles are retired; reopening acquires a fresh session for the same durable scope.
 

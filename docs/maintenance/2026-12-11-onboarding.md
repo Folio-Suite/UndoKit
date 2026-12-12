@@ -15,8 +15,10 @@ reader retention and exhaustive switches. Supported histories start at 0.2.0.
   and repeated with `Release`. All nine Swift blocks passed in each run.
   The macOS walkthrough verified host state and receipts through Undo,
   Redo and reopen. UIKit and SwiftUI compiled against the iOS Simulator SDK.
-- Checked the [Durable Notes resolver](../../Examples/DurableNotes/README.md#naming-accepted-groups)
-  separately in both configurations as part of the [naming review](2026-12-11-naming-and-localization.md).
+- Typechecked the [Durable Notes resolver](../../Examples/DurableNotes/README.md#naming-accepted-groups)
+  and shared typed integration blocks with Swift 6 in Debug and Release,
+  using the walkthrough products and a main-actor AppKit wrapper.
+  See the [naming review](2026-12-11-naming-and-localization.md).
 - Reviewed wording against the glossary and support policy. The maintenance
   check passed. Both the website landing route and versioned 0.2.2 guide
   returned HTTP 200. The local DocC producer built with no article or symbol

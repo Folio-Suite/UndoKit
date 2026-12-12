@@ -50,7 +50,7 @@ not a recommendation to weaken system directories or consumer signing policy.
 ## Direct XCFramework
 
 Use the selected complete `UndoKit.xcframework` from an approved candidate or a
-future immutable release ZIP. Verify publisher and checksum before integration.
+published immutable release ZIP. Verify publisher and checksum before integration.
 Keep device and simulator variants separate; let Xcode select the matching
 framework slice. Link the same selected XCFramework from the app and its domain
 frameworks. For embedded installation, embed and sign the chosen runtime once in
@@ -97,7 +97,7 @@ as proof of a different artifact.
 
 ## Updating or recovering
 
-Rebuild/relink every client in a process against one selected beta version.
+Rebuild/relink every client in a process against one selected version.
 Do not replace a loaded dynamic framework as an unqualified ABI-compatible update.
 Retain a coherent host-state/history/resource copy before a supported upgrade.
 There is no downgrade guarantee or automatic experimental-store migration. A

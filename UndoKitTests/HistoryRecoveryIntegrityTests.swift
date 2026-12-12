@@ -48,6 +48,7 @@ import XCTest
             try await engine.close()
         }
     }
+    // A gap in sequence numbers is valid when the intervening work made no accepted state transition.
     func testPersistedChainAllowsCheckpointAndRejectedSequenceHoles() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

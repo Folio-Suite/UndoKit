@@ -11,6 +11,8 @@
 		9641218B300BA892723AA6A9 /* History.momd in Resources */ = {isa = PBXBuildFile; fileRef = 9641218B300BA892723AA6AA /* History.momd */; };
 		A181938E306767B700D3F601 /* UndoKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1819382306767B600D3F601 /* UndoKit.framework */; };
 		A18193A63067681900D3F601 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = A18193A43067681900D3F601 /* LICENSE */; };
+		B123121A31805C4926C0B10D /* libUndoKitPersistence.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 9641218B300BA892723AA6A8 /* libUndoKitPersistence.a */; };
+		B123121A31805C4926C0B10E /* History.momd in Resources */ = {isa = PBXBuildFile; fileRef = 9641218B300BA892723AA6AA /* History.momd */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -27,6 +29,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = A1819381306767B600D3F601;
 			remoteInfo = UndoKit;
+		};
+		B123121A31805C4926C0B10C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1819379306767B600D3F601 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9641218B300BA892723AA6AE;
+			remoteInfo = UndoKitPersistence;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -45,22 +54,23 @@
 		A18193A53067681900D3F601 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		A1F223FD306C28A400633C65 /* CONTEXT.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CONTEXT.md; sourceTree = "<group>"; };
 		A1F223FE306C28A400633C65 /* UPSTREAM.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = UPSTREAM.md; sourceTree = "<group>"; };
+		B123121A31805C4926C0B101 /* UndoKitPersistenceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UndoKitPersistenceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		9641218B300BA892723AA6AF /* Exceptions for "UndoKitPersistence" folder in "UndoKitPersistence" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Resources/PrivacyInfo.xcprivacy,
-			);
-			target = 9641218B300BA892723AA6AE /* UndoKitPersistence */;
-		};
 		1C07C093098145D400F40851 /* Exceptions for "UndoKitPersistence" folder in "UndoKit" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Resources/PrivacyInfo.xcprivacy,
 			);
 			target = A1819381306767B600D3F601 /* UndoKit */;
+		};
+		9641218B300BA892723AA6AF /* Exceptions for "UndoKitPersistence" folder in "UndoKitPersistence" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Resources/PrivacyInfo.xcprivacy,
+			);
+			target = 9641218B300BA892723AA6AE /* UndoKitPersistence */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -74,6 +84,21 @@
 			path = UndoKitPersistence;
 			sourceTree = "<group>";
 		};
+		A12B7AC2308192AF0022B56F /* docs */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = docs;
+			sourceTree = "<group>";
+		};
+		A1809C83308145D400F40853 /* Examples */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Examples;
+			sourceTree = "<group>";
+		};
+		A1809CA5308145D400F40853 /* scripts */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = scripts;
+			sourceTree = "<group>";
+		};
 		A1819384306767B600D3F601 /* UndoKit */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = UndoKit;
@@ -84,19 +109,9 @@
 			path = UndoKitTests;
 			sourceTree = "<group>";
 		};
-		A12B7AC2308192AF0022B56F /* docs */ = {
+		B123121A31805C4926C0B102 /* UndoKitPersistenceTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = docs;
-			sourceTree = "<group>";
-		};
-		A1809CA5308145D400F40853 /* scripts */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = scripts;
-			sourceTree = "<group>";
-		};
-		A1809C83308145D400F40853 /* Examples */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Examples;
+			path = UndoKitPersistenceTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -114,6 +129,12 @@
 				A181938E306767B700D3F601 /* UndoKit.framework in Frameworks */,
 			);
 		};
+		B123121A31805C4926C0B104 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				B123121A31805C4926C0B10D /* libUndoKitPersistence.a in Frameworks */,
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -123,6 +144,7 @@
 				A1819384306767B600D3F601 /* UndoKit */,
 				9641218B300BA892723AA6B0 /* UndoKitPersistence */,
 				A1819391306767B700D3F601 /* UndoKitTests */,
+				B123121A31805C4926C0B102 /* UndoKitPersistenceTests */,
 				A1809C83308145D400F40853 /* Examples */,
 				A12B7AC2308192AF0022B56F /* docs */,
 				A1809CA5308145D400F40853 /* scripts */,
@@ -147,6 +169,7 @@
 				9641218B300BA892723AA6A8 /* libUndoKitPersistence.a */,
 				9641218B300BA892723AA6AA /* History.momd */,
 				A181938D306767B700D3F601 /* UndoKitTests.xctest */,
+				B123121A31805C4926C0B101 /* UndoKitPersistenceTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -224,6 +247,28 @@
 			productReference = A181938D306767B700D3F601 /* UndoKitTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		B123121A31805C4926C0B100 /* UndoKitPersistenceTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B123121A31805C4926C0B106 /* Build configuration list for PBXNativeTarget "UndoKitPersistenceTests" */;
+			buildPhases = (
+				B123121A31805C4926C0B103 /* Sources */,
+				B123121A31805C4926C0B104 /* Frameworks */,
+				B123121A31805C4926C0B105 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B123121A31805C4926C0B109 /* PBXTargetDependency */,
+				B123121A31805C4926C0B10B /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B123121A31805C4926C0B102 /* UndoKitPersistenceTests */,
+			);
+			name = UndoKitPersistenceTests;
+			productName = UndoKitPersistenceTests;
+			productReference = B123121A31805C4926C0B101 /* UndoKitPersistenceTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -239,6 +284,9 @@
 					};
 					A181938C306767B700D3F601 = {
 						CreatedOnToolsVersion = 27.0;
+					};
+					B123121A31805C4926C0B100 = {
+						CreatedOnToolsVersion = 27.2;
 					};
 				};
 			};
@@ -262,6 +310,7 @@
 				A1819381306767B600D3F601 /* UndoKit */,
 				9641218B300BA892723AA6AE /* UndoKitPersistence */,
 				A181938C306767B700D3F601 /* UndoKitTests */,
+				B123121A31805C4926C0B100 /* UndoKitPersistenceTests */,
 			);
 		};
 /* End PBXProject section */
@@ -284,6 +333,12 @@
 			files = (
 			);
 		};
+		B123121A31805C4926C0B105 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+				B123121A31805C4926C0B10E /* History.momd in Resources */,
+			);
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -298,6 +353,11 @@
 			);
 		};
 		A1819389306767B700D3F601 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		B123121A31805C4926C0B103 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
 			);
@@ -322,6 +382,15 @@
 			isa = PBXTargetDependency;
 			target = A1819381306767B600D3F601 /* UndoKit */;
 			targetProxy = A181938F306767B700D3F601 /* PBXContainerItemProxy */;
+		};
+		B123121A31805C4926C0B109 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			productRef = B123121A31805C4926C0B10A /* SwiftLintBuildToolPlugin */;
+		};
+		B123121A31805C4926C0B10B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9641218B300BA892723AA6AE /* UndoKitPersistence */;
+			targetProxy = B123121A31805C4926C0B10C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -565,6 +634,34 @@
 			};
 			name = Release;
 		};
+		B123121A31805C4926C0B107 /* Debug configuration for PBXNativeTarget "UndoKitPersistenceTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(inherited)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = "$(inherited)";
+				PRODUCT_BUNDLE_IDENTIFIER = dev.foliosuite.UndoKitPersistenceTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Debug;
+		};
+		B123121A31805C4926C0B108 /* Release configuration for PBXNativeTarget "UndoKitPersistenceTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(inherited)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = "$(inherited)";
+				PRODUCT_BUNDLE_IDENTIFIER = dev.foliosuite.UndoKitPersistenceTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -600,6 +697,14 @@
 			);
 			defaultConfigurationName = Release;
 		};
+		B123121A31805C4926C0B106 /* Build configuration list for PBXNativeTarget "UndoKitPersistenceTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B123121A31805C4926C0B107 /* Debug configuration for PBXNativeTarget "UndoKitPersistenceTests" */,
+				B123121A31805C4926C0B108 /* Release configuration for PBXNativeTarget "UndoKitPersistenceTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -615,6 +720,11 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		86D29266179CEA3AF4457BDA /* SwiftLintBuildToolPlugin */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 021B629ED4FAEF4DAECE0712 /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */;
+			productName = "plugin:SwiftLintBuildToolPlugin";
+		};
+		B123121A31805C4926C0B10A /* SwiftLintBuildToolPlugin */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 021B629ED4FAEF4DAECE0712 /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */;
 			productName = "plugin:SwiftLintBuildToolPlugin";

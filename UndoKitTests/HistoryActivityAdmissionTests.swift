@@ -24,6 +24,7 @@ import XCTest
 }
 
 @MainActor final class HistoryActivityAdmissionTests: XCTestCase {
+    // The idle scope detects new admissions while the other two hosts hold the store open for in-flight work.
     func testMaintenanceDrainsAdmittedCommandsAcrossIndependentScopes() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

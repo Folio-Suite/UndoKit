@@ -41,6 +41,7 @@ import XCTest
     var delayed = false
     private var deliveryWaiter: CheckedContinuation<Void, Never>?
     private var startedWaiter: CheckedContinuation<Void, Never>?
+    private var deliveryPaused: XCTestExpectation?
     var snapshot: HistoryFieldSnapshot<String> {
         get throws {
             if failReads { throw CocoaError(.fileReadNoPermission) }
@@ -83,10 +84,10 @@ import XCTest
         closeWaiter?.resume()
         closeWaiter = nil
     }
-    func operation() throws -> HistoryOperation<String> {
+    func operation(capture: @escaping @Sendable (String) -> String = { $0 }) throws -> HistoryOperation<String> {
         try HistoryOperation(
             operation: "native-test.field", commandCodec: .json(), effectCodec: .json(), handler: self,
-            fingerprint: { try JSONEncoder().encode($0) })
+            fingerprint: { try JSONEncoder().encode($0) }, capture: capture)
     }
     func apply(_ commands: [(UUID, String)], context: HistoryOperationContext) async -> HistoryTypedOutcome<String> {
         if delayed {
@@ -94,6 +95,8 @@ import XCTest
                 deliveryWaiter = $0
                 startedWaiter?.resume()
                 startedWaiter = nil
+                deliveryPaused?.fulfill()
+                deliveryPaused = nil
             }
         }
         return execute(commands, context: context)
@@ -147,8 +150,15 @@ import XCTest
         if deliveryWaiter != nil { return }
         await withCheckedContinuation { startedWaiter = $0 }
     }
+    func pauseDelivery() -> XCTestExpectation {
+        let paused = XCTestExpectation(description: "Native prerequisite reached host delivery")
+        delayed = true
+        deliveryPaused = paused
+        return paused
+    }
     func resume() {
         delayed = false
+        deliveryPaused = nil
         deliveryWaiter?.resume()
         deliveryWaiter = nil
     }
@@ -202,11 +212,13 @@ import XCTest
     let session: HistorySession
     let commands: HistoryCommands<String>
     let field: HistoryField<String>
-    static func open(limits: HistoryLimits = HistoryLimits()) async throws -> Self {
+    static func open(
+        limits: HistoryLimits = HistoryLimits(), capture: @escaping @Sendable (String) -> String = { $0 }
+    ) async throws -> Self {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let host = NativeFieldTestHost(directory: root)
         let sessions = HistorySessions()
-        let operation = try host.operation()
+        let operation = try host.operation(capture: capture)
         let configuration = HistorySessionConfiguration(
             historyURL: root.appendingPathComponent("History.sqlite"),
             scope: host.scope, workingIdentity: host.working, mode: .create, limits: limits)

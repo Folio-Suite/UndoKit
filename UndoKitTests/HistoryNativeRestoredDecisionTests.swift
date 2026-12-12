@@ -75,6 +75,7 @@ import XCTest
         await fixture.close()
     }
 
+    // Remount the same draft in a fresh editor. It still needs the explicit decision required after recovery.
     func testDetachedRejectedDraftCannotAcquireLiveEditingProvenanceByRemounting() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let (original, editor) = try await fixture.adapter()

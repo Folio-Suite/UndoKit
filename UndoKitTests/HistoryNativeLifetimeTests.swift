@@ -34,7 +34,7 @@ import AppKit
         let submission = Task { await attachment.commit() }
         await fixture.host.waitUntilDelivery()
         let closing = Task { await fixture.session.close() }
-        await Task.yield()
+        await waitForHistoryTestState("session closure to begin") { fixture.session.status.phase == .closing }
         var target: NSObject? = NSObject()
         weak let graph = target
         fixture.session.nativeCoordinator.undoManager.registerUndo(withTarget: target!) { [kept = target!] _ in _ = kept
@@ -76,6 +76,7 @@ import AppKit
         attachment.disconnect()
         await fixture.close()
     }
+    // A late completion from an earlier edit must leave the next edit’s native Undo registrations intact.
     func testStaleSettlementIdentityCannotRetireNewerNativeStack() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await fixture.adapter()

@@ -9,6 +9,7 @@ strict: false
 included:
   - UndoKit
   - UndoKitPersistence
+  - UndoKitPersistenceTests
   - UndoKitTests
 
 opt_in_rules:

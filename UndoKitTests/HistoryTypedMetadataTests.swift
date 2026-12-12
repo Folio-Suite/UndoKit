@@ -171,6 +171,7 @@ private actor MetadataHandler: HistoryOperationHandler {
         XCTAssertEqual(try session.advanced.presentation(forGroup: receipt.groupID)?.data, Data("Main value".utf8))
         await session.close()
     }
+    // Member identity alone cannot distinguish a valid atomic result from one returned in the wrong order.
     func testAcceptedEffectsMustMatchAtomicMemberOrder() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

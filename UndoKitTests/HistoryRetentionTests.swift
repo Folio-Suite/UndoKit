@@ -73,6 +73,7 @@ import XCTest
         try await reopened.close()
     }
 
+    // The plan needs the intervening steps to walk backward. Releasing it makes that detail eligible for pruning.
     func testActiveRecoveryPlanProtectsReverseTargetAndReleaseAllowsGap() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -146,6 +147,7 @@ import XCTest
 }
 
 extension HistoryRetentionTests {
+    // Each scope owns the photo through an edit and a checkpoint. Cleanup must wait for all four references.
     func testSharedResourcesAndCleanupRetryAcrossScopes() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

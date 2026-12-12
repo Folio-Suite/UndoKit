@@ -4,21 +4,24 @@
 import CryptoKit
 import Foundation
 @testable import UndoKit
+import XCTest
 
 /// Used by XCTest and the fresh-process readback after publication.
 @MainActor enum Migration020Checks {
     private typealias Fixture = Migration020Fixture
 
     static var fixtures: URL {
-        #if SWIFT_PACKAGE
-        return Bundle.module.resourceURL!.appendingPathComponent("Fixtures/migration-0.2.0")
-        #else
-        let bundle = Bundle(for: HistoryMigrationTests.self)
-        if let manifest = bundle.url(forResource: "provenance", withExtension: "json") {
+        get throws {
+            #if SWIFT_PACKAGE
+            let manifest = try XCTUnwrap(
+                Bundle.module.url(forResource: "provenance", withExtension: "json",
+                                  subdirectory: "Fixtures/migration-0.2.0"))
+            #else
+            let manifest = try XCTUnwrap(
+                Bundle(for: HistoryMigrationTests.self).url(forResource: "provenance", withExtension: "json"))
+            #endif
             return manifest.deletingLastPathComponent()
         }
-        return bundle.resourceURL!.appendingPathComponent("Fixtures/migration-0.2.0")
-        #endif
     }
 
     static func check(_ condition: Bool, _ message: String) throws {

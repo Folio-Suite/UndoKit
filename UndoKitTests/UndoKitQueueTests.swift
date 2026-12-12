@@ -12,25 +12,29 @@ extension UndoKitTests {
         let host = try CounterHost(url: directory.appendingPathComponent("host.json"))
         let engine = try await HistoryEngine.open(
             at: directory.appendingPathComponent("History.sqlite"), scope: UUID(),
-            workingIdentity: UUID(), mode: .create, host: host)
-        host.pauseBeforeSave = true
+            workingIdentity: UUID(), mode: .create, host: host, limits: HistoryLimits(maxQueueDepth: 1))
+        let paused = host.pauseNextDelivery()
         host.loseReplyAfterSave = true
-        let first = Task { await engine.submit(HistoryCommand(fingerprint: Data([1]), payload: payload(1))) }
-        while host.deliveries == 0 { await Task.yield() }
-        let follower = Task { await engine.submit(HistoryCommand(fingerprint: Data([2]), payload: payload(2))) }
-        await Task.yield()
+        let first = ObservedHistoryTask("Active Command reported loss of its reply") {
+            await engine.submit(HistoryCommand(fingerprint: Data([1]), payload: payload(1)))
+        }
+        defer { host.resumeDelivery(); first.task.cancel() }
+        guard await waitForHistoryTestSignal(paused),
+            let follower = await admitWaitingCommand(capacity: HistoryResult.failure, submit: {
+                await engine.submit(HistoryCommand(fingerprint: Data([2]), payload: payload(2)))
+            })
+        else { return }
         host.resumeDelivery()
-        guard case .failure(let activeFailure) = await first.value,
-            case .failure(let waitingFailure) = await follower.value
-        else {
-            XCTFail("Uncertainty must stop the queue")
+        let activeResult = await first.result()
+        let followerResult = await follower.result()
+        XCTAssertEqual(
+            activeResult, .failure(HistoryFailure(.unresolved, stage: .reconciliation, disposition: .suspended)))
+        XCTAssertEqual(
+            followerResult, .failure(HistoryFailure(.unresolved, stage: .admission, disposition: .suspended)))
+        guard case .accepted = await engine.reconcile() else {
+            XCTFail("Receipt must reconcile")
             return
         }
-        XCTAssertNotEqual(activeFailure.stage, .admission)
-        XCTAssertEqual(waitingFailure.stage, .admission, "Queued work was never delivered")
-        XCTAssertEqual(waitingFailure.disposition, .suspended)
-        guard case .accepted = await engine.reconcile() else { XCTFail("Receipt must reconcile")
-return }
         XCTAssertEqual(host.deliveries, 1)
         XCTAssertEqual(host.value, 1)
         XCTAssertEqual(try engine.historyPage(limit: 10).count, 1)
@@ -95,25 +99,28 @@ return }
         let host = try CounterHost(url: directory.appendingPathComponent("host.json"))
         let engine = try await HistoryEngine.open(
             at: directory.appendingPathComponent("History.sqlite"), scope: UUID(),
-            workingIdentity: UUID(), mode: .create, host: host
+            workingIdentity: UUID(), mode: .create, host: host, limits: HistoryLimits(maxQueueDepth: 1)
         )
-        host.pauseBeforeSave = true
-        let first = Task { await engine.submit(HistoryCommand(fingerprint: Data("first".utf8), payload: payload(1))) }
-        for _ in 0..<100 where host.deliveries == 0 { await Task.yield() }
-        XCTAssertEqual(host.deliveries, 1)
-        let second = Task { await engine.submit(HistoryCommand(fingerprint: Data("second".utf8), payload: payload(2))) }
-        await Task.yield()
+        let paused = host.pauseNextDelivery()
+        let first = ObservedHistoryTask("First Command accepted") {
+            await engine.submit(HistoryCommand(fingerprint: Data("first".utf8), payload: payload(1)))
+        }
+        defer { host.resumeDelivery(); first.task.cancel() }
+        guard await waitForHistoryTestSignal(paused),
+            let second = await admitWaitingCommand(capacity: HistoryResult.failure, submit: {
+                await engine.submit(HistoryCommand(fingerprint: Data("second".utf8), payload: payload(2)))
+            })
+        else { return }
         XCTAssertEqual(host.deliveries, 1)
         XCTAssertTrue(engine.snapshot.hasPending)
         host.resumeDelivery()
-        guard case .accepted = await first.value else {
-            XCTFail("First submission failed")
+        let firstResult = await first.result()
+        let secondResult = await second.result()
+        guard case .accepted(let firstReceipt) = firstResult, case .accepted(let secondReceipt) = secondResult else {
+            XCTFail("Both submissions must be accepted")
             return
         }
-        guard case .accepted = await second.value else {
-            XCTFail("Second submission failed")
-            return
-        }
+        XCTAssertEqual(secondReceipt.token.sequence, firstReceipt.token.sequence + 1)
         XCTAssertEqual(host.deliveries, 2)
         XCTAssertEqual(host.value, 2)
         try await engine.close()
@@ -125,26 +132,70 @@ return }
         let host = try CounterHost(url: directory.appendingPathComponent("host.json"))
         let engine = try await HistoryEngine.open(
             at: directory.appendingPathComponent("History.sqlite"), scope: UUID(),
-            workingIdentity: UUID(), mode: .create, host: host
+            workingIdentity: UUID(), mode: .create, host: host, limits: HistoryLimits(maxQueueDepth: 1)
         )
-        host.pauseBeforeSave = true
-        let first = Task { await engine.submit(HistoryCommand(fingerprint: Data("first".utf8), payload: payload(1))) }
-        for _ in 0..<100 where host.deliveries == 0 { await Task.yield() }
-        let queued = Task { await engine.submit(HistoryCommand(fingerprint: Data("cancel".utf8), payload: payload(2))) }
-        await Task.yield()
-        queued.cancel()
-        guard case .failure(let failure) = await queued.value else {
-            XCTFail("Cancelled queued command ran")
-            return
+        let paused = host.pauseNextDelivery()
+        let first = ObservedHistoryTask("Active Command accepted after queued cancellation") {
+            await engine.submit(HistoryCommand(fingerprint: Data("first".utf8), payload: payload(1)))
         }
-        XCTAssertEqual(failure.cause, .cancelled)
+        defer { host.resumeDelivery(); first.task.cancel() }
+        guard await waitForHistoryTestSignal(paused),
+            let queued = await admitWaitingCommand(capacity: HistoryResult.failure, submit: {
+                await engine.submit(HistoryCommand(fingerprint: Data("cancel".utf8), payload: payload(2)))
+            })
+        else { return }
+        queued.task.cancel()
+        let queuedResult = await queued.result()
         host.resumeDelivery()
-        guard case .accepted = await first.value else {
+        XCTAssertEqual(queuedResult, .failure(HistoryFailure(.cancelled, stage: .admission, disposition: .usable)))
+        guard case .accepted(let receipt) = await first.result() else {
             XCTFail("First command failed")
             return
         }
         XCTAssertEqual(host.deliveries, 1)
         XCTAssertEqual(try engine.historyPage(limit: 10).count, 1)
+        guard case .accepted(let fresh) = await engine.submit(
+            HistoryCommand(fingerprint: Data("fresh".utf8), payload: payload(3)))
+        else {
+            XCTFail("Fresh Command was not accepted after queued cancellation")
+            return
+        }
+        XCTAssertEqual(fresh.token.sequence, receipt.token.sequence + 1)
         try await engine.close()
+    }
+
+    func testCloseReturnsQueuedUnstartedCommandWithoutHostDelivery() async throws {
+        let directory = try testDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let host = try CounterHost(url: directory.appendingPathComponent("host.json"))
+        let engine = try await HistoryEngine.open(
+            at: directory.appendingPathComponent("History.sqlite"), scope: UUID(),
+            workingIdentity: UUID(), mode: .create, host: host, limits: HistoryLimits(maxQueueDepth: 1)
+        )
+        let paused = host.pauseNextDelivery()
+        let first = ObservedHistoryTask("Active Command drained during close") {
+            await engine.submit(HistoryCommand(fingerprint: Data("first".utf8), payload: payload(1)))
+        }
+        defer { host.resumeDelivery(); first.task.cancel() }
+        guard await waitForHistoryTestSignal(paused),
+            let queued = await admitWaitingCommand(capacity: HistoryResult.failure, submit: {
+                await engine.submit(HistoryCommand(fingerprint: Data("queued".utf8), payload: payload(2)))
+            })
+        else { return }
+        let closing = ObservedHistoryTask("Engine closed after draining delivery") {
+            do { try await engine.close() } catch {
+                XCTFail("Engine could not close: \(error)")
+            }
+        }
+        let queuedResult = await queued.result()
+        host.resumeDelivery()
+        XCTAssertEqual(queuedResult, .failure(HistoryFailure(.busy, stage: .admission, disposition: .usable)))
+        _ = await closing.result()
+        guard case .accepted = await first.result() else {
+            XCTFail("Active Command did not survive closure")
+            return
+        }
+        XCTAssertEqual(host.deliveries, 1)
+        XCTAssertEqual(host.value, 1)
     }
 }

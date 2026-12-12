@@ -17,7 +17,9 @@ let package = Package(
         .executableTarget(name: "DurableNotesSwiftUIApp", dependencies: [
             "DurableNotesCore", .product(name: "UndoKit", package: "UndoKit")
         ], path: "SwiftUIApp/Sources"),
-        .testTarget(name: "DurableNotesCoreTests", dependencies: ["DurableNotesCore"])
+        .testTarget(name: "DurableNotesCoreTests", dependencies: [
+            "DurableNotesCore", .product(name: "UndoKit", package: "UndoKit")
+        ])
     ],
     swiftLanguageModes: [.v6]
 )

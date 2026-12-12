@@ -9,13 +9,18 @@ import XCTest
 @MainActor struct HistoryTestProcess {
     private static let phaseKey = "UNDOKIT_XCTEST_PHASE"
     private static let rootKey = "UNDOKIT_XCTEST_ROOT"
+    private static let completionKey = "UNDOKIT_XCTEST_COMPLETION"
     let testClass: XCTestCase.Type
     let selector: String
 
-    var request: (phase: String, root: URL)? {
+    func runRequestedPhase(_ body: (String, URL) async throws -> Void) async throws -> Bool {
         let environment = ProcessInfo.processInfo.environment
-        guard let phase = environment[Self.phaseKey], let path = environment[Self.rootKey] else { return nil }
-        return (phase, URL(fileURLWithPath: path, isDirectory: true))
+        guard let phase = environment[Self.phaseKey], let path = environment[Self.rootKey] else { return false }
+        try await body(phase, URL(fileURLWithPath: path, isDirectory: true))
+        if let completion = environment[Self.completionKey] {
+            try Data().write(to: URL(fileURLWithPath: completion), options: .withoutOverwriting)
+        }
+        return true
     }
 
     private struct ChildFailure: Error, CustomStringConvertible {
@@ -44,8 +49,11 @@ import XCTest
         env["DYLD_LIBRARY_PATH"] = products
         env[Self.phaseKey] = phase
         env[Self.rootKey] = root.path
+        let invocation = root.appendingPathComponent("child-" + UUID().uuidString)
+        let completion = invocation.appendingPathExtension("checked")
+        if expected == 0 { env[Self.completionKey] = completion.path }
         job.environment = env
-        let log = root.appendingPathComponent("child-" + UUID().uuidString + ".log")
+        let log = invocation.appendingPathExtension("log")
         FileManager.default.createFile(atPath: log.path, contents: nil)
         let stream = try FileHandle(forWritingTo: log)
         defer { try? stream.close() }
@@ -58,6 +66,11 @@ import XCTest
             let output = try String(contentsOf: log, encoding: .utf8)
             throw ChildFailure(
                 "Child \(phase) exited \(job.terminationStatus), expected \(expected): \(output.suffix(3000))")
+        }
+        // XCTest can exit successfully when a selector matches no tests.
+        if expected == 0 && !FileManager.default.fileExists(atPath: completion.path) {
+            let output = try String(contentsOf: log, encoding: .utf8)
+            throw ChildFailure("Child \(phase) exited without completing its requested phase: \(output.suffix(3000))")
         }
     }
 

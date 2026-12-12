@@ -39,6 +39,7 @@ import XCTest
         await fixture.close()
     }
 
+    // The field commit has already reached the host. Only the command waiting behind it can be withdrawn.
     func testCancelledDependentDoesNotCancelAlreadyDeliveredNativePrerequisite() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await fixture.adapter()
@@ -122,7 +123,9 @@ import XCTest
     }
 
     private func waitForCompositionPrerequisite(_ session: HistorySession) async {
-        while session.nativeCoordinator.compositionWaiters.isEmpty { await Task.yield() }
+        await waitForHistoryTestState("a command waiting for composition") {
+            !session.nativeCoordinator.compositionWaiters.isEmpty
+        }
     }
 
     private func assertCancelledUnexecuted(

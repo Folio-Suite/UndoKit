@@ -45,12 +45,21 @@ import XCTest
         attachment.disconnect()
         await fixture.close()
     }
+    // Reserve a semantic edit before composition ends so it cannot overtake the final text from the editor.
     func testCompositionFinishesBehindReservedSemanticBarrier() async throws {
-        let fixture = try await NativeFieldTestFixture.open()
+        let admitted = XCTestExpectation(description: "Semantic Command reserved a place behind composition")
+        let fixture = try await NativeFieldTestFixture.open(capture: { value in
+            if value == "semantic" { admitted.fulfill() }
+            return value
+        })
         let (attachment, adapter) = try await fixture.adapter()
+        defer { attachment.disconnect() }
         try adapter.change("marked", composing: true)
-        let semantic = Task { await fixture.commands.submit("semantic") }
-        while fixture.session.status.phase != .busy { await Task.yield() }
+        let semantic = ObservedHistoryTask("Semantic Command completed after composition finished") {
+            await fixture.commands.submit("semantic")
+        }
+        defer { semantic.task.cancel() }
+        guard await waitForHistoryTestSignal(admitted) else { return }
         XCTAssertFalse(
             fixture.session.nativeCoordinator.permitsEditing(
                 attachment: attachment.id, control: UUID(), composing: false))
@@ -58,50 +67,71 @@ import XCTest
             fixture.session.nativeCoordinator.permitsEditing(
                 attachment: attachment.id, control: adapter.control, composing: true))
         try adapter.change("finished", composing: false)
-        guard case .accepted = await semantic.value else {
+        guard case .accepted = await semantic.result() else {
             XCTFail("Dependent operation failed")
             return
         }
         XCTAssertEqual(fixture.host.state.revision, 2)
         XCTAssertEqual(fixture.host.state.value, "semantic")
-        attachment.disconnect()
         await fixture.close()
     }
-    func testClosePreservesMarkedDraftAndDoesNotStrandCompositionWaiter() async throws {
-        let fixture = try await NativeFieldTestFixture.open()
+    // Close must settle the pending caller even when the input method has yet to commit the marked text.
+    func testClosePreservesMarkedDraftAndCompletesReservedSemanticCommand() async throws {
+        let admitted = XCTestExpectation(description: "Semantic Command reserved a place behind marked input")
+        let fixture = try await NativeFieldTestFixture.open(capture: { value in
+            if value == "never executed" { admitted.fulfill() }
+            return value
+        })
         let (attachment, adapter) = try await fixture.adapter()
+        defer { attachment.disconnect() }
         try adapter.change("marked", composing: true)
-        let semantic = Task { await fixture.commands.submit("never executed") }
-        while fixture.session.status.phase != .busy { await Task.yield() }
-        await fixture.session.close()
-        _ = await semantic.value
+        let semantic = ObservedHistoryTask("Semantic Command completed during closure") {
+            await fixture.commands.submit("never executed")
+        }
+        defer { semantic.task.cancel() }
+        guard await waitForHistoryTestSignal(admitted) else { return }
+        let closing = ObservedHistoryTask("Session closed around marked input") { await fixture.session.close() }
+        guard await closing.result() != nil else { return }
+        let result = await semantic.result()
+        XCTAssertEqual(result, .unexecuted(HistoryFailure(.busy, stage: .admission, disposition: .usable)))
         XCTAssertEqual(fixture.session.status.phase, .closed)
         XCTAssertTrue(fixture.host.closed)
         XCTAssertEqual(fixture.host.state.revision, 0)
         let files = try FileManager.default.subpathsOfDirectory(atPath: fixture.root.path)
         XCTAssertTrue(files.contains(where: { $0.hasSuffix("7469746c65.json") }))
-        attachment.disconnect()
         await fixture.close()
     }
     func testAcceptedReceiptSurvivesFailedAuthoritativeRefreshAndBlocksFollowers() async throws {
-        let fixture = try await NativeFieldTestFixture.open()
+        let admitted = XCTestExpectation(description: "Follower reserved a place behind the draft commit")
+        let fixture = try await NativeFieldTestFixture.open(capture: { value in
+            if value == "must remain unexecuted" { admitted.fulfill() }
+            return value
+        })
         let (attachment, adapter) = try await fixture.adapter()
+        defer { attachment.disconnect() }
         try adapter.change("accepted once")
-        fixture.host.delayed = true
-        let commit = Task { await attachment.commit() }
-        await fixture.host.waitUntilDelivery()
-        let follower = Task { await fixture.commands.submit("must remain unexecuted") }
-        await Task.yield()
+        let paused = fixture.host.pauseDelivery()
+        let commit = ObservedHistoryTask("Draft commit returned its accepted receipt") { await attachment.commit() }
+        defer { fixture.host.resume(); commit.task.cancel() }
+        guard await waitForHistoryTestSignal(paused) else { return }
+        let follower = ObservedHistoryTask("Follower completed after failed refresh") {
+            await fixture.commands.submit("must remain unexecuted")
+        }
+        defer { follower.task.cancel() }
+        guard await waitForHistoryTestSignal(admitted) else { return }
         fixture.host.failReads = true
         fixture.host.resume()
-        guard case .accepted = await commit.value else {
+        guard case .accepted = await commit.result() else {
             XCTFail("Accepted receipt was lost")
             return
         }
-        guard case .unexecuted = await follower.value else {
+        guard case .unexecuted(let failure) = await follower.result() else {
             XCTFail("Follower was not explicitly refused")
             return
         }
+        XCTAssertEqual(failure.cause, .storage)
+        XCTAssertEqual(failure.stage, .admission)
+        XCTAssertEqual(failure.disposition, .suspended)
         XCTAssertEqual(fixture.host.state.value, "accepted once")
         XCTAssertEqual(fixture.host.state.revision, 1)
         XCTAssertEqual(adapter.retirements.count, 0)
@@ -113,7 +143,6 @@ import XCTest
         }
         XCTAssertEqual(fixture.host.state.revision, 1)
         XCTAssertEqual(adapter.retirements.count, 1)
-        attachment.disconnect()
         await fixture.close()
     }
     func testUnknownRegistrationSurvivesDetachAndBlockedCloseUntilCertification() async throws {
@@ -146,6 +175,7 @@ import XCTest
         attachment.disconnect()
         await fixture.close()
     }
+    // Identical text can hide a revision change that invalidates the draft’s original base.
     func testEqualFieldValueDoesNotEstablishEqualAuthoritativeRevision() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await fixture.adapter()
@@ -171,23 +201,40 @@ import XCTest
         attachment.disconnect()
         await fixture.close()
     }
+}
+
+extension HistoryNativeCoordinatorTests {
     func testQueuedFollowersCannotAutomaticallyRetryRejectedNativePrerequisite() async throws {
-        let fixture = try await NativeFieldTestFixture.open()
+        let admitted = XCTestExpectation(description: "Second dependent queued behind the native prerequisite")
+        let fixture = try await NativeFieldTestFixture.open(capture: { value in
+            if value == "second dependent" { admitted.fulfill() }
+            return value
+        })
         let (attachment, adapter) = try await fixture.adapter()
+        defer { attachment.disconnect() }
         try adapter.change("rejected prerequisite")
         fixture.host.rejectNext = true
-        fixture.host.delayed = true
-        let first = Task { await fixture.commands.submit("first dependent") }
-        await fixture.host.waitUntilDelivery()
-        let second = Task { await fixture.commands.submit("second dependent") }
-        await Task.yield()
+        let paused = fixture.host.pauseDelivery()
+        let first = ObservedHistoryTask("First dependent completed after rejection") {
+            await fixture.commands.submit("first dependent")
+        }
+        defer { fixture.host.resume(); first.task.cancel() }
+        guard await waitForHistoryTestSignal(paused) else { return }
+        let second = ObservedHistoryTask("Second dependent completed after rejection") {
+            await fixture.commands.submit("second dependent")
+        }
+        defer { second.task.cancel() }
+        guard await waitForHistoryTestSignal(admitted) else { return }
         fixture.host.resume()
-        if case .accepted = await first.value { XCTFail("First dependent was delivered") }
-        if case .accepted = await second.value { XCTFail("Second dependent retried rejected intent") }
+        let firstResult = await first.result()
+        let secondResult = await second.result()
+        let rejected = HistorySubmissionResult.unexecuted(HistoryFailure(
+            .prerequisiteRejected, stage: .admission, disposition: .usable))
+        XCTAssertEqual(firstResult, rejected)
+        XCTAssertEqual(secondResult, rejected)
         XCTAssertEqual(fixture.host.state.receipts.count, 1)
         XCTAssertEqual(fixture.host.state.revision, 0)
         XCTAssertEqual(fixture.host.state.value, "")
-        attachment.disconnect()
         await fixture.close()
     }
     func testDeferredNativeBoundaryReturnsFalseUntilCompositionActuallyEnds() async throws {

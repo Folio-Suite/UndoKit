@@ -26,10 +26,11 @@ private enum Phase: String {
     private let scope = Migration020Fixture.mainScope
     private let command = Migration020Fixture.command(7, [4, 7])
 
+    // Each phase starts a new process. A prepared group can be cancelled, while a host-accepted group must survive.
     func testInterruptedGroupRecovery() async throws {
-        if let request = process.request {
-            try await child(XCTUnwrap(Phase(rawValue: request.phase)), in: request.root)
-            try Data().write(to: request.root.appendingPathComponent(request.phase + ".checked"))
+        if try await process.runRequestedPhase({ phase, root in
+            try await child(XCTUnwrap(Phase(rawValue: phase)), in: root)
+        }) {
             return
         }
         let root = try testDirectory()
@@ -45,10 +46,6 @@ private enum Phase: String {
 
     private func run(_ phase: Phase, in root: URL) async throws {
         try await process.run(phase.rawValue, root: root, expected: phase.status)
-        // XCTest can exit successfully when a selector matches no tests.
-        if phase.status == 0 {
-            _ = try Data(contentsOf: root.appendingPathComponent(phase.rawValue + ".checked"))
-        }
     }
 
     private func createDirectory(_ directory: URL) throws -> URL {

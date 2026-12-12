@@ -148,12 +148,14 @@ actor TypedCounter: HistoryOperationHandler {
             operation: "counter", commandCodec: versionedCodec(1), effectCodec: versionedCodec(1),
             handler: host, fingerprint: { Data($0.map { String($0.value) }.joined(separator: ",").utf8) })
     }
-    private func open(_ directory: URL, operations: [AnyHistoryOperation]) async -> (HistorySessions, HistorySession) {
+    private func open(_ directory: URL, operations: [AnyHistoryOperation],
+                      limits: HistoryLimits = HistoryLimits()) async -> (HistorySessions, HistorySession) {
         let owners = HistorySessions()
         let session = await owners.open(
             configuration: HistorySessionConfiguration(
                 historyURL: directory.appendingPathComponent("History.sqlite"),
-                scope: UUID(), workingIdentity: UUID(), mode: .create), lease: TypedTestLease(), operations: operations)
+                scope: UUID(), workingIdentity: UUID(), mode: .create, limits: limits),
+            lease: TypedTestLease(), operations: operations)
         return (owners, session)
     }
     func testActorOwnedNonSendableValuesAndIndependentCheckpointCodec() async throws {
@@ -234,20 +236,21 @@ return }
         defer { try? FileManager.default.removeItem(at: directory) }
         let host = TypedCounter()
         let operation = try operation(host)
-        let (owners, session) = await open(directory, operations: [operation.erased])
+        let (owners, session) = await open(directory, operations: [operation.erased],
+                                           limits: HistoryLimits(maxQueueDepth: 1))
         let commands = try session.localCommands(for: operation)
         await host.pauseNextDelivery()
         let first = Task { await host.submitValue(1, using: commands) }
         await host.waitUntilDeliveryPauses()
-        let second = Task { await host.submitValue(2, using: commands) }
-        await Task.yield()
-        second.cancel()
-        guard case .unexecuted(let failure) = await second.value else {
+        guard let second = await admitWaitingCommand(capacity: HistorySubmissionResult.unexecuted, submit: {
+            await host.submitValue(2, using: commands)
+        }) else {
             await host.resumeDelivery()
-            XCTFail("Queued cancellation ambiguous")
             return
         }
-        XCTAssertEqual(failure.cause, .cancelled)
+        second.task.cancel()
+        let cancelled = await second.result()
+        XCTAssertEqual(cancelled, .unexecuted(HistoryFailure(.cancelled, stage: .admission, disposition: .usable)))
         await host.resumeDelivery()
         guard case .accepted = await first.value else { XCTFail("First request refused")
 return }

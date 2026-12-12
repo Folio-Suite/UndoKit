@@ -40,6 +40,7 @@ import XCTest
         await fixture.close()
     }
 
+    // The host read still owns the session while it responds to cancellation.
     func testCancelledDiscardKeepsExclusionUntilThrowingHostReadCompletes() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await fixture.adapter()
@@ -92,7 +93,7 @@ import XCTest
         XCTAssertEqual(fixture.session.status.phase, .busy)
         XCTAssertTrue(engine.transaction.reconciling)
         let close = Task { await fixture.session.close() }
-        while fixture.session.status.phase != .closing { await Task.yield() }
+        await waitForHistoryTestState("session closure to begin") { fixture.session.status.phase == .closing }
         XCTAssertFalse(fixture.host.closed)
         XCTAssertFalse(engine.transaction.closed)
         gate.resume()
@@ -194,7 +195,7 @@ import XCTest
         let recovery = Task { await fixture.session.reconcile() }
         await gate.waitUntilStarted()
         let closing = Task { await fixture.session.close() }
-        while fixture.session.status.phase != .closing { await Task.yield() }
+        await waitForHistoryTestState("session closure to begin") { fixture.session.status.phase == .closing }
         XCTAssertFalse(fixture.host.closed)
         gate.resume()
         let result = await recovery.value

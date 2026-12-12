@@ -42,6 +42,7 @@ actor SessionTestHost: HistoryOperationHandler {
     var paused: CheckedContinuation<Void, Never>?
     var reachedPause: CheckedContinuation<Void, Never>?
     var isPaused = false
+    private var deliveryPaused: XCTestExpectation?
     let log: SessionDeliveryLog?
     init(log: SessionDeliveryLog? = nil) { self.log = log }
     func apply(_ commands: [(UUID, Int)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Int> {
@@ -55,7 +56,11 @@ actor SessionTestHost: HistoryOperationHandler {
             isPaused = true
             reachedPause?.resume()
             reachedPause = nil
-            await withCheckedContinuation { paused = $0 }
+            await withCheckedContinuation {
+                paused = $0
+                deliveryPaused?.fulfill()
+                deliveryPaused = nil
+            }
             isPaused = false
         }
         if loseReply {
@@ -72,15 +77,18 @@ actor SessionTestHost: HistoryOperationHandler {
     }
     func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<Int> { receipts[token] ?? .unresolved }
     func delivered() -> [Int] { values }
-    func pauseNextAndLoseReply() {
+    func pauseNextAndLoseReply(signaling deliveryPaused: XCTestExpectation? = nil) {
         pause = true
         loseReply = true
+        self.deliveryPaused = deliveryPaused
     }
     func waitUntilPaused() async {
         if isPaused { return }
         await withCheckedContinuation { reachedPause = $0 }
     }
     func resume() {
+        pause = false
+        deliveryPaused = nil
         paused?.resume()
         paused = nil
     }

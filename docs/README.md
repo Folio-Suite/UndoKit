@@ -29,7 +29,8 @@ Use the [support policy](support.md) for supported versions and
 
 Read the [domain glossary](../CONTEXT.md) and [contributor guide](../CONTRIBUTING.md)
 before changing an interface. The [API baseline](maintenance/api-baseline/README.md)
-records the reviewed surface. The [tooling guide](../scripts/README.md) maps changes
+records the reviewed surface. The [test guide](testing.md) explains target ownership
+and coverage. The [tooling guide](../scripts/README.md) maps changes
 to checks.
 
 | Responsibility | Contract and implementation | Decision |

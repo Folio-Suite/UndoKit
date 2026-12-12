@@ -103,7 +103,7 @@ tar -xf /absolute/path/to/retained/documentation-transport/undokit-docs-candidat
   -C /absolute/path/to/retained/documentation
 ```
 
-Use the extracted directory as `--docs`. It has `manifest.json`,
+Use the extracted directory as `--docs`. Confirm that `manifest.json`,
 `producer.json`, `archive/`, and `site/` are at its root. Its manifest's
 `producerPath` and `producerSHA256` bind the original producer record.
 The `sourceCommit`, `sourceDirty: false`, full toolchain and `producerCommand`
@@ -283,13 +283,17 @@ or documentation input needs a new candidate, affected checks and fresh approval
    with the retained artifact and publicly downloaded manifest and upload the
    verified archive under the same name as part of the approved publication.
    See [permanent DocC assets](documentation-site.md#publish-a-permanent-release-asset).
-4. Promote the approved static DocC output to the versioned Folio Suite path
-   `/UndoKit/versions/<version>/` through the website's deployment process. The
-   legacy Pages `promote` workflow and `site.rb verify-release` require a
-   prerelease. The permanent release asset path validates artifact identity and
-   works with stable versions. Asset upload and live deployment are separate
-   operations. Move the hosted latest entry only after the matching release
-   and versioned documentation are reachable and verified.
+4. Hand the producer archive and release manifest digests to the
+   [Folio Suite website maintainer](https://github.com/Folio-Suite/www-folio/blob/main/docs/documentation.md).
+   In `www-folio`, run **Package documentation release** with the version and
+   both reviewed digests. Inspect the result with `publish=false`. With publication
+   approval, use `publish=true` to retain an immutable website bundle.
+5. Review the pinned bundle entry in `src/data/documentation.json` and select
+   Latest explicitly. Check the numbered and Latest routes in the website build
+   before the maintainer dispatches the [main-branch Pages deployment](https://github.com/Folio-Suite/www-folio/blob/main/docs/sites.md#github-pages).
+   Verify `/UndoKit/versions/<version>/documentation/undokit/` and
+   `/documentation/undokit/`. The old UndoKit Pages promotion path requires a
+   prerelease and is retired. Uploading an asset alone leaves the live site unchanged.
 
 ## Verify the public release and handle failures
 
@@ -310,10 +314,15 @@ and what is already public. Keep the previous verified documentation and latest
 entry in place. A missing asset or interrupted deployment can be retried with
 the same approved inputs after checking the public tag and any assets already
 present. Treat a duplicate upload as a cue to verify the existing bytes. Escalate
-any public identity mismatch or defective release to the maintainer. Mark a
-defective release withdrawn with its impact and paired-history recovery or
-upgrade guidance. Retain the shipped tag and artifact bytes as evidence and
-issue a newly qualified and approved version for the correction.
+any public identity mismatch or defective release to the maintainer. With maintainer
+approval, publish a withdrawal notice in the affected GitHub release notes
+or a pinned advisory if the notes are locked. Identify the affected version,
+impact, last safe version and paired-history recovery or upgrade procedure.
+Coordinate security disclosures under [the security policy](../SECURITY.md).
+Have the website maintainer restore the last verified Latest selection by
+reviewing and deploying a lockfile change. Retain the shipped tag, numbered
+documentation and artifact bytes as evidence. Issue a newly qualified and
+approved version for the correction.
 
 ## Tooling checks and limits
 

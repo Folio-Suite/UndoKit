@@ -25,7 +25,7 @@ class DocumentationReleaseAssetTest < Minitest::Test
     File.write(File.join(site, 'index', 'navigator.index'), 'search-index')
     FileUtils.mkdir_p(File.join(site, 'documentation', 'undokit'))
     File.write(File.join(site, 'documentation', 'undokit', 'index.html'), '<html><body>docs</body></html>')
-    toolchain = {'xcode' => "Xcode 27.1\nBuild version 27A9275", 'swift' => 'Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)', 'clang' => 'Apple clang version 21.0.0 (clang-2100.3.34.2)'}
+    toolchain = {'xcode' => "Xcode 27.2\nBuild version 27B52", 'swift' => 'Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)', 'clang' => 'Apple clang version 21.0.0 (clang-2100.4.1.1)'}
     producer = {'schemaVersion' => 1, 'sourceCommit' => 'a' * 40, 'sourceDirty' => false, 'toolchain' => toolchain,
                 'command' => ['xcodebuild', 'docbuild'], 'archiveTreeSHA256' => UndoKitDocumentation.tree_hash(File.join(artifact, 'archive'))}
     File.write(File.join(artifact, 'producer.json'), JSON.generate(producer))

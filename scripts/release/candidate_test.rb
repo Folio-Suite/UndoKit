@@ -152,8 +152,8 @@ class ReleaseCandidateCommandTest < Minitest::Test
       text, result = candidate_command(options, boundary_tools(directory))
       assert result.success?, text
       manifest = JSON.parse(File.read(File.join(options[:output], 'manifest.json')))
-      assert_equal 'Apple clang version 21.0.0 (clang-2100.3.34.2)', manifest.fetch('documentation').fetch('toolchain').fetch('clang')
-      assert_includes manifest.fetch('documentation').fetch('toolchain').fetch('swift'), 'clang-2100.3.34.1'
+      assert_equal 'Apple clang version 21.0.0 (clang-2100.4.1.1)', manifest.fetch('documentation').fetch('toolchain').fetch('clang')
+      assert_includes manifest.fetch('documentation').fetch('toolchain').fetch('swift'), 'clang-2100.4.1.1'
     end
   end
 

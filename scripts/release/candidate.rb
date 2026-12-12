@@ -122,8 +122,8 @@ module UndoKitCandidate
   end
 
   def toolchain!(xcode, swift)
-    fail!('producer must use Xcode 27.1 (27A9275)') unless xcode.strip == "Xcode 27.1\nBuild version 27A9275"
-    fail!('producer must use pinned Apple Swift 6.4') unless swift.include?('Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)')
+    fail!('producer must use Xcode 27.2 (27B52)') unless xcode.strip == "Xcode 27.2\nBuild version 27B52"
+    fail!('producer must use pinned Apple Swift 6.4.2') unless swift.include?('Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)')
   end
 
   # #22 schema 1 tree encoding. Kept independent of publication operations.

@@ -109,9 +109,9 @@ begin
   end
   run.call('xcrun', 'simctl', 'bootstatus', udid, '-b')
   toolchain = run.call('xcodebuild', '-version')
-  raise 'Pinned Xcode 27.1 (27A9275) is required' unless toolchain.match?(/\AXcode 27\.1\nBuild version 27A9275\s*\z/)
+  raise 'Pinned Xcode 27.2 (27B52) is required' unless toolchain.match?(/\AXcode 27\.2\nBuild version 27B52\s*\z/)
   swift = run.call('swift', '--version')
-  raise 'Pinned Apple Swift 6.4 is required' unless swift.include?('Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)')
+  raise 'Pinned Apple Swift 6.4.2 is required' unless swift.include?('Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)')
   ENV['UNDOKIT_SCALE_DEVICE_BUILD_LOCK_HELD'] = '1'
   build_output = run.call('ruby', File.join(__dir__, 'build-scale-device.rb'), '--sdk', 'iphonesimulator', '--profile', full ? 'simulator-full' : 'smoke', '--configuration', options[:configuration])
   report[:buildOutput] = build_output

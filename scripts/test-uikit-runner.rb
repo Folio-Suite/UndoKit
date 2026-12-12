@@ -19,7 +19,7 @@ class UIKitRunnerCLITest < Minitest::Test
         File.open(File.join(home, 'calls'), 'a') { |file| file.puts([name, *ARGV].join(' ')) }
         case name
         when 'xcodebuild'
-          if ARGV == ['-version']; puts 'Xcode 27.1'; exit; end
+          if ARGV == ['-version']; puts 'Xcode 27.2'; exit; end
           abort 'Global bundle identity override would affect embedded frameworks' if ARGV.any? { |argument| argument.start_with?('PRODUCT_BUNDLE_IDENTIFIER=') }
           setting = ARGV.find { |argument| argument.start_with?('UNDOKIT_UIKIT_BUNDLE_IDENTIFIER=') }
           File.write(File.join(home, 'built-bundle-id'), setting ? setting.split('=', 2).last : 'app.foliosuite.UndoKit.DurableNotesUIKit')
@@ -28,7 +28,7 @@ class UIKitRunnerCLITest < Minitest::Test
           FileUtils.mkdir_p(File.join(app, 'Frameworks/UndoKit.framework'))
           File.write(File.join(app, 'DurableNotesUIKit'), 'fictional-host')
           File.write(File.join(app, 'Frameworks/UndoKit.framework/UndoKit'), 'fictional-runtime')
-        when 'swift'; puts 'Apple Swift version 6.4'
+        when 'swift'; puts 'Apple Swift version 6.4.2'
         when 'otool', 'codesign', 'install_name_tool'; exit
         when 'xcrun'
           if ARGV == %w[simctl runtime match list -j]

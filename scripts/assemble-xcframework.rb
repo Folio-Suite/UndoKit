@@ -199,11 +199,11 @@ module UndoKit
     end
 
     def check_toolchain!(xcode, swift)
-      unless xcode.match?(/\AXcode 27\.1\nBuild version 27A9275\s*\z/)
-        raise Assembly::VerificationError, "expected Xcode 27.1 (27A9275); found:\n#{xcode}"
+      unless xcode.match?(/\AXcode 27\.2\nBuild version 27B52\s*\z/)
+        raise Assembly::VerificationError, "expected Xcode 27.2 (27B52); found:\n#{xcode}"
       end
-      unless swift.match?(/Apple Swift version 6\.4 \(swiftlang-6\.4\.0\.34\.1 clang-2100\.3\.34\.1\)/)
-        raise Assembly::VerificationError, "expected Apple Swift 6.4 swiftlang-6.4.0.34.1 / clang 2100.3.34.1; found:\n#{swift}"
+      unless swift.match?(/Apple Swift version 6\.4\.2 \(swiftlang-6\.4\.2\.1\.9 clang-2100\.4\.1\.1\)/)
+        raise Assembly::VerificationError, "expected Apple Swift 6.4.2 swiftlang-6.4.2.1.9 / clang 2100.4.1.1; found:\n#{swift}"
       end
     end
 

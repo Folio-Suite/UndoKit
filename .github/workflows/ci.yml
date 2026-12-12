@@ -30,6 +30,8 @@ jobs:
           persist-credentials: false
       - name: Verify producer toolchain
         run: ruby scripts/check-toolchain.rb
+      - name: Verify the public API comparison
+        run: ruby scripts/consumer/public-api-inventory-test.rb
       - name: Run maintenance regression gate
         run: ruby scripts/maintenance/check.rb
       - name: Verify maintenance gate diagnostics with controlled fixtures

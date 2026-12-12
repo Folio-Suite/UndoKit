@@ -9,11 +9,10 @@ Distinguish intended support, actual qualification and published identity.
 
 ## Beta promises
 
-The published beta baseline is version 0.2.0, followed by published 0.2.1.
-Their compatibility promises begin with their actual qualification, not a planned
-version label or development build. Version 0.2.2 is a maintenance candidate
-adding the native-name resolver while preserving existing source compatibility.
-Its release qualification remains pending. No migration from tagged 0.1.0 or experimental stores
+The published 0.2.0 beta establishes the supported history baseline.
+Version 0.2.2 shipped the native action name resolver. This checkout
+documents the 1.0 source API while release qualification remains pending.
+No migration from tagged 0.1.0 or experimental stores
 is promised. Unsupported history is preserved and refused.
 
 After the qualified beta, patches preserve public source compatibility and
@@ -57,7 +56,7 @@ bytes without rebuilding or re-signing.
 Documentation snapshots must identify their version/source. Development docs must
 be labelled separately. A latest-release pointer advances only when the matching
 release is available. Corrections must be visible; newer API guidance must not
-silently replace a historical contract. GitHub release and Pages deployment are
+silently replace a historical contract. GitHub release and website deployment are
 coordinated steps, without an atomic-publication promise.
 
 The [qualification amendment](https://github.com/Folio-Suite/UndoKit/issues/57)
@@ -79,8 +78,9 @@ versions and language mode, configuration, expected/actual behavior and sanitize
 diagnostics. Do not upload real host databases, user content or raw payloads.
 
 Suspected vulnerabilities use the verified private route in SECURITY.md rather
-than public issues, discussions or PRs. Support for the latest published beta is
-best effort, without a response-time guarantee or routine backports; older versions
-receive upgrade guidance. That support policy does not weaken the forward
+than public issues, discussions or PRs. Support targets the latest stable release, or the
+latest published beta until the first stable release ships. Maintenance is
+best effort. Response times and backports are discretionary. Older versions
+receive upgrade guidance as practical. That support policy does not weaken the forward
 persisted-history continuity contract. Reports outside the qualified matrix do not
 extend support.

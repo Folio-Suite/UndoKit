@@ -55,11 +55,10 @@ you need browsing, checkpoints or retention beyond ordinary Undo/Redo.
 
 ## Beta support
 
-The intended beta targets macOS 14 and iOS/iPadOS 17 with Xcode 27.2 / Swift 6.4.2.
-Versions `0.2.0` and `0.2.1` are published beta releases. Version `0.2.2` is
-being prepared as a candidate and remains subject to change until published with
-its matching qualification evidence. Use the documentation and evidence
-matching your selected source or release; see
+This checkout targets macOS 14 and iOS/iPadOS 17 with Xcode 27.2 and Swift 6.4.2.
+For the published 0.2.2 beta, use its [versioned guides](https://foliosuite.dev/UndoKit/versions/0.2.2/documentation/undokit/).
+For the 1.0 source API, start with <doc:InstallingUndoKit> and review the
+beta upgrade steps in <doc:FirstUndoGroup>. For qualification limits see
 <doc:PreviewCompatibilityAndSupport>.
 
 ## Topics

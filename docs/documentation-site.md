@@ -6,11 +6,9 @@ SPDX-License-Identifier: MIT
 # Versioned DocC site
 
 UndoKit's DocC catalog, guides, and examples live in `UndoKit/UndoKit.docc`.
-Generated output is staged from a fixed source checkout and promoted through a
-manual GitHub Pages workflow. A successful DocC build or local stage is not proof
-that the Pages site is live. After the website cutover, the GitHub Pages promotion
-path below is retired; hosted documentation assets are published from the original
-release candidate as described in “Publish a permanent release asset.”
+Follow [release preparation](release-preparation.md) to hand the matching
+documentation asset to the website repository. Verify the [live guides](https://foliosuite.dev/documentation/undokit/)
+after deployment. The producer Pages promotion procedure below is retired.
 
 ## Check the authored guides
 
@@ -39,9 +37,8 @@ installed Xcode templates merely to silence their diagnostics.
 
 ## Prepare a candidate
 
-The current maintenance preparation targets 0.2.2. The published 0.2.0 snapshot
-remains available at [the hosted site](https://foliosuite.dev/UndoKit/versions/0.2.0/);
-staging a candidate does not publish a new snapshot.
+The commands below illustrate the 0.2.2 release. Substitute the selected
+version and matching provenance for each new candidate.
 
 Run the producer build from the selected checkout. It records the checkout's
 full commit, whether the worktree was dirty, the exact Xcode/Swift toolchain, the

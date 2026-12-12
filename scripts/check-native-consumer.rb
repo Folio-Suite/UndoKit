@@ -5,6 +5,7 @@ require "fileutils"
 require "optparse"
 require "open3"
 require "tmpdir"
+require "tempfile"
 require "json"
 require "securerandom"
 require "digest"
@@ -114,12 +115,24 @@ def verify_resources!(product_root, route)
   {"model" => model, "privacyManifest" => privacy}
 end
 
-def verify_public_surface!(products, route, platform, module_cache)
+def verify_public_surface!(products, route, platform, module_cache, configuration)
   script = File.join(__dir__, "consumer", "check-public-surface.rb")
   search_flag = route == "native" ? "-F" : "-I"
   architecture = platform == "ios-simulator" ? "arm64" : `uname -m`.strip
-  run!(RbConfig.ruby, script, platform, search_flag, products, architecture,
-       env: {"CLANG_MODULE_CACHE_PATH" => module_cache}, label: "Public Swift surface: #{route} #{platform}")
+  baseline = File.join(ROOT, "docs", "maintenance", "api-baseline", "#{platform}.tsv")
+  verify = lambda do |path|
+    run!(RbConfig.ruby, script, platform, search_flag, products, architecture, "--check-api-inventory", path,
+         env: {"CLANG_MODULE_CACHE_PATH" => module_cache}, label: "Public Swift surface: #{route} #{platform}")
+  end
+  return verify.call(baseline) unless route == "package" && configuration == "Debug"
+
+  # SwiftPM defines DEBUG for the three controlled failure demonstrations.
+  extra = File.join(File.dirname(baseline), "package-debug.tsv")
+  Tempfile.create("undokit-debug-api-") do |combined|
+    combined.write((File.readlines(baseline) + File.readlines(extra)).sort.join)
+    combined.flush
+    verify.call(combined.path)
+  end
 end
 
 def verify_macho!(app, platform)
@@ -345,7 +358,7 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
         products = run!("swift", "build", "--show-bin-path", "--configuration", options.configuration.downcase,
                         "--package-path", scratch, "--scratch-path", build, env: {"CLANG_MODULE_CACHE_PATH" => module_cache},
                         label: "Locate SwiftPM consumer build products").lines.last.strip
-        verify_public_surface!(products, route, platform, module_cache)
+        verify_public_surface!(products, route, platform, module_cache, options.configuration)
         puts "Evidence: #{JSON.parse(File.read(report)).inspect}"
         resource_paths = verify_resources!(build, "package")
         puts "Installed source-package resources: #{resource_paths.inspect}"
@@ -389,7 +402,7 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
            label: "Independent #{route} app build: #{platform} #{options.configuration}")
       product_configuration = options.configuration + (platform == "ios-simulator" ? "-iphonesimulator" : "")
       products = framework_path ? File.dirname(framework_path) : File.join(derived, "Build", "Products", product_configuration)
-      verify_public_surface!(products, route, platform, File.join(build_root, "ModuleCache"))
+      verify_public_surface!(products, route, platform, File.join(build_root, "ModuleCache"), options.configuration)
       built_app = File.join(derived, "Build", "Products", product_configuration, "Consumer.app")
       raise "consumer app missing under #{File.join(derived, 'Build', 'Products')}" unless built_app && File.directory?(built_app)
       macho_evidence = verify_macho!(built_app, platform)

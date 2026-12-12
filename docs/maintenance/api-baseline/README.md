@@ -1,0 +1,101 @@
+<!--
+SPDX-FileCopyrightText: 2026 the Folio Project
+SPDX-License-Identifier: MIT
+-->
+
+# UndoKit public API baseline
+
+The maintainer approved the public Swift API from
+[PR #109](https://github.com/Folio-Suite/UndoKit/pull/109) on 2026-12-11
+subject to matching consumers and symbols. Those checks passed. This is the
+1.0 source API freeze for [#84](https://github.com/Folio-Suite/UndoKit/issues/84).
+Publication requires explicit approval of the exact candidate at
+[R1](https://github.com/Folio-Suite/UndoKit/issues/92). The freeze leaves
+[supported histories from 0.2.0](../../history-compatibility.md) intact.
+
+The [macOS inventory](macos.tsv) contains 539 Swift declarations. The
+[iOS Simulator inventory](ios-simulator.tsv) contains 535. Both include the
+SwiftUI extensions, public signatures and access levels, availability and
+extension constraints when present, and relationships such as protocol
+conformances and requirements. Each line records a declaration or relationship.
+The comparison omits source locations, doc comments, and symbol graph order.
+
+The inventories use Xcode 27.2 (27B52) and Apple Swift 6.4.2. They correspond
+to the compiled Swift modules from the unsigned local archive
+`0.2.2-4-558729a7ef68-evolution-272`, source commit
+`558729a7ef68feec4dd0170b7ef7c75c73ef9c02`. The arm64 iOS device archive matches
+the iOS Simulator inventory. The Swift compiler emits additional synthesized
+declarations when importing the XCFramework's textual Swift interfaces.
+Continue to use `--require-interface` for their separate import and persistence
+visibility checks.
+
+## Caller review and checks
+
+Compared with the pre-C1 macOS graph, the inventory removes the twelve
+generated Core Data aliases and adds `.noChange` to `HistoryResult` and
+`HistorySubmissionResult`. See [caller migration examples](../../../UndoKit/UndoKit.docc/FirstUndoGroup.md#moving-a-beta-host-to-10)
+for exhaustive switches, Foundation replacements and reader registration.
+The [naming review](../2026-12-11-naming-and-localization.md) keeps focus-aware
+controls separate from pre-settlement transaction eligibility.
+
+A beta host that previously treated every non-acceptance as a refusal
+can now distinguish a no-op. For example, when choosing a status message
+after Undo or Redo, leave recovery decisions to the session owner.
+
+```swift
+import UndoKit
+
+func statusMessage(for result: HistoryResult) -> String? {
+    switch result {
+    case .accepted, .noChange: return nil
+    case .rejected: return "The document refused the edit."
+    case .failure: return "Check the document status before retrying."
+    @unknown default: return "Check the document status."
+    }
+}
+```
+
+Both architectures of the archived macOS and iOS Simulator frameworks
+matched these declarations. The independent macOS and iOS Simulator package
+and native clients passed in Debug and Release. SwiftPM Debug adds exactly
+[three controlled failure methods](package-debug.tsv). The consumer runner
+includes these only for that route and configuration. An injected signature
+change, removal and addition failed comparison in a temporary interface.
+
+Routine consumer checks compare the Mac host architecture and arm64
+Simulator. Repeat the archive checks for both Mac and Simulator architectures
+and arm64 devices at qualification to catch platform-specific differences.
+
+The check covers the public declarations and relationships emitted by
+`swift-symbolgraph-extract -skip-synthesized-members`. Review changes to
+default expressions, synthesized APIs, behavior, ABI and persisted history
+separately. An unchanged graph cannot establish any of those contracts.
+
+## Verify or propose an update
+
+From the repository root, run the independent consumers in both configurations.
+
+```sh
+scripts/check-consumer.sh --route both --platform both --configuration Debug
+scripts/check-consumer.sh --route both --platform both --configuration Release
+```
+
+To compare existing Release products directly, point `products` at the
+`Build/Products` directory for the native build. Choose either architecture
+in the universal framework.
+
+```sh
+products="${UNDOKIT_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/UndoKit}/Consumers/Build/Native/Build/Products"
+ruby scripts/consumer/check-public-surface.rb macos -F "$products/Release" arm64 \
+  --check-api-inventory docs/maintenance/api-baseline/macos.tsv
+ruby scripts/consumer/check-public-surface.rb ios-simulator -F "$products/Release-iphonesimulator" arm64 \
+  --check-api-inventory docs/maintenance/api-baseline/ios-simulator.tsv
+```
+
+For an intentional public change, request renewed maintainer review with the
+symbol diff, consumer results, and a caller migration example. To prepare the
+proposed diff, run the same commands with `--write-api-inventory` and temporary
+output paths. Update the checked-in inventories as part of the reviewed change.
+Toolchain updates can change compiler-emitted declarations and require the same
+review. See the [release qualification policy](../../release-qualification.md)
+for binary, runtime, and device checks.

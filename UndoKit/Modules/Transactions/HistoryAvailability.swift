@@ -31,10 +31,14 @@ extension HistoryTransactionCoordinator {
             canUndo = false
             canRedo = false
         } else if history.tracksHeads(row) && effectReader == nil && sessionStartSequence == 1 {
+            // No earlier session could have written a group under different limits,
+            // and no typed reader can disqualify a stored head.
             canUndo = history.undoHead(row) != nil
             canRedo = row.redoHeadKey != nil
         } else {
             let retained = try history.positionGroups()
+            // Recompute after every position change. Undoing a readable edit may uncover an
+            // older encoding for which this host has no decoder.
             func eligible(_ kind: HistoryDeliveryKind) throws -> Bool {
                 guard let target = positionPolicy.eligibleInverse(for: kind, retained: retained) else { return false }
                 guard case .retained(let group) = target else { return true }

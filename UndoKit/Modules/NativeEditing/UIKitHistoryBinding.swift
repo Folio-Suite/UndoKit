@@ -4,7 +4,51 @@
 #if canImport(UIKit)
 import UIKit
 
-/// UIKit mechanics for a presentation attached to the shared session.
+/// Connects UIKit text editors to a shared History Session on the main actor.
+///
+/// Keep the binding and attachment with the scene owner. UIKit keeps live typing
+/// Undo/Redo in each editor’s original manager. Commit or transfer to another bound
+/// editor requests settlement of the field draft in the shared session.
+///
+/// ## Topics
+///
+/// ### Observe editing and availability
+///
+/// - ``status``
+/// - ``isAvailable``
+/// - ``permitsEditing``
+/// - ``hasLiveTransaction``
+/// - ``lastResult``
+///
+/// ### Route Undo and Redo
+///
+/// - ``undoManager``
+/// - ``undoDocument()``
+/// - ``redoDocument()``
+///
+/// ### Commit and await editing
+///
+/// - ``commit()``
+/// - ``requestCommit()``
+/// - ``waitForOperations()``
+///
+/// ### Resolve a draft
+///
+/// - ``retryDraft()``
+/// - ``discardDraft()``
+///
+/// ### Disconnect a presentation or close the document
+///
+/// - ``disconnect()``
+/// - ``close()``
+///
+/// ### Respond to text view events
+///
+/// - ``textViewDidBeginEditing(_:)``
+/// - ``textView(_:shouldChangeTextIn:replacementText:)``
+/// - ``textViewDidChange(_:)``
+/// - ``textViewDidChangeSelection(_:)``
+/// - ``textViewDidEndEditing(_:)``
 @MainActor public final class NativeHistoryUIKitBinding: NSObject, UITextViewDelegate, HistoryNativePlatformAdapter {
     let session: HistorySession
     let attachmentID: UUID
@@ -16,6 +60,9 @@ import UIKit
     var disconnected = false
     var pendingSwiftUIEditingEnd: (() -> Void)?
     var available = true
+    /// A host-controlled gate for this presentation, initially true.
+    /// Set it to false when this presentation loses access to the document.
+    /// See ``status`` for the shared session’s editing and recovery state.
     public var isAvailable: Bool {
         get { available }
         set {
@@ -25,10 +72,23 @@ import UIKit
     }
     lazy var toolbarFacade = UIKitHistoryUndoManager(
         owner: self, registrationManager: session.nativeCoordinator.undoManager)
+    /// The responder facade that selects the focused editor’s manager or document history.
+    /// A focused scratch editor keeps its own Undo/Redo even when its stack is empty.
+    /// An active field editor keeps its live stack at the original value as well.
+    /// Use ``undoDocument()`` and ``redoDocument()`` for explicit durable operations.
     public var undoManager: UndoManager { toolbarFacade }
+    /// The shared session’s current editing and recovery state.
+    /// For focused native Undo/Redo availability, query the routed ``undoManager``.
     public var status: HistorySessionStatus { session.status }
+    /// Whether this attachment owns the session’s current native field transaction.
+    /// This can remain true at the original value after live Undo.
     public var hasLiveTransaction: Bool { session.nativeCoordinator.hasLiveTransaction(attachment: attachmentID) }
+    /// Whether this presentation is available, connected, and the session permits editing.
+    /// Individual editors also check focus ownership and composition during admission.
     public var permitsEditing: Bool { available && !disconnected && !status.isEditingBlocked }
+    /// The last result recorded by an awaited commit, document Undo/Redo, or draft retry.
+    /// Callbacks that enqueue native operations leave this value unchanged, as do
+    /// discard and checks that return before forwarding an operation to the session.
     public private(set) var lastResult: HistorySubmissionResult?
     init(attachment: HistoryAttachment) {
         self.attachment = attachment
@@ -72,6 +132,10 @@ import UIKit
     private func compositionRefusal() -> HistorySubmissionResult {
         .unexecuted(HistoryFailure(.busy, stage: .admission, disposition: .usable))
     }
+    /// Settles the shared session’s active field draft and returns its submission result.
+    /// While this presentation is unavailable or a bound editor has marked text,
+    /// the call returns `.unexecuted` with a busy failure. Check ``status`` after
+    /// acceptance because an authoritative refresh can still block editing.
     public func commit() async -> HistorySubmissionResult {
         guard available, !hasMarkedText else { return compositionRefusal() }
         guard !disconnected else { return retired() }
@@ -79,6 +143,10 @@ import UIKit
         lastResult = result
         return result
     }
+    /// Settles the shared session’s active field draft before requesting durable Undo.
+    /// A rejected or unresolved draft stops this invocation before it reaches older
+    /// history. Returns `.unexecuted` with a busy failure when this presentation is
+    /// unavailable or a bound editor has marked text.
     public func undoDocument() async -> HistorySubmissionResult {
         guard available, !hasMarkedText else { return compositionRefusal() }
         guard !disconnected else { return retired() }
@@ -86,6 +154,10 @@ import UIKit
         lastResult = result
         return result
     }
+    /// Settles the shared session’s active field draft before requesting durable Redo.
+    /// A rejected or unresolved draft stops this invocation. Acceptance of a new
+    /// group can change which Redo is eligible. Returns `.unexecuted` with a busy
+    /// failure when this presentation is unavailable or a bound editor has marked text.
     public func redoDocument() async -> HistorySubmissionResult {
         guard available, !hasMarkedText else { return compositionRefusal() }
         guard !disconnected else { return retired() }
@@ -93,12 +165,18 @@ import UIKit
         lastResult = result
         return result
     }
+    /// Explicitly retries a retained draft through its registered field mapping.
+    /// When prepared work may have run, its identity remains bound to the draft.
+    /// Use the session’s `reconcile()` to resolve an outstanding host outcome first.
     public func retryDraft() async -> HistorySubmissionResult {
         guard !disconnected else { return retired() }
         let result = await session.nativeCoordinator.retryDraft()
         lastResult = result
         return result
     }
+    /// Refreshes retained drafts from authoritative field values and discards them
+    /// when safe. Possible host effects must be resolved before discard. A successful
+    /// discard returns `.noChange` because it creates no semantic Action.
     public func discardDraft() async -> HistorySubmissionResult {
         guard !disconnected else { return retired() }
         return await session.nativeCoordinator.discardDraft()
@@ -106,12 +184,25 @@ import UIKit
     private func retired() -> HistorySubmissionResult {
         .unexecuted(HistoryFailure(.identityConflict, stage: .admission, disposition: .usable))
     }
+    /// Waits for the shared session’s native callback requests already tracked at entry.
+    /// A deferred composition boundary may enqueue later. For an explicit operation
+    /// result, await ``commit()``, ``undoDocument()``, or ``redoDocument()`` directly.
     public func waitForOperations() async { await session.waitForNativeOperations() }
+    /// Requests closure of the shared session and safeguards draft and delivery evidence.
+    /// Call on a connected binding at the document ownership boundary, outside
+    /// session and host callbacks. Inspect ``status`` after the call returns.
     public func close() async {
         guard !disconnected else { return }
         await session.close()
     }
+    /// Detaches this presentation and captures its active draft for shared-session recovery.
+    /// The session stays open. A retained draft restores values and requires an
+    /// explicit decision. Its live Undo callbacks belong to the prior editor.
     public func disconnect() { attachment?.disconnect() }
+    /// Attempts to queue settlement of the active draft from a synchronous callback.
+    /// A true result means the binding attempted to enqueue. If marked text defers
+    /// settlement, this returns false and the coordinator can request it once
+    /// composition ends. Use ``commit()`` when the caller needs a submission result.
     @discardableResult public func requestCommit() -> Bool {
         guard !disconnected else { return false }
         return session.nativeCoordinator.requestSettlement(attachment: attachmentID)
@@ -159,6 +250,8 @@ import UIKit
         controls.removeAll()
         localControls.removeAll()
     }
+    /// Admits a proposed UIKit text change against shared-session editing state.
+    /// Registered scratch editors are always admitted by this delegate.
     public func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String)
         -> Bool {
         if localControls.contains(where: { $0.editor === textView }) { return true }
@@ -170,6 +263,8 @@ import UIKit
         return session.nativeCoordinator.beginChange(
             attachment: attachmentID, control: control.id, field: field, composing: textView.markedTextRange != nil)
     }
+    /// Captures a bound editor’s changed text and marked-text state for draft recovery.
+    /// Authoritative renders skip draft capture.
     public func textViewDidChange(_ textView: UITextView) {
         if !rendering, let control = controls.first(where: { $0.editor === textView }), let field = control.field {
             _ = session.nativeCoordinator.beginChange(
@@ -180,6 +275,8 @@ import UIKit
         }
         publishAvailability()
     }
+    /// Treats focus entering a different bound editor as a settlement boundary.
+    /// The preceding transaction must settle before the newly focused editor can edit.
     public func textViewDidBeginEditing(_ textView: UITextView) {
         pendingSwiftUIEditingEnd?()
         pendingSwiftUIEditingEnd = nil
@@ -188,11 +285,16 @@ import UIKit
         }
         publishAvailability()
     }
+    /// Reports editing end and refreshes native availability.
+    /// SwiftUI-managed views defer the callback so temporary remounts can be ignored.
+    /// Use ``commit()`` when settlement must finish independently of focus changes.
     public func textViewDidEndEditing(_ textView: UITextView) {
         guard let editor = textView as? NativeHistoryTextView, editor.isManagedBySwiftUI else {
             finishEditingBoundary(for: textView)
             return
         }
+        // SwiftUI can remove and remount the editor in this turn. Check the
+        // generation after that handoff so an old visibility event cannot settle it.
         let generation = editor.swiftUIPresentationGeneration
         pendingSwiftUIEditingEnd = { [weak self, weak editor] in
             guard let self, let editor, generation == editor.swiftUIPresentationGeneration,
@@ -211,6 +313,7 @@ import UIKit
         }
         publishAvailability()
     }
+    /// Refreshes native availability and captures composition changes in an active draft.
     public func textViewDidChangeSelection(_ textView: UITextView) {
         if let control = controls.first(where: { $0.editor === textView }), let field = control.field,
             hasLiveTransaction {

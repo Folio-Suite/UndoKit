@@ -34,6 +34,7 @@ import Foundation
               !output.path.hasPrefix(archive.path + "/") else { throw Failure.invalidPaths }
         let sourceLease = try MigrationSourceLease(input)
         defer { withExtendedLifetime(sourceLease) {} }
+        // Once a destination exists, provenance decides whether a retry can resume retirement.
         if try itemType(at: output) != nil {
             try await finishPublishedMigration(from: sourceLease, to: output,
                                                readProvenance: readProvenance, checkpoint: checkpoint)
@@ -87,17 +88,21 @@ import Foundation
         let manager = FileManager.default
         let snapshot = try StoreFiles.makeOpeningSnapshot(at: input)
         defer { try? manager.removeItem(at: snapshot.directory) }
+        // Stage on the destination volume so exclusive rename can publish the closed database.
         let staging = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                       appropriateFor: output, create: true)
         defer { try? manager.removeItem(at: staging) }
         let converted = staging.appendingPathComponent("History.sqlite")
         try Task.checkCancellation()
         try convert(snapshot.database, converted, JSONEncoder().encode(receipt))
+        // Reopen the staged file to verify registration and provenance made it to disk.
         guard try await provenance(at: converted, reading: readProvenance) == receipt,
               try StoreFiles.artifactURLs(at: converted).dropFirst().allSatisfy({ try itemType(at: $0) == nil })
         else { throw Failure.conflict }
         try sync(converted)
         try checkpoint(.beforePublish)
+        // Cancellation is checked before publication. The retirement protocol handles interruption
+        // after publication using the durable provenance.
         try Task.checkCancellation()
         try sourceLease.protectRetirement()
         guard original == (try StoreFiles.artifactStamps(at: input)) else { throw Failure.sourceChanged }
@@ -180,6 +185,7 @@ import Foundation
             descriptor = try StoreFiles.acquireOwner(at: source, writable: true, creatingStore: false)
         }
         var held = stat(), named = stat()
+        // flock covers the inode. A replacement at the owner path would let another writer lock it.
         guard fstat(descriptor, &held) == 0, lstat(owner.path, &named) == 0,
               held.st_mode & S_IFMT == S_IFREG, held.st_dev == named.st_dev, held.st_ino == named.st_ino else {
             throw StoreMigration.Failure.sourceChanged

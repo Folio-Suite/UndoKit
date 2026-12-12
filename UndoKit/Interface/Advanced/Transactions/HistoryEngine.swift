@@ -21,6 +21,33 @@ public enum HistoryOpenMode: Equatable, Sendable {
 /// Pass `HistoryReading` to browsers and `HistoryRetentionManaging` to retention
 /// policy code. Keep the concrete session for recording, generation and closure.
 /// Host outcomes remain authoritative on the host's actor.
+///
+/// ## Topics
+///
+/// ### Open and observe a scope
+///
+/// - ``open(at:scope:workingIdentity:mode:host:limits:)``
+/// - ``snapshot``
+/// - ``snapshotDidChange``
+///
+/// ### Deliver and reconcile commands
+///
+/// - ``submit(_:)``
+/// - ``undo(expectedGeneration:)``
+/// - ``redo(expectedGeneration:)``
+/// - ``reconcile()``
+///
+/// ### Control recording and replace history
+///
+/// - ``recordingMode()``
+/// - ``setRecording(_:baseline:resources:)``
+/// - ``clearHistory(adopting:resources:)``
+/// - ``resetUnresolvedHistory(adopting:resources:quarantineAt:)``
+///
+/// ### Copy or close history
+///
+/// - ``copyStore(to:)``
+/// - ``close()``
 @MainActor public final class HistoryEngine: HistoryTransactions, HistoryReading, HistoryRetentionManaging {
     let history: HistoryScopeStorage
     let transaction: HistoryTransactionCoordinator
@@ -46,6 +73,11 @@ public enum HistoryOpenMode: Equatable, Sendable {
     /// Opens only the requested store. Existing history is never replaced by a new empty store.
     /// A copied store requires an explicit source and new working identity. Opening reconciles
     /// interrupted transactions with the host before exposing ordinary Undo or Redo.
+    ///
+    /// This convenience opens a single scope and closes its store when the engine closes.
+    /// For several scopes in one file, open a ``HistoryStore`` and use that owner for each.
+    /// Inspect ``snapshot`` on return. If the host could not establish an outcome,
+    /// the engine can open suspended so the caller can request reconciliation.
     public static func open(
         at url: URL, scope: UUID, workingIdentity: UUID,
         mode: HistoryOpenMode, host: any HistoryHost,

@@ -3,6 +3,8 @@
 
 import Foundation
 
+// The payload carries family and schema version separately. The envelope binds
+// the codec identity and settings before host bytes are passed to a decoder.
 struct HistoryCodecEnvelope: Codable, Sendable {
     let codec: String
     let configuration: Data

@@ -8,15 +8,15 @@ SPDX-License-Identifier: MIT
 Let SwiftUI compose the screen while a stable owner retains the editor, binding and session.
 
 Use the document setup in <doc:FirstUndoGroup> and the appropriate native binding
-from <doc:AppKitIntegration> or <doc:UIKitIntegration>. ``NativeHistorySwiftUIEditor``
-presents that **existing** editor. It does not open another session or turn a
-SwiftUI `TextEditor` into durable history.
+from <doc:AppKitIntegration> or <doc:UIKitIntegration>. Pass the already bound
+native editor to ``NativeHistorySwiftUIEditor`` and keep the document session
+with its app owner.
 
 ## Keep native objects outside the view value
 
 This presentation owner holds one bound native editor and publishes session
-status. It shares the `NoteDocument` from the first guide rather than opening its
-own session. The platform-specific part is only the native editor and binding:
+status. It shares the `NoteDocument` from the first guide. The platform-specific
+parts are the native editor and binding.
 
 ```swift
 import SwiftUI
@@ -100,20 +100,18 @@ opening error. The view observes the existing owner:
 }
 ```
 
-Supply a visible retry/discard decision when `status.requiresDraftDecision` is
-true, and surface `status.issue` in your app's error presentation. Do not blindly
-discard a draft to make the status message disappear.
+Supply a visible retry or discard decision when `status.requiresDraftDecision`
+is true, and surface `status.issue` in your app's error presentation. See
+<doc:RecoveryAndStorage> for the session's recovery entry points.
 
-Do not also install this editor in an AppKit/UIKit parent. Let the wrapper own
-its visual placement. When values overlap during replacement, one container
-presents the editor and surviving waiters receive it in order. Do not infer that
-`.onDisappear` means a native container was destroyed; SwiftUI can retain
-offscreen content.
+Give the wrapper exclusive visual placement of the editor. During view replacement,
+one container presents the editor and surviving waiters receive it in order.
+Keep the binding with its stable presentation owner through temporary disappearance.
 
 ## Route explicit Undo controls
 
-The modifier supplies UndoKit's `nativeHistoryUndoManager` environment value.
-A toolbar can obtain it without creating its own UndoManager:
+The modifier supplies UndoKit's `nativeHistoryUndoManager` environment value
+for toolbar controls.
 
 ```swift
 import SwiftUI
@@ -135,16 +133,12 @@ struct NoteUndoButtons: View {
 ```
 
 Place these controls **inside** the subtree receiving `.nativeHistory(binding)`.
-The observed owner forwards session status to these buttons so availability
-updates redraw them. Reading UndoManager properties alone does not subscribe a
-view to changes. The SDK's built-in `undoManager` environment value is not the
-writable integration point. On Mac, also supply the binding's manager to the
-window/document responder route for Edit-menu commands and keyboard shortcuts.
+Drive button state from the observed session status. On Mac, also supply the binding's
+manager to the window or document responder route for Edit-menu commands and shortcuts.
 
-Keep one editor/binding per presentation in your stable owner. Rebuilding a view
-must not create another writer, replace the native manager, or lose pending and
-rejected drafts. Disconnect when the presentation is actually retired; close the
-shared session only when its document lifetime ends.
+> Tip: Keep one editor and binding per presentation across view rebuilds.
+> Disconnect when the presentation retires. Await session closure at the
+> document boundary.
 
 ## Run the complete apps
 
@@ -158,4 +152,5 @@ pending drafts, remounting, native Undo/Redo and explicit retry/discard decision
 
 - ``NativeHistorySwiftUIEditor``
 - ``HistoryAttachment``
+- ``HistorySessionStatus``
 - <doc:RecoveryAndStorage>

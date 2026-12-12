@@ -31,6 +31,7 @@ struct MigrationProvenance: Codable, Equatable {
     }
 
     private static func route(from source: URL, to destination: URL) -> [String] {
+        // Bind the handoff to these relative paths while allowing their common parent to move.
         let parent = source.deletingLastPathComponent().pathComponents
         let target = destination.pathComponents
         let shared = zip(parent, target).prefix { $0 == $1 }.count
@@ -52,6 +53,8 @@ struct MigrationProvenance: Codable, Equatable {
             guard active.isEmpty else { throw StoreMigration.Failure.conflict }
             return
         }
+        // After the main file is gone, an interrupted retirement can leave any subset of its
+        // original sidecars. A remaining main file must still have the complete original family.
         guard try StoreMigration.itemType(at: pending) == S_IFREG,
               active.allSatisfy({ hashes[$0.key] == $0.value }),
               active[""] == nil || active == hashes else { throw StoreMigration.Failure.conflict }
@@ -68,6 +71,7 @@ struct MigrationProvenance: Codable, Equatable {
             }
         }
         try StoreMigration.sync(source.deletingLastPathComponent())
+        // Mark completion only after the active names have been durably removed.
         try StoreMigration.publish(pending, to: finished)
     }
 

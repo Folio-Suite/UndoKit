@@ -6,6 +6,8 @@ import Foundation
 extension HistoryNativeCoordinator {
     func safeguardForClose() async throws {
         closing = true
+        // Wake queue work waiting for composition. The closing guard stops it
+        // from delivering a draft while the controls and journals are safeguarded.
         resumeComposition()
         if let transaction { try capture(transaction) }
         for state in fields.values {
@@ -70,6 +72,8 @@ extension HistoryNativeCoordinator {
                     journal.mapping.utf8.count <= 256, !journal.codec.isEmpty, journal.version > 0,
                     url.lastPathComponent == journal.field.utf8.map({ String(format: "%02x", $0) }).joined() + ".json"
                 else { throw failure(.compatibility, suspended: true) }
+                // Discovery runs before field binders can decode draft values.
+                // Keep admission blocked until those declarations are available.
                 if fields[journal.field] == nil { unboundJournals.insert(journal.field) }
             } catch {
                 block(error)
@@ -123,6 +127,8 @@ extension HistoryNativeCoordinator {
         guard let engine = session.engine, !engine.transaction.isActive else {
             return .unexecuted(failure(.busy))
         }
+        // Leave a pending host outcome, unexplained callbacks, and incompatible
+        // bytes behind their existing admission barriers.
         guard !unknown, !closing, !session.snapshot.hasPending, fields.values.allSatisfy(\.compatible) else {
             return await session.settleEditing()
         }
@@ -148,6 +154,8 @@ extension HistoryNativeCoordinator {
         return await session.settleEditing()
     }
     func discardDraft() async -> HistorySubmissionResult {
+        // A prepared Command with no proved rejection can still have host effects.
+        // Refreshing its editor cannot resolve that outcome.
         guard !unknown, !closing, unboundJournals.isEmpty,
             fields.values.allSatisfy({ $0.compatible && ($0.prepared == nil || $0.rejected) })
         else { return .unexecuted(failure(.unresolved, suspended: true)) }
@@ -195,7 +203,8 @@ extension HistoryNativeCoordinator {
         let epoch = registrationEpoch
         if let transaction { try capture(transaction) }
         guard epoch == registrationEpoch else { throw failure(.busy) }
-        // Explicit host certification authorizes releasing this preserved callback graph.
+        // Explicit host certification authorizes releasing the preserved callback graph.
+        // If capture introduced another registration, its evidence needs a separate review.
         clearCertifiedNativeActions()
         unknown = false
         if issue?.cause == .hostProtocol { issue = nil }

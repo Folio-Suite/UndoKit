@@ -11,6 +11,9 @@ private struct NativeHistoryUndoManagerKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    /// The optional routing manager for explicit SwiftUI Undo and Redo actions.
+    /// The `nativeHistory(_:)` modifier supplies it. UIKit routes responder
+    /// actions through the native editor’s own Undo manager.
     public var nativeHistoryUndoManager: UndoManager? {
         get { self[NativeHistoryUndoManagerKey.self] }
         set { self[NativeHistoryUndoManagerKey.self] = newValue }
@@ -25,10 +28,14 @@ extension EnvironmentValues {
 @MainActor public struct NativeHistorySwiftUIEditor: View {
     private let reference: NativeHistorySwiftUIEditorReference
 
+    /// Presents an existing UIKit text view retained by the scene owner.
+    /// Supply a bound ``NativeHistoryTextView`` for durable field editing.
+    /// Each simultaneously visible presentation needs its own text view.
     public init(textView: UITextView) {
         reference = NativeHistorySwiftUIEditorReference(textView)
     }
 
+    /// Hosts the scene’s editor and tracks which presentation owns its visibility callbacks.
     public var body: some View {
         NativeHistorySwiftUIEditorPresentation(reference: reference)
             .onAppear { reference.appear() }
@@ -160,9 +167,9 @@ private struct NativeHistorySwiftUIEditorPresentation: UIViewRepresentable {
 }
 
 extension View {
-    /// Supplies the supported facade through a read-only SwiftUI environment key.
-    /// SwiftUI's built-in undoManager environment is read-only on iOS; native
-    /// UIResponder routing still comes from NativeHistoryTextView itself.
+    /// Publishes the binding’s routed manager as `nativeHistoryUndoManager`
+    /// for explicit SwiftUI actions. The focused UIKit editor still handles
+    /// native responder actions.
     @MainActor public func nativeHistory(
         _ binding: NativeHistoryUIKitBinding
     ) -> some View {

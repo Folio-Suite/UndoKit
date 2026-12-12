@@ -12,6 +12,7 @@ extension HistoryStore {
             .identityConflict, stage: .admission, disposition: .suspended,
             underlyingDescription: "The document and history have different accepted receipts.")
         let receipts = try acceptedTokens(generation)
+        // After a generation transition, an absent receipt set cannot prove the host adopted it.
         guard receipts != nil || !scopeRow.requiresGenerationBinding else { throw mismatch }
         var unaccounted = receipts ?? []
 

@@ -68,14 +68,16 @@ or register a second set of live Undo callbacks.
 
 ## Commit and report readiness
 
-Await `binding.commit()` at an explicit **Commit typing** action. Supported
-focus/editing-end boundaries also settle drafts. An event-loop Undo group ending
-is not itself a request to persist each keystroke.
+Await `binding.commit()` at an explicit **Commit typing** action. A bound editor's
+editing-end notification outside a SwiftUI remount can also queue settlement.
+Native Undo group closure can refresh Undo availability during live typing.
 
 Observe `HistorySessionStatus` through `session.attach(owner:statusDidChange:)`
 when connecting. Use `binding.permitsEditing` and the status to update controls
 and explain busy/recovery states. Preserve marked text while composition finishes;
 do not overwrite a live draft from a background model refresh.
+
+### Close one window or the document
 
 Before closing a window, settle its editing and handle rejection or recovery
 visibly. Then disconnect its presentation. If it was the last owner of the
@@ -85,8 +87,8 @@ visibly. Then disconnect its presentation. If it was the last owner of the
 
 In the [AppKit sample](https://github.com/Folio-Suite/UndoKit/tree/main/Examples/DurableNotes),
 type, use Cmd-Z/Shift-Cmd-Z, commit, then close and reopen. A local scratch editor
-uses only its own history: an empty local Undo stack must not fall through to an
-older document edit. Two windows for the same document share session ordering;
+uses its own history. Its empty Undo stack leaves document Undo untouched.
+Two windows for the same document share session ordering, and
 two different documents keep independent scopes.
 
 ## Topics

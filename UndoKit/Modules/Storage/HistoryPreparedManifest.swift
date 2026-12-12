@@ -6,7 +6,7 @@ import Foundation
 
 extension HistoryScopeStorage {
     // The model identifies this format. Each submitted member is UUID(16), version(8),
-    // UTF-8 length(2), payload length(4), then family and opaque input bytes.
+    // UTF-8 length(2), payload length(4), then family and opaque input bytes. Integers are big-endian.
     // The trailing SHA-256 binds the entire ordered group to its original transaction.
     func prepareManifest(_ members: [HistoryMember], on operation: HistoryOperationRecord) throws {
         let capacity = members.reduce(32) { $0 + 30 + $1.payload.family.utf8.count + $1.payload.data.count }
@@ -43,7 +43,8 @@ extension HistoryScopeStorage {
     }
 
     func preparedIDs(_ operation: HistoryOperationRecord) throws -> [UUID] {
-        // Opening under stricter host limits does not invalidate an already accepted outcome.
+        // Recovery uses the format's hard ceilings. The current admission limits may be lower
+        // than those under which this manifest was persisted.
         let ceiling = 64 * 1024 * 1024
         let count = operation.memberCount
         guard (1...1000).contains(count), let bytes = operation.preparedManifest,
@@ -54,6 +55,8 @@ extension HistoryScopeStorage {
             throw invalidManifest
         }
         return try body.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            // Recovery compares member identities and order. Validate the full encoding without
+            // allocating copies of the submitted payloads.
             var ids = [UUID](), offset = 0, payloadBytes = 0
             ids.reserveCapacity(Int(count))
             for _ in 0..<count {

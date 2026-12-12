@@ -9,6 +9,39 @@ import Foundation
 /// material until release, cancellation or scope closure; this capability does
 /// not imply a read-only physical store. Hosts interpret all payloads and own
 /// reconstruction. Reading never delivers a command or moves the Undo position.
+///
+/// ## Topics
+///
+/// ### Browse groups
+///
+/// - ``readIdentity()``
+/// - ``historyPage(limit:)``
+/// - ``historyPage(after:limit:)``
+/// - ``presentation(forGroup:)``
+/// - ``nativeActionNames(resolve:)``
+///
+/// ### Find a checkpoint
+///
+/// - ``checkpoints(limit:)``
+/// - ``checkpoints(after:limit:)``
+/// - ``checkpoint(id:)``
+///
+/// ### Plan reconstruction
+///
+/// - ``beginRecoveryPlan(to:using:)``
+/// - ``beginRecoveryPlan(from:to:using:)``
+/// - ``recoveryCheckpoint(_:)``
+///
+/// ### Retrieve the steps and effects
+///
+/// - ``recoveryPage(_:limit:)``
+/// - ``recoveryPage(_:after:limit:)``
+/// - ``recoveryMaterial(_:groupID:ordinal:)``
+///
+/// ### End a recovery plan
+///
+/// - ``releaseRecoveryPlan(_:)``
+/// - ``cancelRecoveryPlan(_:)``
 @MainActor public protocol HistoryReading: AnyObject, Sendable {
     // MARK: - Checkpoints and history
 
@@ -52,10 +85,14 @@ import Foundation
         using evidence: HistoryReconstructionEvidence
     ) throws -> HistoryRecoveryPlan
 
-    /// Reads at most `limit` accepted transitions; no host payload is materialized.
-    /// Pass only the preceding page's cursor for this handle. Throws for an invalid
-    /// handle/cursor, limit, missing interval or cancellation. Cancellation releases
-    /// the handle. Nil `nextCursor` means this traversal is complete.
+    /// Reads up to `limit` transitions in reconstruction order without decoding payloads.
+    ///
+    /// Start with a nil cursor and use the returned cursor only with this plan. A
+    /// reverse page includes the first group to undo and stops before the target.
+    /// Sequence numbers can have gaps, so arithmetic on a cursor can skip an edit.
+    /// - Returns: A page whose `nextCursor` is nil at the end of the traversal.
+    /// - Throws: A failure for an invalid plan, cursor, limit or missing interval.
+    ///   Observing task cancellation during the read releases the plan and throws.
     func recoveryPage(
         _ plan: HistoryRecoveryPlan, after cursor: Int64?,
         limit: Int

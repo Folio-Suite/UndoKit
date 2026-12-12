@@ -63,7 +63,9 @@ public struct HistoryRetentionPolicy: Sendable {
 }
 
 /// One bounded, atomic consolidation step. Call again while `hasMore` is true.
-/// Protected material may leave a requested target unmet.
+/// A pass may return `targetUnmet == true` and `hasMore == false` together. For example,
+/// a hold may protect the only remaining eligible detail. Repeating the same pass
+/// cannot release a hold. Review the policy and outstanding protections first.
 public struct HistoryConsolidationResult: Equatable, Sendable {
     /// Accepted groups whose detail this atomic pass retired.
     public let removedGroups: Int

@@ -24,6 +24,9 @@ struct HistoryPositionPolicy {
     static func retainedTarget(
         for kind: HistoryDeliveryKind, groups: [HistoryOperationRecord]
     ) -> HistoryOperationRecord? {
+        // Sequence records when the original group entered history. Undo walks applied
+        // groups newest first. Redo must restore the earliest undone group first, even
+        // though the compensating operations have newer sequences.
         let candidates = groups.filter {
             kind == .undo ? $0.state == "applied" : $0.state == "undone"
         }

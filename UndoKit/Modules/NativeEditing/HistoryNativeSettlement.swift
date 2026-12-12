@@ -10,13 +10,18 @@ extension HistoryNativeCoordinator {
             throw failure(.unresolved, suspended: true)
         }
         guard let transaction else { return nil }
+        // Snapshot the draft at reservation time before asynchronous Command encoding.
         try capture(transaction)
         return transaction.id
     }
     func settlePrerequisite(_ id: UUID, execute: @escaping @MainActor (HistoryCommand) async -> HistoryResult) async
         -> HistoryResult? {
+        // Several reserved requests may share one prerequisite. They must see the
+        // same accepted, rejected, or failed result for that captured transaction.
         if let result = settled[id] { return result }
         guard let current = transaction, current.id == id, let state = fields[current.field] else { return nil }
+        // Captured composition can finish on the main actor while the FIFO waits.
+        // Closure also wakes this waiter and prevents delivery below.
         if state.composing { await withCheckedContinuation { compositionWaiters.append($0) } }
         guard !closing, !unknown, let currentTransaction = transaction, currentTransaction.id == id else {
             return .failure(failure(.cancelled))
@@ -30,6 +35,7 @@ extension HistoryNativeCoordinator {
                 retire(currentTransaction)
                 return nil
             }
+            // Put the exact Command in the field journal before entering durable delivery.
             try persist(state)
             let result = await execute(command)
             try await completeSettlement(result, transaction: currentTransaction, state: state)
@@ -42,6 +48,7 @@ extension HistoryNativeCoordinator {
     }
     private func prepareSettlement(_ state: HistoryNativeFieldState) async throws {
         if state.rejected {
+            // A proved rejection permits a new Command if the original base still holds.
             state.prepared = nil
             state.rejected = false
             state.liveRejectionEditable = false
@@ -49,6 +56,8 @@ extension HistoryNativeCoordinator {
             refreshAvailability()
         }
         guard state.prepared == nil else { return }
+        // The snapshot comparison includes the opaque revision. Equal text alone
+        // cannot authorize rebasing captured intent onto a newer domain state.
         guard try await state.declaration.read() == state.base else {
             throw failure(.identityConflict, suspended: true)
         }
@@ -61,6 +70,8 @@ extension HistoryNativeCoordinator {
         settled[transaction.id] = result
         switch result {
         case .accepted, .noChange:
+            // Publication can fail after acceptance. Keep the submission result and
+            // report the refresh problem separately through the session’s issue.
             do {
                 try await refresh(state)
                 retire(transaction)

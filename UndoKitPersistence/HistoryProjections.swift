@@ -5,6 +5,7 @@ import CoreData
 import Foundation
 
 extension HistoryDatabase {
+    // Group references in SQLite across all scopes and owner types for this Retention Store.
     package func resourceCounts(in retentionStore: UUID, after cursor: (objectKey: String, versionKey: String?)?,
                                 limit: Int) throws -> [NSDictionary] {
         guard let resourceEntityName = HistoryResourceRecord.fetchRequest().entityName else {
@@ -34,12 +35,14 @@ extension HistoryDatabase {
             NSSortDescriptor(key: #keyPath(HistoryResourceRecord.objectKey), ascending: true),
             NSSortDescriptor(key: #keyPath(HistoryResourceRecord.versionKey), ascending: true),
         ]
+        // The extra distinct key tells the caller whether the last returned key is a continuation.
         request.fetchLimit = limit + 1
         return try context.fetch(request)
     }
 
     package func visitReceipts(in scope: UUID, generation: UUID, stages: [String],
                                visit: (String?, Int64?, String?) throws -> Void) throws {
+        // Project identities before opening a document. Neither payloads nor managed objects are needed.
         for record in [HistoryOperationRecord.self, HistoryRetiredCommandRecord.self] as [NSManagedObject.Type] {
             let request = NSFetchRequest<NSDictionary>(entityName: NSStringFromClass(record))
             let command = #keyPath(HistoryOperationRecord.commandID)

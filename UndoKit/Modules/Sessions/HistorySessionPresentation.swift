@@ -16,6 +16,8 @@ extension HistorySession {
     }
 
     func refreshStatus() {
+        // Retiring ownership takes precedence over ordinary availability.
+        // A recorded lifecycle failure exposes a blocked close for retry.
         let phase: HistorySessionPhase
         if closed {
             phase = .closed
@@ -32,6 +34,8 @@ extension HistorySession {
         } else {
             phase = .ready
         }
+        // Native actions must respect presentation gates even when an eligible
+        // durable group remains in the engine snapshot.
         let ready = phase == .ready && !requiresDraftDecision
         let next = HistorySessionStatus(
             phase: phase,
@@ -47,6 +51,7 @@ extension HistorySession {
         status = next
         nativeActionNames = names
         nativeCoordinator.publish(status: next)
+        // Presentations can disconnect from their callbacks.
         for observer in Array(observers.values) { observer(next) }
         collection?.changed()
     }

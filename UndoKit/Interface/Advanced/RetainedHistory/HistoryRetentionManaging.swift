@@ -8,6 +8,27 @@ import Foundation
 /// The same scope owner backs this capability and `HistoryReading`, so active
 /// Recovery Plans automatically protect the material they need. Physical-store
 /// resource cleanup remains on `HistoryStore`.
+///
+/// ## Topics
+///
+/// ### Create a checkpoint
+///
+/// - ``createCheckpoint(name:state:resources:)``
+/// - ``createCheckpoint(id:name:state:)``
+/// - ``createCheckpoint(id:name:state:resources:)``
+///
+/// ### Protect a state or a range of groups
+///
+/// - ``holdState(_:)``
+/// - ``holdState(_:id:)``
+/// - ``holdDetail(from:through:)``
+/// - ``holdDetail(from:through:id:)``
+///
+/// ### Review holds and consolidate history
+///
+/// - ``retentionHolds()``
+/// - ``releaseHold(_:)``
+/// - ``consolidateHistory(through:policy:)``
 @MainActor public protocol HistoryRetentionManaging: AnyObject, Sendable {
     // MARK: - Checkpoints and holds
 

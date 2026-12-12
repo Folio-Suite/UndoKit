@@ -4,7 +4,45 @@
 #if canImport(AppKit)
 import AppKit
 
-/// AppKit mechanics for an attachment; shared-session policy lives in HistoryNativeCoordinator.
+/// Connects AppKit text editors to a shared History Session on the main actor.
+///
+/// Keep the binding and attachment with the window owner. AppKit stores live typing
+/// Undo/Redo in a dedicated manager. Commit, editing end, or focus entering another
+/// bound editor requests settlement of the field draft. The shared session owns
+/// the durable Undo Group and draft recovery.
+///
+/// ## Topics
+///
+/// ### Observe editing and availability
+///
+/// - ``status``
+/// - ``isAvailable``
+/// - ``permitsEditing``
+/// - ``hasLiveTransaction``
+/// - ``lastResult``
+///
+/// ### Route Undo and Redo
+///
+/// - ``undoManager``
+/// - ``undoDocument()``
+/// - ``redoDocument()``
+///
+/// ### Commit and await editing
+///
+/// - ``commit()``
+/// - ``requestCommit()``
+/// - ``waitForOperations()``
+/// - ``settleEditing()``
+///
+/// ### Resolve a draft
+///
+/// - ``retryDraft()``
+/// - ``discardDraft()``
+///
+/// ### Disconnect a presentation or close the document
+///
+/// - ``disconnect()``
+/// - ``close()``
 @MainActor public final class NativeHistoryAppKitBinding: HistoryNativePlatformAdapter, AppKitEditingAdmission {
     let session: HistorySession
     let attachmentID: UUID
@@ -16,6 +54,9 @@ import AppKit
     var disconnected = false
     var rendering = false
     var available = true
+    /// A host-controlled gate for this presentation, initially true.
+    /// Set it to false when this presentation loses access to the document.
+    /// See ``status`` for the shared session’s editing and recovery state.
     public var isAvailable: Bool {
         get { available }
         set {
@@ -25,10 +66,23 @@ import AppKit
     }
     private lazy var documentFacade = AppKitHistoryUndoManager(
         owner: self, registrationManager: liveManager, unknownManager: session.nativeCoordinator.undoManager)
+    /// The responder facade that selects the focused editor’s manager or document history.
+    /// A focused scratch editor keeps its own Undo/Redo even when its stack is empty.
+    /// An active field editor keeps its live stack at the original value as well.
+    /// Use ``undoDocument()`` and ``redoDocument()`` for explicit durable operations.
     public var undoManager: UndoManager { documentFacade }
+    /// The shared session’s current editing and recovery state.
+    /// For focused native Undo/Redo availability, query the routed ``undoManager``.
     public var status: HistorySessionStatus { session.status }
+    /// Whether this attachment owns the session’s current native field transaction.
+    /// This can remain true at the original value after live Undo.
     public var hasLiveTransaction: Bool { session.nativeCoordinator.hasLiveTransaction(attachment: attachmentID) }
+    /// The last result recorded by an awaited commit, document Undo/Redo, or draft retry.
+    /// Callbacks that enqueue native operations leave this value unchanged, as do
+    /// discard and checks that return before forwarding an operation to the session.
     public private(set) var lastResult: HistorySubmissionResult?
+    /// Whether this presentation is available, connected, and the session permits editing.
+    /// Individual editors also check focus ownership and composition during admission.
     public var permitsEditing: Bool {
         available && !disconnected && !session.status.isEditingBlocked
     }
@@ -81,6 +135,10 @@ import AppKit
     private func compositionRefusal() -> HistorySubmissionResult {
         .unexecuted(HistoryFailure(.busy, stage: .admission, disposition: .usable))
     }
+    /// Settles the shared session’s active field draft and returns its submission result.
+    /// While this presentation is unavailable or a bound editor has marked text,
+    /// the call returns `.unexecuted` with a busy failure. Check ``status`` after
+    /// acceptance because an authoritative refresh can still block editing.
     public func commit() async -> HistorySubmissionResult {
         guard available, !hasMarkedText else { return compositionRefusal() }
         guard !disconnected else { return retired() }
@@ -88,6 +146,10 @@ import AppKit
         lastResult = result
         return result
     }
+    /// Settles the shared session’s active field draft before requesting durable Undo.
+    /// A rejected or unresolved draft stops this invocation before it reaches older
+    /// history. Returns `.unexecuted` with a busy failure when this presentation is
+    /// unavailable or a bound editor has marked text.
     public func undoDocument() async -> HistorySubmissionResult {
         guard available, !hasMarkedText else { return compositionRefusal() }
         guard !disconnected else { return retired() }
@@ -95,6 +157,10 @@ import AppKit
         lastResult = result
         return result
     }
+    /// Settles the shared session’s active field draft before requesting durable Redo.
+    /// A rejected or unresolved draft stops this invocation. Acceptance of a new
+    /// group can change which Redo is eligible. Returns `.unexecuted` with a busy
+    /// failure when this presentation is unavailable or a bound editor has marked text.
     public func redoDocument() async -> HistorySubmissionResult {
         guard available, !hasMarkedText else { return compositionRefusal() }
         guard !disconnected else { return retired() }
@@ -102,12 +168,18 @@ import AppKit
         lastResult = result
         return result
     }
+    /// Explicitly retries a retained draft through its registered field mapping.
+    /// When prepared work may have run, its identity remains bound to the draft.
+    /// Use the session’s `reconcile()` to resolve an outstanding host outcome first.
     public func retryDraft() async -> HistorySubmissionResult {
         guard !disconnected else { return retired() }
         let result = await session.nativeCoordinator.retryDraft()
         lastResult = result
         return result
     }
+    /// Refreshes retained drafts from authoritative field values and discards them
+    /// when safe. Possible host effects must be resolved before discard. A successful
+    /// discard returns `.noChange` because it creates no semantic Action.
     public func discardDraft() async -> HistorySubmissionResult {
         guard !disconnected else { return retired() }
         return await session.nativeCoordinator.discardDraft()
@@ -115,13 +187,27 @@ import AppKit
     private func retired() -> HistorySubmissionResult {
         .unexecuted(HistoryFailure(.identityConflict, stage: .admission, disposition: .usable))
     }
+    /// Waits for the shared session’s native callback requests already tracked at entry.
+    /// A deferred composition boundary may enqueue later. For an explicit operation
+    /// result, await ``commit()``, ``undoDocument()``, or ``redoDocument()`` directly.
     public func waitForOperations() async { await session.waitForNativeOperations() }
+    /// Detaches this presentation and captures its active draft for shared-session recovery.
+    /// The session stays open. A retained draft restores values and requires an
+    /// explicit decision. Its live Undo callbacks belong to the prior editor.
     public func disconnect() { attachment?.disconnect() }
+    /// Requests closure of the shared session and safeguards draft and delivery evidence.
+    /// Call on a connected binding at the document ownership boundary, outside
+    /// session and host callbacks. Inspect ``status`` after the call returns.
     public func close() async {
         guard !disconnected else { return }
         await session.close()
     }
+    /// Requests settlement from a synchronous callback. See ``settleEditing()``.
     @discardableResult public func requestCommit() -> Bool { settleEditing() }
+    /// Attempts to queue settlement of the active draft at a native boundary.
+    /// A true result means the binding attempted to enqueue. If marked text defers
+    /// settlement, this returns false and the coordinator can request it once
+    /// composition ends. Use ``commit()`` when the caller needs a submission result.
     @discardableResult public func settleEditing() -> Bool {
         guard !disconnected else { return false }
         return session.nativeCoordinator.requestSettlement(attachment: attachmentID)
@@ -154,6 +240,8 @@ import AppKit
         controls.contains(where: { $0.id == control }) ? liveManager : nil
     }
     func retire(transaction: UUID) {
+        // Break AppKit’s coalescing before clearing its known native registrations.
+        // A following edit then starts a fresh live stack on the same control.
         controls.compactMap(\.editor).forEach { $0.breakUndoCoalescing() }
         liveManager.removeAllActions()
         publishAvailability()
@@ -190,6 +278,7 @@ import AppKit
     private func selectedManager(for editor: NativeHistoryAppKitTextView?) -> UndoManager? {
         let selected =
             editor ?? (controls + localControls).compactMap(\.editor).first { $0.window?.firstResponder === $0 }
+        // Scratch focus owns the entire route, including an empty stack.
         if let local = localControls.first(where: { $0.editor === selected }) { return local.manager }
         guard available, !disconnected else { return nil }
         let control = controls.first { $0.editor === selected }
@@ -263,6 +352,8 @@ import AppKit
         super.init()
     }
     private func destination(_ target: Any) -> UndoManager {
+        // AppKit sends text registrations to the facade. Only exact known text
+        // targets share the stack that settlement is allowed to clear.
         if unknownManager == nil || owner?.recognizes(target) == true { return registrationManager }
         return unknownManager!
     }

@@ -25,6 +25,8 @@ extension RetainedHistory {
         }
         let lower = first.sequence
         let upper = last.sequence
+        // The requested endpoints are inclusive. A gap excludes its lower endpoint, so a gap
+        // beginning at the last protected sequence is harmless.
         let gaps = try history.records.fetch(HistoryGapRecord.self, predicate: NSPredicate(
             format: "\(#keyPath(HistoryGapRecord.scopeKey)) == %@ AND " +
                 "\(#keyPath(HistoryGapRecord.upperInclusiveSequence)) >= %@ AND " +
@@ -57,6 +59,9 @@ extension RetainedHistory {
                 if row.kind == "state" {
                     kind = .state(checkpointID: try row.uuid(row.checkpointID))
                 } else {
+                    // Converting a fractional bound to an integer could silently narrow the
+                    // protected range. Require both stored bounds to survive the conversion
+                    // exactly.
                     guard row.kind == "detail", let lower = row.lowerSequence,
                           let upper = row.upperSequence,
                           lower.compare(NSNumber(value: lower.int64Value)) == .orderedSame,

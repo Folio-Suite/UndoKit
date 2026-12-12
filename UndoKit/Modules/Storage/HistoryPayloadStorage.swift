@@ -10,6 +10,8 @@ extension HistoryScopeStorage {
 
     func retainedMember(on row: HistoryActionRecord, in group: HistoryOperationRecord,
                         transactionKey: String, ordinal: Int, role: CompensationPayloadRole) throws -> HistoryMember {
+        // Check placement before the payload checksum. Valid bytes under the wrong member or group
+        // would still be unsafe to deliver to the host.
         guard let raw = row.memberID, let id = UUID(uuidString: raw), row.group == group,
               row.ordinal == Int64(ordinal), row.transactionKey == transactionKey,
               row.key == "\(transactionKey):\(ordinal):\(id.uuidString)",

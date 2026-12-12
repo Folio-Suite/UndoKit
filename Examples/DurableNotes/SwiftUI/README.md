@@ -31,55 +31,47 @@ the standard native text controls, `NativeHistoryUIKitBinding` and
 `HistorySession`; transient SwiftUI value views only present them.
 `NativeHistorySwiftUIEditor(textView:)` wraps the standard UIKit control. SwiftUI
 values hold a weak editor reference, while the mounted native container retains
-its subview. The scene owner keeps that editor alive between presentations;
-cached SwiftUI values do not retain it after genuine owner teardown. The adapter
-leaves text input, selection, composition, paste and native Undo callbacks in
-UIKit. It uses no private API, SwiftUI view-tree lookup, custom input engine or
-replacement keyboard shortcut.
+its subview. The scene owner keeps the editor alive between presentations.
+UIKit owns text input, selection, composition, paste, and live Undo callbacks.
 
 Same-turn `.id` replacement can create the new native container before SwiftUI
 dismantles the old one. The adapter keeps a weak waiting presentation and mounts
 it as soon as the old presentation releases the editor. Simultaneous active
 presentations display an attachment diagnostic instead of stealing the editor.
 
-Create the binding once with `session.attach(owner:statusDidChange:), then await attachment.bindUIKit(editors:localEditors:)`.
-Supply typed title/body `HistoryField<String>` mappings with authoritative value/revision reads. The framework captures and renders each field; status observation belongs to the attachment. Present each
-editor in one location at a time. Give another scene its own editor, session and
-stable document identity. Never connect again from `body` or `updateUIView`.
+Create an attachment with `session.attach(owner:statusDidChange:)`, then await
+`attachment.bindUIKit(editors:localEditors:)` once per presentation. Supply
+typed title and body fields that read their authoritative value and revision.
+Observe status through the attachment. Present each native editor in one place
+at a time. Each independent scene in this sample has its own editors and scope.
 
 Apply `.nativeHistory(binding)` to SwiftUI command controls and read
-`@Environment(\.nativeHistoryUndoManager)` to invoke its facade. The SDK's standard
-`EnvironmentValues.undoManager` is read-only on iOS. Native assistant and
-responder actions still route through the native editor's `undoManager`; the
-explicit environment key supplies the same facade to SwiftUI buttons.
+`@Environment(\.nativeHistoryUndoManager)` for those buttons. Native keyboard
+assistant and responder actions route through the editor's `undoManager`.
 
 The sample observes the facade's `NSUndoManagerCheckpoint` notifications and
 native editing begin/end notifications to refresh the SwiftUI buttons' local
-eligibility state. Native Undo can change `canUndo`/`canRedo` while the durable
-status text stays identical. Observing only that status left the buttons stale
-in an actual iPad software-keyboard check. After native Undo reaches the live
-baseline, SwiftUI Undo must disable and Redo enable; Redo reverses that state.
+eligibility state. Native Undo can change `canUndo` and `canRedo` while the
+durable status text stays identical. When native Undo reaches the original
+value in a fresh note, the live Undo button disables and Redo becomes available.
 Rebuilding the editor presentation releases focus, so both live buttons disable
 until refocusing an editor supplies its native route again.
 
 ## Transactions and lifetime
 
-Typing, native Undo and baseline Redo stay local while the editing transaction
-is open. **Commit typing**, a genuine focus change between editors, or explicit
-durable Undo settles a coarse persisted Undo Group. View reconstruction,
-conditional removal, navigation and reattachment preserve native callbacks.
-The framework defers SwiftUI-managed editing-end classification through the
-synchronous presentation transition; a recorded disappearance remains a detach
-even if the editor reappears before classification. Visible-editor focus moves
-still establish an admission barrier before another edit.
+Typing and native Undo/Redo stay local while the editing transaction is open.
+**Commit typing**, entering another bound editor, or explicit durable Undo
+requests settlement of the draft as one Undo Group. Ending editing alone can
+leave the draft open. The binding defers SwiftUI editing-end handling so remounts
+and navigation can preserve native callbacks. After focus enters a different
+bound editor, new input waits for settlement.
 
-The scene closes and drains its retained session on backgrounding and protected-data
-unavailability, then opens a replacement History Session for the same scope when access returns. Unsettled
-drafts reopen with an explicit decision; retry or discard is the host's visible
-choice. A real presentation teardown calls `binding.disconnect()` and closes the
-session. The application-level `HistorySessions` collection retains any
-blocked recovery owner until complete closure succeeds. Dropping a SwiftUI view
-is never permission to discard unresolved evidence.
+On backgrounding or protected-data unavailability, the scene requests closure
+and drains admitted work. Once closure succeeds and access returns, it opens a
+replacement session for the same scope. Unsettled drafts reopen with an explicit
+retry or discard decision. A real presentation teardown calls
+`binding.disconnect()` and requests closure. The application-level
+`HistorySessions` collection retains blocked owners until closure succeeds.
 
 Scene IDs use `@SceneStorage`, read inside the mounted task. A durable registry
 separates creation from existing-only restoration. Missing original stores and
@@ -100,16 +92,13 @@ also performs an actual Settings background/foreground transition. The iPad
 route requests a second real `UIWindowScene` and verifies a separate durable
 scope; the iPhone route records that multi-window isolation belongs to iPad.
 
-A temporary mounted SwiftUI presentation encounters a real journal-path
-obstruction. After disconnecting callbacks, ending transient native focus and
-restoring focus/accessibility to the known original editor, weak references observe release of its scene owner, native editor, binding and hosting
-controller while the application collection retains the exact blocked session
-and lease. Repairing only the known obstruction permits complete closure. Its
-unsettled journal then reopens independently, remains decision-gated, and accepts
-through explicit retry exactly once. These checks distinguish presentation
-release from complete recovery-resource closure.
+A journal-path obstruction checks that the scene owner, editor, binding, and
+hosting controller can be released while the application retains the blocked
+session and lease. Once the obstruction is removed, the check closes the
+session, reopens the draft, and retries it exactly once.
 
-Programmatic `insertText`/`setMarkedText` and injected protection availability
-are deterministic policy observations. They do not qualify a human IME, hardware
-keyboard, physical device lock or forced termination. Runtime and configuration
-results must come from each retained run; a build alone is not a passing check.
+The report distinguishes programmatic `insertText` and `setMarkedText`, injected
+protection changes, and actual background transitions. Use its source, runtime,
+and configuration to identify each run. See the
+[release qualification policy](../../../docs/release-qualification.md) for
+physical input and device questions.

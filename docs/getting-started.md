@@ -19,7 +19,7 @@ inspect its persisted state and outcome receipts.
 | UIKit | [Controller and scene wiring](../UndoKit/UndoKit.docc/Integration/UIKitIntegration.md) | [iPhone/iPad](../Examples/DurableNotes/UIKit/README.md) |
 | SwiftUI | [Stable owners and native-backed editors](../UndoKit/UndoKit.docc/Integration/SwiftUIIntegration.md) | [Mac](../Examples/DurableNotes/SwiftUIApp/README.md), [iPhone/iPad](../Examples/DurableNotes/SwiftUI/README.md) |
 
-From the repository root, launch the AppKit example:
+Launch the AppKit example from the repository root.
 
 ```sh
 ruby scripts/check-toolchain.rb
@@ -40,23 +40,24 @@ the separate history database, draft journal, ordering and recovery coordination
 
 Keep one application-owned `HistorySessions` collection and one stable session
 per working document scope. Each window or scene attaches to that session and
-uses its native UndoManager route. A disappearing presentation does not close the
-shared document or discard a pending effect.
+uses its native UndoManager route. Disconnect a disappearing presentation and
+keep the session while the document is open.
 
-When opening known history, use `.existing`. Missing/corrupt original data must be
-preserved and refused, rather than silently replaced with empty history. Read
-[recovery and storage](../UndoKit/UndoKit.docc/RecoveryAndStorage.md) before adding
-close/reopen, explicit draft decisions or unavailable-storage handling.
+When opening known history, use `.existing` so missing or corrupt history
+surfaces as an issue while remaining evidence is preserved. When closing the
+document, await `session.close()` and check that its phase reached `.closed`.
+If it stays blocked, keep the session and report its issue. See
+[recovery and storage](../UndoKit/UndoKit.docc/RecoveryAndStorage.md).
 
 ## Continue when you need more
 
-- [Installation routes](installation.md): dynamic package, native framework and XCFramework.
-- [AppKit binding contract](appkit-history-binding.md) and [UIKit binding contract](uikit-history-binding.md): detailed native behavior and acceptance exercises.
-- [Retained-history reconstruction](history-reconstruction.md) and [retention](history-retention-contract.md): checkpoints, browsing and safe cleanup.
-- [Compatibility](history-compatibility.md) and [qualification](release-qualification.md): persistence promises and actual OS/runtime evidence.
+- Choose how to integrate the dynamic package, native framework or XCFramework. [Installation routes](installation.md)
+- Review responder routing, editing behavior and platform exercises. [AppKit binding contract](appkit-history-binding.md) · [UIKit binding contract](uikit-history-binding.md)
+- Browse retained states, create checkpoints and clean up resources. [Reconstruction](history-reconstruction.md) · [Retention](history-retention-contract.md)
+- Check persistence support and operating-system evidence. [Compatibility](history-compatibility.md) · [Qualification](release-qualification.md)
 
-The examples use programmatic native input as well as manual exercises. An
-injected finalization failure plus graceful reopen demonstrates that path; it
-does not certify abrupt termination, physical file protection, real hardware
-keyboard input or IME behavior. Follow each runner's exact source/configuration
-and independent readback evidence. This guide does not establish release readiness.
+The examples include programmatic input and manual exercises. The injected
+finalization failure exercise verifies recovery across a graceful reopen.
+See the [qualification policy](release-qualification.md) for evidence
+requirements for abrupt termination, physical file protection, hardware
+keyboards and IMEs.

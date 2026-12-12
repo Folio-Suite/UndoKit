@@ -9,16 +9,16 @@ Open a document, submit a typed edit, then Undo, Redo and reopen it.
 
 ## Run something first
 
-Clone the repository, select Xcode 27.2 (27B52), and run an example from its root:
+Clone the repository, select Xcode 27.2 (27B52), and run the example from the repository root.
 
 ```sh
 ruby scripts/run-durable-notes.rb --launch
 ```
 
 In **Document A**, choose **Apply grouped example**. Its title becomes `Shopping`
-and its body becomes `Tea and bread`. Undo restores both fields together; Redo
-restores both. Type into the body: native Undo/Redo now walks the live typing
-history. **Commit typing** settles that draft into a durable Undo Group.
+and its body becomes `Tea and bread`. Undo restores the original title and body
+together. Redo reapplies both changes. Type into the body and try native Undo
+and Redo to step through the live typing history. **Commit typing** settles that draft into a durable Undo Group.
 
 There are also [UIKit](https://github.com/Folio-Suite/UndoKit/tree/main/Examples/DurableNotes/UIKit),
 [SwiftUI Mac](https://github.com/Folio-Suite/UndoKit/tree/main/Examples/DurableNotes/SwiftUIApp)
@@ -28,7 +28,7 @@ apps. Their READMEs give launch commands and interactive exercises.
 ## Open one shared document session
 
 The following snippets use `NotesDocumentLease` and `NoteChange` from the sample's
-`DurableNotesCore` product. **Those are app-owned example types, not UndoKit API.**
+`DurableNotesCore` product. The sample app owns both types.
 The lease opens `Note.json`, retains its writer lock, and registers a typed change
 handler. UndoKit owns the separate history database and draft journal.
 
@@ -76,16 +76,16 @@ identities each launch to get around an opening failure. The sample stores them
 in its domain file. A partial or missing known document is an error, not a reason
 to create replacement history.
 
-Pass the same opening mode to the lease and session configuration. To register
-a new History Scope in an existing store, use `.existing` for the store mode
-and set `scopeMode: .create` explicitly. Mixed-family groups require both
-`atomicGroupExecutor` and `atomicOutcomeLookup` in the session setup.
+Pass `.create` for a new document and `.existing` for a known one. Use the same
+mode for the lease and session configuration. To register a new History Scope
+in an existing store, set the store mode to `.existing` and `scopeMode` to `.create`.
+Mixed-family groups require both `atomicGroupExecutor` and `atomicOutcomeLookup`
+in the session setup.
 
-Open this wrapper **once per document**, then share it between presentations.
-The lease and operation declaration have stable identity while open. The complete
-sample registry also deduplicates requests for the same document and handles
-blocked acquisition; use that pattern for a multiwindow app. A blocked session
-remains retained by the application collection so recovery can finish.
+Open this wrapper **once per document**, then share it between presentations. Each
+presentation gets its own attachment. The complete sample registry deduplicates
+requests for the same document. ``HistorySessions`` retains the owner even when
+opening blocks, so recovery and closure stay with that owner.
 
 ## Localize durable native action names
 
@@ -147,20 +147,24 @@ func renameNote(_ document: NoteDocument, to title: String) async throws
 ```
 
 For title and body changes that must succeed together, call `submitGroup` with
-both values on the same typed handle. One host callback accepts the complete
-ordered group atomically. Your editing call sites do not assign transaction
-identities, encode payloads or take whole-document snapshots.
+both values on the same typed handle. The host accepts the complete ordered group
+atomically. Keep the handle for the session's current History Generation. Reopen
+or retire that generation and you must obtain a new handle for the exact registered
+operation before submitting again.
+
+## Respond to the submission result
 
 | Result | What your UI should do |
 | --- | --- |
-| `.accepted` | Show the accepted state; also check session readiness before enabling input. |
+| `.accepted` | Show the accepted state and check session readiness before enabling input. |
 | `.noChange` | Refresh controls quietly after an empty inverse, empty settlement or local draft discard. |
-| `.rejected` | Explain that validation declined the request; no semantic effect was accepted. |
+| `.rejected` | Explain that the host declined the request without accepting a change. |
 | `.unexecuted` | The request did not reach delivery. After resolving its cause, let the user submit fresh intent. |
 | `.failed` | A usable failure was established. Inspect the failure and current status. |
-| `.unresolved` | Keep recovery visible and editing blocked; reconcile the original request. |
+| `.unresolved` | Keep recovery visible and editing blocked while reconciling the original request. |
 
-The helper returns `nil` for its local no-op; that request never enters UndoKit.
+The helper returns `nil` when the title already matches. That check happens
+before submission, so the local no-op never enters UndoKit.
 
 ## Undo, Redo and close
 
@@ -170,21 +174,14 @@ The platform guides show the latter. Native live typing and settled application
 history share that route without persisting each keystroke.
 
 At the **document** ownership boundary, await `document.history.close()` and check
-that its phase is `.closed`. A blocked close retains recovery ownership; do not
-release or replace the domain resources prematurely. Closing one window of a
-shared document only disconnects that window's attachment.
+that its phase is `.closed`. If closure is blocked, keep the session, resolve the
+reported issue and retry closure. The host lease may already have closed.
+Closing one window of a shared document only disconnects that window's attachment.
 
 Reopen with `.existing`, read the host's state and receipts, and check Undo/Redo
-availability. Reopening reconciles authoritative outcomes; it does not redeliver
-accepted changes. Recovered field drafts require a deliberate retry/discard choice.
-
-## Next
-
-- <doc:AppKitIntegration>
-- <doc:UIKitIntegration>
-- <doc:SwiftUIIntegration>
-- <doc:HostingYourModel>
-- <doc:RecoveryAndStorage>
+availability in ``HistorySessionStatus``. Reopening reconciles already delivered
+work from authoritative outcomes. Present a deliberate retry or discard choice for
+recovered field drafts.
 
 ## Moving a beta host to 1.0
 
@@ -193,29 +190,27 @@ Add `.noChange` to exhaustive switches over both `HistorySubmissionResult` and
 draft discard require no host refusal message. Keep handling `.rejected` for
 an authoritative refusal, including one returned again for the same Command.
 
-Before accepting a group, sum the encoded Undo bytes across members and
-separately sum the Redo bytes. Each total must fit `maxPayloadBytes`.
-Include codec envelope overhead. A receipt outside these bounds suspends
-finalization. Keep the receipt and reopen with sufficient limits before
-reconciling. Existing groups are never split to fit a smaller budget.
-A beta group can exceed the 64 MiB Command ceiling in one direction.
-Its History remains intact, but that direction stays unavailable even at
-the maximum setting. Preserve the original and use host reconstruction
-when the necessary material is available.
+After migrating a beta store, verify both retained Undo and Redo readers. See
+<doc:HostingYourModel> for the codec checks and the per-direction effect budget.
+An older group can exceed the current 64 MiB Command ceiling in one direction.
+The group stays intact and that inverse stays unavailable. Where its material is
+available, use host reconstruction as described in <doc:RetainedHistoryAndResources>.
 
-When reopening typed sessions, register the readers for both available
-directions. UndoKit checks the family, version, codec identifier and
-configuration of the next retained Undo and Redo groups. It does not run
-host decoders or scan the entire stack. When an edit or reconciliation
-exposes an older group, an incompatible reader disables that direction.
-An explicit attempt returns an unexecuted compatibility failure. For mixed groups the host owns
-decoding through the paired atomic callbacks. Keep readers for deeper
-groups, drafts and pending outcomes. Use distinct family identifiers for
-incompatible encodings and ensure only the authoritative handler answers
-each receipt lookup. If opening reports a compatibility issue, close the
-blocked session and reopen with the original readers. Preserve the paired
-document and History.
+The framework's generated Core Data aliases are private in 1.0. Code that used
+those aliases directly can import Foundation's `NSSet` or Core Data's
+`NSManagedObject` as appropriate. See <doc:PreviewCompatibilityAndSupport> for
+the supported store upgrade.
 
-The generated Core Data aliases are no longer exported. If you used one
-directly, use Foundation's `NSSet` or Core Data's `NSManagedObject` as
-appropriate. Ordinary typed operations need no replacement.
+## See Also
+
+### Connect the user interface
+
+- <doc:AppKitIntegration>
+- <doc:UIKitIntegration>
+- <doc:SwiftUIIntegration>
+
+### Integrate and recover your data
+
+- <doc:HostingYourModel>
+- <doc:RecoveryAndStorage>
+- <doc:RetainedHistoryAndResources>

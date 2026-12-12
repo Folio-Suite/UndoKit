@@ -26,6 +26,9 @@ extension HistoryTransactionCoordinator {
         guard reservation.generation == snapshot.generation else {
             return .failure(HistoryFailure(.identityConflict, stage: .admission, disposition: .usable))
         }
+        // Settling a draft can create the very group this Undo should reverse. Select the
+        // inverse only after the draft has a result, while this reservation still owns its
+        // place in the queue.
         var prerequisite: HistoryResult?
         if let id = reservation.prerequisite, let participant {
             prerequisite = await withHostCallback {
@@ -51,6 +54,8 @@ extension HistoryTransactionCoordinator {
         guard !closing, !store.closing else {
             return .failure(HistoryFailure(.busy, stage: .admission, disposition: .usable))
         }
+        // For explicit settlement the draft is the caller’s request. For a dependent edit
+        // the draft can finish even if the edit is cancelled before it starts.
         if case .settle = request {
             if let terminal = reservation.terminal { return terminal }
             reservation.executionStarted = true

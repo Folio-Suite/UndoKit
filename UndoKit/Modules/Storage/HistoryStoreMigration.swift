@@ -15,6 +15,8 @@ extension HistoryStore {
         checkpoint: (HistoryMigrationCheckpoint) throws -> Void
     ) async throws {
         do {
+            // The persistence target owns file publication. This layer owns semantic conversion
+            // and uses normal read-only registration checks to read the migration proof.
             try await StoreMigration.run(from: source, to: destination) { snapshot, converted, provenance in
                 try convertV1(from: snapshot, to: converted, workingIdentity: workingIdentity,
                               provenance: provenance) {

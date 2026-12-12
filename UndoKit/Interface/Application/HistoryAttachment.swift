@@ -8,6 +8,31 @@ import Foundation
 /// Retain the attachment with the presentation and expose its ``undoManager`` through
 /// the platform responder route. Disconnecting it leaves document recovery owned by
 /// ``HistorySessions``. See <doc:AppKitIntegration> and <doc:UIKitIntegration>.
+///
+/// ## Topics
+///
+/// ### Check presentation state
+///
+/// - ``isAvailable``
+/// - ``status``
+/// - ``hasLiveTransaction``
+///
+/// ### Route edits and Undo
+///
+/// - ``undoManager``
+/// - ``commit()``
+/// - ``undo()``
+/// - ``redo()``
+///
+/// ### Resolve native editing issues
+///
+/// - ``retryDraft()``
+/// - ``discardDraft()``
+/// - ``reconcileNativeRegistrations()``
+///
+/// ### End the presentation
+///
+/// - ``disconnect()``
 @MainActor public final class HistoryAttachment {
     let session: HistorySession
     let id: UUID

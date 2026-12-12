@@ -5,44 +5,45 @@ SPDX-FileCopyrightText: 2026 the Folio Project
 SPDX-License-Identifier: MIT
 -->
 
-Preserve exact intent and authoritative evidence across uncertainty.
+Recover the original Command, the retained draft, or the session's storage according to what failed.
 
 ## Show the next action
 
-Keep session status visible to the person editing the document. A disabled
-editor without an explanation is difficult to distinguish from a broken app.
+Observe ``HistorySessionStatus`` when connecting a presentation. Use
+`isEditingBlocked` for ordinary editing and `canUndo` and `canRedo` for the
+currently available actions. The transaction snapshot is useful for scope and
+generation identity. Session status includes native editing and draft decisions.
 
 | What you observe | Next step |
 | --- | --- |
-| Busy delivery | Keep the owner; wait for the authoritative result. |
-| `requiresDraftDecision` | Offer `retryDraft()` and `discardDraft()` with an explanation of the retained draft. |
-| Suspended transaction | Await `session.reconcile()`; it consults the original host receipt. |
+| Busy delivery | Keep the owner and await the result. For native commands, await `waitForNativeOperations()` before checking status again. |
+| `requiresDraftDecision` | After reconciliation, offer `retryDraft()` or `discardDraft()` for the bound draft. A prepared Command needs proof of rejection before discard. |
+| Suspended transaction | Await `session.reconcile()`. It consults authoritative evidence for the original Command and refreshes presentation as appropriate. |
 | `migrationRequired` | Close the writer, coordinate the document, and upgrade the history as described in <doc:PreviewCompatibilityAndSupport>. |
 | Storage unavailable | Restore access to the original document, then finish closure before reopening it. |
-| Close did not reach `.closed` | Keep the session/domain lease and report the blocking issue. |
+| Close did not reach `.closed` | Keep the session, address the issue and retry closure. The host lease may already have closed. |
 
-Use the session or binding's supported methods, rather than clearing native
-registrations, resetting a generation or opening another history store. A retry
-of a retained draft and a new Command are different operations.
+> Important: Reconcile a pending delivery on the existing session before retrying
+> a draft. An `.unexecuted` request never reached the host. Submit fresh intent
+> only if the change is still needed.
 
 ## Acceptance is host-authoritative
 
-The host's domain state and outcome receipt must agree atomically. If a delivery
+The host commits domain state and its outcome receipt atomically. If a delivery
 may have changed state, report unresolved until authoritative lookup establishes
-acceptance or rejection. UndoKit preserves prepared intent and suspends unsafe
-inverses while it reconciles. Never invent a fresh identity, clear unknown native
-registrations, or fall through to an older group to escape this uncertainty.
+acceptance or rejection. UndoKit keeps the prepared intent and original Command
+identity while it reconciles. If `.accepted` arrives before presentation is ready,
+check session status and finish the required refresh before enabling editing.
 
-The durable samples include a Debug-only control that accepts an effect before
-history finalization fails. Graceful close/reopen then recovers the original
-Accepted Outcome using its authoritative receipt without duplicating the effect.
-This is injected production-boundary recovery evidence, not abrupt-termination
-certification. Release builds omit the Debug injection control.
+The durable samples exercise a history finalization failure after host acceptance.
+The Debug control lets you close, reopen, and observe recovery of the original
+receipt without a duplicate change. This exercise covers the injected failure
+and graceful reopening. See <doc:PreviewCompatibilityAndSupport> for release
+qualification limits.
 
-A reopened retained draft is decision-gated. The host explicitly retries or
-discards the preserved draft; ordinary editing does not silently accept it.
-App-owned session collections retain blocked complete leases after presentation
-is released. Close the blocked session before reopening storage that has returned.
+A reopened draft requires the app to present a retry or discard decision before
+ordinary editing resumes. ``HistorySessions`` retains a blocked owner even after
+its presentation ends. Close that owner successfully before reacquiring its storage.
 
 ## Preserve original storage
 
@@ -52,31 +53,48 @@ history or reset a generation. ``HistoryStore`` opening validates supported mode
 and identity before writable access; the host still coordinates external writers,
 moves, document resources and copies.
 
-A coordinated copy pairs closed history with coherent host data and dependencies.
-Unresolved work blocks an ordinary independent copy. Storage capacity checks can
-refuse before copying. History is not the primary datastore or a backup for
-missing host resources. Keep a recoverable coherent original for any supported
-upgrade; there is no downgrade guarantee.
+For an independent document copy, capture domain data and its dependencies inside
+`withCoordinatedCopy(to:capture:)` so they match the closed history copy. Unresolved
+work or insufficient capacity can block the copy. After capture, explicitly adopt
+the copied history with the independent document's working identity. Keep a
+coherent recoverable original for any supported upgrade.
 
 ## Respect actor and lifecycle ownership
 
-Session/capability calls and native presentation are MainActor isolated. A host
-handler may own another actor; immutable encoded values cross that boundary.
-Applications establish intended submission order before admission. Each scope
-serializes delivery, but do not await another submission to the same scope from
-inside its host callback.
+Session calls and native presentation run on MainActor. A host handler can own a
+different actor. Set the intended order at submission, before asynchronous encoding
+begins. Each scope serializes delivery. When work in a host callback needs to trigger
+another submission to that scope, schedule it from the caller after the callback returns.
 
 Cancellation after delivery cannot retract its semantic effect. Presentation
 teardown disconnects recognized callback graphs while the app retains recovery
 ownership as needed. Call explicit close and await delivered work reaching a
-recoverable boundary before releasing the domain lease. A disappearing window
-is not a guarantee that persistence succeeded.
+recoverable boundary before releasing the domain lease. Confirm `.closed` even
+after the last window disappears.
 
 ## Topics
 
+### Inspect a blocked session
+
+- ``HistorySessions``
+- ``HistorySession``
+- ``HistorySessionStatus``
+- ``HistorySubmissionResult``
+
+### Choose a recovery action
+
 - ``HistoryFailure``
+- ``HistoryFailureCause``
+- ``HistoryFailureStage``
+- ``HistoryScopeDisposition``
+
+### Inspect storage and host evidence
+
 - ``HistoryStore``
 - ``HistoryEngine``
 - ``HistoryHost``
+
+### Preserve history across changes
+
 - <doc:RetainedHistoryAndResources>
 - <doc:PreviewCompatibilityAndSupport>

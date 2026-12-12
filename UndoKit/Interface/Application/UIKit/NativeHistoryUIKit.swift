@@ -16,11 +16,21 @@ import UIKit
         swiftUIPresentationGeneration &+= 1
     }
     var originalUndoManager: UndoManager? { super.undoManager }
+    /// The bound editor’s routing facade, or UIKit’s manager when unbound.
     public override var undoManager: UndoManager? { historyFacade ?? super.undoManager }
 }
 
 extension HistoryAttachment {
-    /// Binds standard UIKit controls to optional field drafts on this session.
+    /// Binds UIKit text views to fields in this attachment’s History Session.
+    ///
+    /// Supply at least one unbound field editor and pass each view once. Field
+    /// declarations must belong to this session. Installation replaces field
+    /// editor text with the registered value or a retained draft. The binding
+    /// becomes the delegate of every supplied view and restores prior delegates
+    /// on detach if it is still the delegate. Scratch editors keep local Undo.
+    ///
+    /// Retain the editors, attachment, and binding in the scene owner. Expose
+    /// the attachment’s Undo manager through the normal UIKit responder route.
     public func bindUIKit(
         editors: [(NativeHistoryTextView, HistoryField<String>)],
         localEditors: [UITextView] = []

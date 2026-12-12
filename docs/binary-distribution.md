@@ -10,11 +10,12 @@ assembly command archives the dynamic framework in Release configuration for
 macOS 14 (arm64 and x86_64), iOS/iPadOS 17 device (arm64), and iOS/iPadOS 17
 simulator (arm64 and x86_64). Device and simulator archives remain separate.
 
-Run from a clean checkout with the planned version and build number.
-This example uses the published 0.2.2 beta values.
+Start from the [selected release commit](release-preparation.md#prepare-the-fixed-inputs).
+Confirm the proposed version and build against the published inventory first.
+This example uses 1.0.0 build 5. Each attempt needs a distinct run ID.
 
 ```sh
-ruby scripts/assemble-xcframework.rb --version 0.2.2 --build-number 4
+ruby scripts/assemble-xcframework.rb --version 1.0.0 --build-number 5 --run-id "$(date -u +%Y%m%dT%H%M%SZ)"
 ```
 
 The command pins those toolchain versions, disables code signing, emits the
@@ -64,7 +65,7 @@ It verifies the bundle against its adjacent producer provenance and records
 the producer source separately from the consumer-harness source, so testing an
 older candidate from a newer checkout cannot misattribute the binary.
 The generated app receives an ad-hoc local signature so macOS can launch it;
-the XCFramework itself remains unsigned. Consumer evidence is retained beside
+the original XCFramework retains its existing signature state. Consumer evidence is retained beside
 the candidate under `BinaryConsumerRuns/<run-id>/Installations/<platform>/<mode>`. A mixed
 source/binary graph is unsupported: before opening host or history stores, the
 public type-identity or loaded-image check fails with the observed evidence.

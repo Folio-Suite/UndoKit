@@ -19,6 +19,8 @@ extension NativeHistoryAppKitBinding {
                     MainActor.assumeIsolated {
                         guard let self, !self.disconnected else { return }
                         if object == ObjectIdentifier(self.liveManager) {
+                            // Undo, Redo, and group closure can change what menus display
+                            // without ending the field’s durable editing transaction.
                             self.session.nativeCoordinator.compositionChanged(attachment: self.attachmentID)
                             self.publishAvailability()
                             return
@@ -39,6 +41,8 @@ extension NativeHistoryAppKitBinding {
                             self.session.nativeCoordinator.focusBoundary(
                                 attachment: self.attachmentID, beginningControl: control.id)
                         } else if name == NSText.didEndEditingNotification, !editor.isTemporarilyDetachedBySwiftUI {
+                            // Removing a representable can end native editing during a remount.
+                            // Only the editing boundary outside that handoff queues settlement.
                             self.session.nativeCoordinator.focusBoundary(attachment: self.attachmentID)
                         }
                         self.publishAvailability()

@@ -5,247 +5,117 @@ SPDX-License-Identifier: MIT
 
 # Shared History Session interface
 
-This is the implementation design for [ADR 0007](adr/0007-shared-native-history-coordination.md),
-accepted through the architecture review on 2026-10-15. It consolidates ordinary
-application editing around one History Session and typed operation handles.
-The declarations below illustrate responsibilities; they are not shipped symbols.
-See the [implementation evidence](maintenance/2026-10-15-shared-history-sessions.md)
-for the delivered interface, review fixes and validation limits.
-Backward compatibility is not required before shipping, including public
-declarations and pre-release persisted formats. Folio and KitchenMemory will
-conform after the interface stabilizes. Do not add legacy adapters, old-format
-readers or migrations for this refactor. Current-format data preservation, host
-authority and durable recovery remain required.
+One History Session coordinates admission, native drafts and recovery for a
+working History Scope. Its ownership and presentation boundaries follow
+[ADR 0007](adr/0007-shared-native-history-coordination.md).
 
 ## Ordinary integration
 
-The application establishes ownership once, registers its operation families,
-and gives editing code typed handles and presentation attachments:
+Keep an application-owned `HistorySessions` collection. Open one session for an
+independently owned document or scope, and use the same session from all of its
+presentations. Obtain `HistoryCommands` handles from the registered operation
+declarations. Native text bindings settle into the same typed operations used
+by other application edits. See the [first Undo Group walkthrough](../UndoKit/UndoKit.docc/FirstUndoGroup.md)
+and [typed operation contracts](typed-interface-contract.md).
 
-```swift
-let session = history.open(configuration, host: documentAdapter)
-let noteEdits = session.commands(for: noteOperation)
-let windowHistory = session.attach(owner: windowController)
-
-await noteEdits.submit(.rename(noteID, to: title))
-
-// The app's document, window or responder provides this manager.
-windowHistory.undoManager
-```
-
-An operation declaration binds a stable family identity, current Command and
-effect codecs, canonical Intent Fingerprint construction, and actor-correct host
-delivery and outcome lookup. Define those facts once. Ordinary submission must
-not repeat the registration or require an encoded payload, explicit retry
-identity, checkpoint-state codec or whole-document snapshot.
-
-The host can use an enum for a family, or define separate families. Mixed-family
-atomic Undo Groups still require one host-owned atomic execution and matching
-outcome lookup; separate successful callbacks cannot establish atomicity.
-
-Native text bindings use the same typed handles. A binding maps a field's value
-and opaque authoritative revision to a Command. UndoKit owns capture ordering,
-draft journaling, composition tracking, settlement and authoritative refresh.
-Equal values do not establish equal revisions. Checkpoint and reconstruction
-support is a separate capability, not a prerequisite for ordinary Commands.
-
-Field journals bind scope, working identity, generation, stable field and mapping
-identity, codec/version, base value/revision, captured intent and exact prepared
-Command. Define the new journal format directly; no version-1 whole-draft reader,
-migration or parallel journal implementation is required. Unknown formats fail
-explicitly rather than being mistaken for valid current-format recovery evidence.
+For a draft backed by a `HistoryField`, read the authoritative value and its
+revision together. Settlement compares the current snapshot with the saved
+base before mapping the proposed value to Commands. An unchanged value can
+have a newer revision. UndoKit journals the base and captured proposal along
+with the working identity, scope, History Generation, field and mapping
+identities, codec and version. The journal also preserves any prepared Command
+needed to resolve the draft.
 
 ## Ownership and locality
 
-| Owner | State and obligations |
+| Owner | Responsibilities |
 | --- | --- |
-| Application-owned session collection | Retain opening, active, closing and blocked sessions; arbitrate scope ownership and shared physical stores |
-| History Session | One admission queue, recovery ownership, History Generation fencing, draft settlement and coherent status for one scope |
-| Host adapter or domain lease | Domain resources, semantic validation, atomic effects and receipts, canonical intent, reconstruction and application policy |
-| Presentation attachment | Weak presentation ownership, observation and native routing; no history-store or recovery ownership |
-| Platform adapter | Actual AppKit/UIKit control behavior, live-manager mechanics and native registration classification |
+| `HistorySessions` | Retains opening, active, closing and blocked sessions, registers working scope identities and shares physical stores among scopes. |
+| `HistorySession` | Coordinates admission, generation changes, draft settlement, Undo/Redo and recovery for one working scope. |
+| Host lease and operation handlers | Own domain access, semantic validation, atomic effects and receipts, canonical intent and resource policy. |
+| `HistoryAttachment` | Observes shared status and connects native Undo/Redo routing for one presentation. |
+| Platform adapter | Manages native control behavior, live Undo and registration handling. |
 
-Scope ownership is qualified by the working history-store identity. Multiple
-windows share the same session. Explicit independent copies have distinct working
-identities; incidental URL spelling must not establish a second writer.
-Conflicting registrations or ownership requests fail explicitly rather than
-replacing a live host. Physical writer ownership remains enforced across processes.
+Scope ownership is keyed by working identity and scope. An independent copy
+has a new working identity. Canonical URL lookup and the physical store writer
+lock prevent competing writers from opening the same store through aliases.
+Distinct scopes can share a store when their working identity and limits agree.
 
-Retain the owner and any host lease before asynchronous acquisition starts.
-Opening may expose an inspectable opening or blocked session; it must never throw
-away partially acquired resources. Opening recovery counts as active work.
-Close requested during opening is monotonic: a later acquisition completion
-cannot restore readiness or release persistence while a callback still uses it.
+The collection retains the owner and lease before acquisition. Opening can
+expose inspectable opening, suspended or blocked state. An explicit close
+requested during opening waits for acquisition and recovery to leave their
+activity boundary before releasing resources. Closing safeguards drafts, stops
+waiting requests as unexecuted and waits for active history work to reach a
+recoverable boundary. UndoKit releases the session's history resources before
+calling the host lease's close method.
 
-The framework closes its history resources before releasing host ownership.
-Closure reports unprepared queued requests as unexecuted and safeguards active
-work under the existing [store lifecycle contract](store-lifecycle-contract.md).
-Durably preserved unresolved work can survive successful closure. Failure to
-safeguard required evidence retains the responsible owner. Disappearing or
-rebuilding a window only detaches or attaches a presentation.
+After awaiting `session.close()`, check for `.closed`. A blocked close retains
+its owner and issue so the application can address the failure and retry.
+Durably preserved unresolved work can survive successful closure and be
+reconciled on reopen. Disconnecting an attachment ends its presentation
+connection. The collection still owns document history and recovery.
+See the [store lifecycle contract](store-lifecycle-contract.md) and
+[recovery guidance](../UndoKit/UndoKit.docc/RecoveryAndStorage.md).
 
 ## Ordering, failure and isolation
 
-One internal admission owner governs typed submission, native settlement,
-durable Undo/Redo, recovery and mutating advanced capabilities. Do not put another
-independent FIFO in front of the existing transaction queue. A presentation or
-host must not coordinate two queues or duplicate the session's busy state.
+The transaction queue admits ordinary typed edits, native settlement and
+durable Undo/Redo. Reconciliation and advanced mutations use the same
+activity and admission fences. Queue limits apply before delivery.
+Transferable submissions reserve admission order and bind their generation
+before asynchronous encoding starts. Actor-local Commands are encoded on
+their handler before the session receives them. See the
+[typed operation contracts](typed-interface-contract.md).
 
-Reserve an ordinary submission's position and capture its generation before
-asynchronous encoding can reorder it. Preserve admission order, not an inferred
-wall-clock ordering among independent tasks. Charge reservations against the
-bounded queue and validate encoded size before durable preparation. Capacity
-failure is explicit and occurs before host delivery; initial limits remain
-configurable under the existing measurement contract.
+A prerequisite native draft settles before dependent work reaches the host.
+If its settlement fails or is rejected, the dependent invocation stops.
+Independent Commands are validated by the host when each is delivered. Use
+a single atomic group for operations that must succeed together.
 
-Commands and host values retain their declared actor isolation. Ordinary handles
-that cross actors accept transferable values. Actor-local typed access preserves
-non-Sendable values by encoding on the owning actor and passing only bounded
-encoded data across the seam. No unchecked sendability, type-name-based durable
-identity or arbitrary queued mutation closures are acceptable shortcuts.
+Closing, cancellation or an unresolved outcome can stop queued requests
+that never reached delivery. An unresolved operation retains its evidence and
+prevents further delivery. UndoKit reports the affected waiting requests as
+unexecuted and recovery consults the original authoritative host outcome.
+Review the user's current intent before submitting a fresh request.
 
-Transferability alone does not freeze intent. The host captures stable intent
-before suspension, including when an actor-local Command refers to mutable
-objects. A registration binds the actual handler and operation, not merely a
-Swift value type. Every reserved slot reaches exactly one terminal result.
-Late encoding completions carry a reservation identity and session epoch and
-cannot revive work already reported as unexecuted. Preserve same-scope host
-callback reentry rejection to prevent a callback awaiting its own FIFO head.
-
-A preceding live editing transaction settles before a semantic request is
-delivered. Rejection of that prerequisite stops the dependent invocation; it
-cannot fall through to an older Undo Group. An ordinary independent Command's
-proved rejection does not imply that later Commands are invalid: the host still
-validates each request. Operations that must succeed together use atomic groups.
-
-While ordinary durable work waits or executes, native editing and native
-Undo/Redo are blocked. Existing marked-text composition must remain able to
-finish; it is never forcibly committed or stranded by the admission barrier.
-Only one live native editing transaction participates in a scope at a time,
-consistent with [ADR 0006](adr/0006-uikit-live-and-durable-undo.md). Focus transfer
-settles that transaction before admitting another editor, including another window.
-
-Cancellation removes still-waiting work. After durable preparation, apply the
-existing preparation and delivery cancellation rules; cancellation cannot erase
-possible host effects. An uncertain outcome or incomplete finalization stops
-further delivery and completes still-queued requests explicitly as unexecuted
-with recovery required. They never resume automatically after reconciliation.
-The framework retains the exact identity and evidence of the active transaction.
-
-The public result must distinguish an unexecuted request from a delivered request
-with an unresolved outcome. Swift case names are implementation choices; an
-ambiguous failure that makes callers guess whether delivery occurred is not.
-
-An accepted transaction receipt and presentation readiness are distinct. Failed
-authoritative refresh can leave a session blocked after acceptance. Session
-status governs editing admission. Status supports multiple observers without
-one window replacing another window's callback. Retired attachments, handles
-and asynchronous completions cannot act on a replacement session or generation.
-
-Use an attachment registry and explicit live-transaction identity. Removing the
-current single-connection guard is insufficient: capture, presentation and
-settlement callbacks are currently singular. Passive presentations receive
-authoritative updates without overwriting the active draft. Settlement can retire
-only the matching transaction's known live work, never a newer editor's stack.
+Use `HistorySession.status` to drive a presentation's readiness and Undo/Redo
+Availability. It combines the engine snapshot with native Undo/Redo and draft
+decisions. An accepted result confirms that UndoKit finalized the transaction. A subsequent failed
+authoritative refresh can still block the editing presentation.
+Reacquire typed handles and reconnect native bindings after retiring a
+History Generation.
 
 ## Native and advanced seams
 
-Supply UndoKit's UndoManager through the app's normal native routing. AppKit's
-recognized editor/text-storage registrations still need forwarding to a dedicated
-live manager. UIKit retains its proved original-manager route. The shared module
-owns editing-transaction policy; native adapters own the actual platform mechanics.
-Preserve unknown callback graphs and block the affected integration until explicit
-reconciliation. Acceptance, window detachment and live-stack retirement cannot
-silently discard those callbacks. Local scratch editors retain isolated local Undo.
+Supply the attachment's UndoManager through the app's native responder
+routing. Its live stack handles unsettled typing, and durable Undo/Redo use
+the shared session. Only one native editing transaction is active in a
+scope. Focus transfer must first settle that transaction, including when the
+new editor belongs to another window. Native admission preserves input needed
+to complete existing marked-text composition.
 
-Focused reading, retention, recovery, lifecycle and opaque transaction capabilities
-reach the same session owner when used alongside ordinary editing. They cannot
-expose an unfenced engine underneath an active session. A fully lower-level
-integration may own its scope directly, but cannot create a competing owner for
-the same working scope. Store-wide copy or maintenance fences every affected scope.
+UndoKit preserves unexplained registrations and blocks affected work until
+the host explicitly certifies that it reviewed the callbacks and their domain
+effects. Keep unrelated scratch editors on their own native UndoManager.
+See the [native editing session contract](native-editing-session-contract.md).
 
-Host authoritative receipts, opaque payload meaning and resource policy remain
-under [ADR 0003](adr/0003-host-adaptation-module-ownership.md). Retention Holds and
-Recovery Plan protection remain under [ADR 0002](adr/0002-retained-history-module-ownership.md).
-Simplifying ordinary access must not remove these capabilities.
+Read, retention, recovery, copy and whole-scope controls are available
+through `HistorySession.advanced`. Store-wide maintenance fences affected
+scopes and their native drafts. A lower-level integration can own its scope
+with `HistoryStore` and `HistoryEngine` directly. One working scope can have
+only one live owner. See the [retained history contract](history-retention-contract.md)
+and [store lifecycle contract](store-lifecycle-contract.md).
 
 ## Source navigation
 
-Use folders to reveal the two access paths and shared host configuration. This
-layout does not introduce more Swift products or runtime identities:
-
-```text
-Interface/
-  common identities, results, failures and policy values
-  Application/
-    session collection, History Session, typed handles, attachments
-    AppKit/
-    UIKit/
-    SwiftUI/
-  Hosting/
-    typed host contracts, operation declarations and codecs
-  Advanced/
-    Transactions/
-    RetainedHistory/
-    Storage/
-```
-
-Folder spelling may follow the final declarations. `Hosting/` is shared setup,
-not another editing route. The DocC landing page and examples should teach ordinary
-setup and submission first, with advanced access linked separately. Substantive
-implementation remains in `Modules/`. Preserve the single dynamic package product
-required by [ADR 0004](adr/0004-independent-source-package.md).
-
-## Implementation sequence and acceptance
-
-1. **Repair the two reproduced correctness defects.** Protect opening recovery
-   from concurrent store closure, and unify rejected inverse invalidation for
-   retained and recording-off Undo Groups. Preserve an invalidation barrier;
-   deleting the rejected group must not make older groups traversable without
-   the required independence proof. Keep these changes independently
-   reviewable and verify them through existing public transaction/store access.
-2. **Establish one session and admission owner.** Bring opening, queueing,
-   recovery, maintenance and complete closure behind that owner. Add typed handles
-   through the existing host-adaptation seam. Preserve actor isolation and test
-   ordering across delayed encoding, cancellation, generation changes and Q8's
-   explicitly unexecuted queue results.
-3. **Consolidate native coordination and lifetime.** Move shared editing rules,
-   presentation observation and weak ownership out of platform-specific wrappers.
-   Add multiple attachments, field-level drafts and framework-owned history
-   resources. Replace the router/session overlap and remove framework store and
-   engine bookkeeping from ordinary host leases.
-4. **Converge every supported caller.** Migrate repository examples and independent
-   consumers, organize `Interface/`, and update DocC and integration contracts.
-   Remove superseded orchestration and obsolete tests only after equivalent
-   behavior is covered through the new interface. Folio and KitchenMemory adapt
-   after this interface stabilizes.
-5. **Qualify the changed candidate.** Follow [CONTRIBUTING](../CONTRIBUTING.md):
-   Debug/Release package checks and independent package/native consumers on macOS
-   and an installed iOS simulator. Repeat affected native interaction checks for
-   AppKit, UIKit and SwiftUI. Keep physical IME/device, floor-OS and Intel evidence
-   limitations explicit. Earlier source/runtime evidence does not qualify a new
-   candidate.
-
-The interface is the test surface. Preserve real temporary-store tests for
-preparation, authoritative receipts, interrupted finalization, reopen and original
-data. Use deterministic native adapters to exercise shared coordination, and real
-native controls for registration, composition, focus, menus and teardown. Preserve
-retention/resource protections while reorganizing access. A build or method-call
-probe alone cannot establish installed native behavior.
-
-| Existing tests | Carry forward |
+| Path | Responsibilities |
 | --- | --- |
-| `UndoKitQueueTests`, `HistoryStoreCallbackTests`, `HistoryStoreLifecycleTests`, `HistoryStoreMaintenanceTests` | FIFO, cancellation, callback reentry, close across scopes and maintenance exclusion; add delayed opening and Q8 queue completion |
-| `HistoryRecordingTests` | Recording transitions, transient inverses and resource protection; add rejected Undo/Redo and invalidation barriers |
-| `HistoryTypedHostTests` and metadata/integrity tests | Actor isolation, family routing, atomic group evidence, current codec identity and member order; older-version tests are not a compatibility gate |
-| `NativeHistorySessionTests`, `NativeHistoryRouterTests` | Replace obsolete busy/flag choreography with shared-session outcomes; preserve journals, recovery, composition, weak ownership and stale-completion scenarios |
-| Retained-interface, reconstruction, corruption and persistence-failure tests | Recovery Plan lifetime, retention/resource protection, real save failures and preserved original evidence |
-
-In particular, the session test that expects an independent semantic submission
-to return busy during native Undo must instead verify queueing and explicit
-unexecuted completion on close or uncertainty. Do not retain competing behaviors
-behind compatibility wrappers.
-
-No additional runtime package is required by this design. Keep Apple framework
-mechanisms where they fit; evaluate Swift Collections only against measured queue
-workloads rather than adding a dependency solely to replace a bounded array.
+| `UndoKit/Interface/Application/` | Sessions, typed handles, attachments and public platform entry points. |
+| `UndoKit/Interface/Hosting/` | Codecs, typed handler contracts and operation declarations. |
+| `UndoKit/Interface/Advanced/` | Focused session controls and lower-level transaction, storage and retained-history interfaces. |
+| `UndoKit/Modules/Sessions/` | Session and shared history-store ownership and presentation status. |
+| `UndoKit/Modules/NativeEditing/` | Native draft settlement, journals and platform adapters. |
+| `UndoKit/Modules/HostAdaptation/` | Codec validation and envelopes, typed delivery and family routing. |
+| `UndoKit/Modules/Transactions/` | Transaction admission, durable preparation, delivery and reconciliation. |
+| `UndoKit/Modules/Storage/` and `UndoKit/Modules/RetainedHistory/` | Store policy and retained-history operations. |
+| `UndoKitPersistence/` | Private Core Data model, store mechanics and queries. |

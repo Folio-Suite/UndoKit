@@ -7,13 +7,10 @@ SPDX-License-Identifier: MIT
 
 The [SwiftUI Mac host](SwiftUIApp/README.md) provides the same example with native-backed SwiftUI editors.
 
-A small runnable AppKit host using UndoKit's supported
-[AppKit binding](../../docs/appkit-history-binding.md) and shared History Session.
-Two document windows edit separate
-persisted notes, each with a title and body. `DurableNotesCore` is a bounded,
-Foundation-only host module shared with the [UIKit shell](UIKit/README.md)
-and [SwiftUI iPhone/iPad shell](SwiftUI/README.md).
-It contains no AppKit routing or UI code.
+Two AppKit document windows edit separate persisted notes using the
+[AppKit binding](../../docs/appkit-history-binding.md). The example's
+`DurableNotesCore` domain module also serves the [UIKit shell](UIKit/README.md)
+and [SwiftUI iPhone and iPad shell](SwiftUI/README.md).
 
 ## Shared typed integration
 
@@ -43,7 +40,10 @@ This example expects an existing note with empty fields. For other notes, use
 `.noChange` as a no-op and [reconcile unresolved work](../../UndoKit/UndoKit.docc/RecoveryAndStorage.md)
 before retrying.
 
-Keep the attachment with the presentation. Each field supplies its own stable identity, mapping and authoritative revision; equal strings do not establish equal revisions. Ordinary edits, native settlement, durable Undo/Redo and recovery share one session admission owner. Results distinguish accepted/rejected work from unexecuted requests and unresolved delivered work. A successfully closed session and its handles are retired; reopening acquires a fresh session for the same durable scope.
+Keep the attachment with the presentation. Each field supplies a stable identity,
+mapping, and authoritative revision. Ordinary edits, native settlement, and
+durable Undo/Redo share one session queue. After successful closure, reacquire
+the session and its handles when reopening the same scope.
 
 ## Build and run
 
@@ -63,8 +63,8 @@ The runner builds the local source-package dependency, embeds one UndoKit dynami
 library and its compiled model/privacy resource bundle, and ad-hoc signs a real
 `.app`. It removes checkout/toolchain runtime search paths and the native checks
 verify that the running app loaded exactly one UndoKit library from its own
-`Contents/Frameworks`. This is a source-package sample, not a qualified native
-project or XCFramework installation tutorial.
+`Contents/Frameworks`. See the [installation guide](../../docs/installation.md)
+for the other distribution options.
 
 Build output uses the stable shared
 `~/Library/Developer/Xcode/DerivedData/UndoKit/DurableNotes` directory. Set
@@ -103,17 +103,17 @@ applications/receipts.
 2. Type ` and milk` at the end of the body. Cmd-Z/Shift-Cmd-Z use fine native
    live Undo/Redo, including Redo after returning to the committed baseline. No
    durable delivery occurs for those live steps. **Commit typing**, an actual
-   editing-end/focus boundary or a host semantic action persists the whole editing
-   transaction as one durable group. Native event-group closure alone does not
-   persist each keystroke. The explicit `undoDocument()` API settles then reverses
-   the newly accepted transaction; rejection or uncertainty stops that invocation.
+   editing end, focus entering another bound editor, or a host semantic action
+   requests settlement as one durable group. The explicit `undoDocument()` API
+   settles then reverses the newly accepted transaction. Rejection or uncertainty
+   stops that invocation.
 3. Focus **Local scratch**. Its text has independent, nonpersisted native Undo.
    Cmd-Z with empty local history does nothing to the durable note. Copying,
    selection, and scrolling remain native AppKit operations.
-4. During marked-text composition, semantic Undo/commit waits until composition
-   finishes. The deterministic check uses the actual `NSTextInputClient`
-   marked range. A particular human IME/input-source configuration remains a
-   separate manual check; no broad IME qualification is claimed.
+4. During marked-text composition, the native Undo route is unavailable.
+   An awaited `binding.commit()` or `binding.undoDocument()` returns a busy
+   result. The synchronous settlement request can defer until composition ends.
+   The installed check exercises this with an `NSTextInputClient` marked range.
 5. Click **Reject next edit**, then change the note or apply a different grouped
    example. The whole delivery is rejected with no domain effect. A rejected
    receipt is retained, but no accepted Action or partial Undo Group is created.
@@ -135,14 +135,12 @@ applications/receipts.
    position. Opening and native attachment must not apply a host edit or replay
    native callbacks. Quit and launch again to observe ordinary persisted reopening.
 
-The close button hides a window but retains its owner until graceful app
-termination. Closing or disconnecting preserves unsettled draft evidence;
-reopening that evidence requires **Retry draft** or **Discard draft**. A pending
-or uncertain prepared Command cannot be discarded until its authoritative outcome
-permits it. The sample keeps no generic editing queue: `NotesDocumentLease` owns
-Note semantics and receipts, while `HistorySession` and the binding own
-admission, journaling, settlement, callback cleanup and recovery. A pending accepted outcome retains its original scope. This sample
-does not redirect a transaction to whichever window is currently focused.
+The close button requests settlement and hides the window when the binding
+permits it. The sample retains the window owner until graceful app termination.
+Disconnect or session closure preserves unsettled draft evidence. On reopening,
+use **Retry draft** or **Discard draft**. A pending Command with possible host
+effects needs an authoritative outcome before discard. Completion stays with
+the original scope even if the user has moved focus to another window.
 
 ## Live editor and document Undo/Redo
 
@@ -200,9 +198,7 @@ session.setNativeActionNameResolver { payload in
 Native menus format the Undo/Redo title using the phrase. Missing or unknown
 metadata falls back to the generic platform title. While the editor owns the
 live route, its native manager supplies the action name. The example shells
-contain English diagnostics and controls. See the [naming and localization
-review](../../docs/maintenance/2026-12-11-naming-and-localization.md) for copy
-ownership and the availability decisions for future API work.
+contain English diagnostics and controls.
 
 ## Ownership and receipts
 
@@ -274,30 +270,8 @@ and existing-only restoration without replacement storage creation. The root
 busy refusal and inherited task-local isolation when independently owned stores
 reuse both scope and Command IDs. Injection binds the selected engine owner too.
 
-Before the shared History Session migration, the source-package installed AppKit host passed Debug on 2026-10-15
-and Release public-session and native-control checks on the selected arm64 Mac
-with macOS 27.0.1 (26A434), Xcode 27.0 (27A266a)/Swift 6.4. The runner now includes
-all `Notes` host, native-session and AppKit-binding tests. Binding checks cover
-failed authoritative refresh/exact retry, unknown callback retention through
-blocked closure until explicit reconciliation, unavailable storage without
-replacement, weak owner teardown, and retained-draft retry decisions.
-
-Separate actual CUA keyboard/menu review typed `Alpha`, used repeated Cmd-Z to
-reach its baseline, observed Undo disabled/Redo enabled in the real Edit menu,
-clicked menu Redo and used Shift-Cmd-Z to restore `Alpha`. Independent `Note.json`
-reads showed zero durable deliveries for live editing, exactly one application and
-receipt after Commit typing, and three after durable Undo/Redo. Native scratch
-Undo to empty plus extra Cmd-Z left the document and its three receipts unchanged.
-The first review exposed missing standard responder actions/menu availability;
-the corrected adapter and public regression address that failure. CUA's image
-surface was unavailable during this review, so no new visual-layout qualification
-is claimed. Programmatic control/responder checks are recorded separately from
-that actual keyboard evidence. Their source hashes, runtime identity and exact
-commands are retained by each runner invocation.
-
-These are selected-current-Mac observations, not macOS-floor, Intel, iOS,
-physical-device, native-project, downloadable-binary, publisher-signing,
-human-IME or abrupt-termination qualification. The release gates in
-[#8](https://github.com/Folio-Suite/UndoKit/issues/8) and onboarding contract in
-[#10](https://github.com/Folio-Suite/UndoKit/issues/10) remain the authority for
-broader qualification.
+Binding tests cover failed authoritative refresh, exact retry, unknown callback
+retention through blocked closure, unavailable storage, and retained-draft
+decisions. Use the retained report for each run's source, OS, and configuration.
+The [release qualification policy](../../docs/release-qualification.md)
+describes broader OS, distribution, and physical interaction coverage.

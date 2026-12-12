@@ -4,6 +4,7 @@
 import Foundation
 
 enum HistorySessionCallbackContext {
+    // Inherit the fence across suspension and child tasks during lease/configuration callbacks.
     @TaskLocal static var active: Set<ObjectIdentifier> = []
 }
 
@@ -14,6 +15,45 @@ enum HistoryNativeOperation { case settle, undo, redo }
 /// Obtain a session from ``HistorySessions`` and share it across the document's
 /// presentations. Get typed command handles once, then attach each native window
 /// or scene separately. See <doc:FirstUndoGroup>.
+///
+/// ## Topics
+///
+/// ### Check document identity and readiness
+///
+/// - ``documentURL``
+/// - ``configuration``
+/// - ``status``
+/// - ``snapshot``
+///
+/// ### Connect a window or scene
+///
+/// - ``attach(owner:statusDidChange:)``
+/// - ``attachmentCount``
+/// - ``setNativeActionNameResolver(_:)``
+///
+/// ### Submit edits and navigate history
+///
+/// - ``commands(for:)``
+/// - ``localCommands(for:)``
+/// - ``undo()``
+/// - ``redo()``
+/// - ``advanced``
+///
+/// ### Finish native editing
+///
+/// - ``settleEditing()``
+/// - ``waitForNativeOperations()``
+///
+/// ### Resolve interrupted work
+///
+/// - ``reconcile()``
+/// - ``retryDraft()``
+/// - ``discardDraft()``
+/// - ``reconcileNativeRegistrations()``
+///
+/// ### Close the document
+///
+/// - ``close()``
 @MainActor public final class HistorySession {
     // MARK: - Document identity and readiness
 
@@ -21,11 +61,12 @@ enum HistoryNativeOperation { case settle, undo, redo }
     public let documentURL: URL
     /// History placement and identities, available after successful configuration.
     public internal(set) var configuration: HistorySessionConfiguration?
-    /// Editing readiness, availability and any required recovery decision.
+    /// Presentation readiness, native and durable Undo/Redo Availability, and any draft decision.
     public internal(set) var status = HistorySessionStatus(
         phase: .opening, canUndo: false,
         canRedo: false, issue: nil, requiresDraftDecision: false)
-    /// Current transaction availability; observe ``status`` for presentation readiness too.
+    /// The transaction engine's snapshot, including scope and History Generation when bound.
+    /// Use ``status`` for presentation controls and draft recovery.
     public var snapshot: HistorySnapshot {
         engine?.snapshot
             ?? HistorySnapshot(
@@ -81,8 +122,12 @@ enum HistoryNativeOperation { case settle, undo, redo }
         refreshStatus()
     }
 
-    /// Creates a handle for this exact registered operation, session epoch and generation.
-    /// Reacquire handles after closing/reopening or retiring a generation.
+    /// Creates a typed handle for the exact operation declaration registered with this session.
+    ///
+    /// The handle binds the current History Generation. Reacquire it after
+    /// reopening the session or retiring the generation.
+    /// - Throws: A busy failure if closure has started or there is no bound generation,
+    ///   or an identity conflict if a different declaration was registered.
     public func commands<C: Sendable>(for operation: HistoryOperation<C>) throws -> HistoryCommands<C> {
         guard !closed, !closeRequested, let generation = engine?.snapshot.generation else { throw failure(.busy) }
         guard operations[operation.erased.operation]?.identity == operation.erased.identity else {
@@ -92,7 +137,10 @@ enum HistoryNativeOperation { case settle, undo, redo }
     }
 
     /// Connects one presentation and immediately reports its current status.
-    /// The callback holds `owner` weakly; retain the returned attachment with the window or scene.
+    ///
+    /// Retain the attachment with the window or scene. UndoKit refers to `owner`
+    /// weakly. Use the owner passed to the callback to avoid capturing it strongly.
+    /// - Throws: A busy failure once session closure has been requested.
     public func attach<Owner: AnyObject>(
         owner: Owner,
         statusDidChange: (@MainActor (Owner, HistorySessionStatus) -> Void)? = nil
@@ -135,6 +183,8 @@ enum HistoryNativeOperation { case settle, undo, redo }
             try requireHandle(epoch: handle.epoch, generation: handle.generation, operation: handle.operation.erased)
             guard let engine else { throw failure(.missingHistory) }
             let reservation: HistoryTransactionCoordinator.Reservation
+            // Encoding may suspend on the handler's actor. Reserve first so
+            // faster encoding cannot overtake an earlier admitted Command.
             switch engine.transaction.reserve() {
             case .success(let admitted): reservation = admitted
             case .failure(let failure): return .unexecuted(failure)
@@ -161,6 +211,8 @@ enum HistoryNativeOperation { case settle, undo, redo }
                 encoding = nil
             }
             let result = await engine.transaction.result(of: reservation)
+            // Cancellation or closure can finish the slot ahead of its codec.
+            // A late completion cannot reactivate a terminal reservation.
             encoding?.cancel()
             return HistorySubmissionResult(result)
         } catch { return .unexecuted(Self.describe(error, stage: .admission)) }
@@ -169,8 +221,10 @@ enum HistoryNativeOperation { case settle, undo, redo }
     // MARK: - Editing and recovery
 
     /// Settles native editing and requests the next eligible document Undo.
+    /// A failed draft settlement stops the Undo before it can reach an older group.
     public func undo() async -> HistorySubmissionResult { await inverse(undo: true) }
     /// Settles native editing and requests the next eligible document Redo.
+    /// A failed draft settlement stops the Redo before it can reach the host.
     public func redo() async -> HistorySubmissionResult { await inverse(undo: false) }
     private func inverse(undo: Bool) async -> HistorySubmissionResult {
         guard !opening, !closed, !closeRequested, nativeIssue == nil,
@@ -189,8 +243,11 @@ enum HistoryNativeOperation { case settle, undo, redo }
         guard !opening, !closed, !closeRequested, let engine else { return .unexecuted(failure(.busy)) }
         return HistorySubmissionResult(await engine.settleEditing())
     }
-    /// Resolves prepared work through authoritative host receipts and refreshes presentations.
-    /// Returns nil when no transaction outcome needed reconciliation.
+    /// Checks the host’s durable evidence without redelivering a pending Command.
+    ///
+    /// Returns nil when there was no transaction outcome to report. Presentation
+    /// refresh can still run. Inspect ``status`` for remaining editing gates.
+    /// Commands previously reported as unexecuted are never replayed automatically.
     public func reconcile() async -> HistorySubmissionResult? {
         guard !opening, !closed, !closeRequested, let engine else { return .unexecuted(failure(.busy)) }
         guard !engine.transaction.isActive else { return .unexecuted(failure(.busy)) }
@@ -213,12 +270,18 @@ enum HistoryNativeOperation { case settle, undo, redo }
         return result.map(HistorySubmissionResult.init)
     }
 
-    /// Explicitly retries the retained draft through its registered operation.
+    /// Retries settlement of the retained draft through its registered operation.
+    ///
+    /// If a delivery is pending, call ``reconcile()`` first. Retry only a remaining
+    /// bound, compatible draft. A proved rejection lets the next attempt prepare
+    /// fresh intent. An unresolved delivery still blocks settlement.
     public func retryDraft() async -> HistorySubmissionResult { await nativeCoordinator.retryDraft() }
-    /// Explicitly discards the retained draft after authoritative refresh permits it.
+    /// Discards draft edits by reloading authoritative field values.
+    /// Discard requires bound, compatible drafts and proof that any prepared Command
+    /// was rejected. Reconcile unresolved effects before attempting to discard them.
     public func discardDraft() async -> HistorySubmissionResult { await nativeCoordinator.discardDraft() }
-    /// Certifies that the host reviewed unexplained native registrations and domain effects.
-    /// Do not call this merely to dismiss a recovery warning.
+    /// Certifies that the host reviewed unexplained native callbacks and their domain effects.
+    /// Certification authorizes UndoKit to release the preserved callback registrations.
     public func reconcileNativeRegistrations() async throws {
         try await nativeCoordinator.reconcileNativeRegistrations()
     }
@@ -241,7 +304,8 @@ enum HistoryNativeOperation { case settle, undo, redo }
             self?.nativeOperations.removeValue(forKey: id)
         }
     }
-    /// Waits for native requests already tracked by this session; it does not close the document.
+    /// Waits for native requests already tracked when called.
+    /// Check ``status`` after waiting for any remaining recovery or draft decision.
     public func waitForNativeOperations() async {
         for operation in Array(nativeOperations.values) { await operation.value }
     }
@@ -257,6 +321,7 @@ enum HistoryNativeOperation { case settle, undo, redo }
     }
     func retireGeneration() throws {
         try nativeCoordinator.retireGeneration()
+        // Fence existing handles and attachments even within the same session.
         epoch = UUID()
     }
     func matches(

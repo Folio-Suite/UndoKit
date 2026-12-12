@@ -7,10 +7,9 @@ SPDX-License-Identifier: MIT
 
 Replace the example's domain host while keeping session and presentation wiring.
 
-The platform guides use `DurableNotesCore` so the storage and recovery contract is
-runnable rather than hidden behind placeholders. Your app supplies the equivalent
-of its `NoteChange`, `DurableNotesHost` and `NotesDocumentLease`. You do not need to
-adopt its JSON datastore or expose UndoKit's storage internals.
+The platform guides use `DurableNotesCore` to demonstrate storage and recovery
+end to end. Your app supplies its own equivalent of `NoteChange`,
+`DurableNotesHost`, and `NotesDocumentLease` using its own datastore.
 
 ## Define one semantic operation
 
@@ -54,13 +53,25 @@ as its data. A host can decode it to localized menu names through the session's
 optional native action-name resolver; UndoKit stores and returns the payload
 without interpreting it.
 
-Keep this declaration and its handler for the session lifetime. Recreating a
-lookalike operation for each button press does not preserve registration identity.
-Get `session.commands(for: operation)` once, then pass that typed handle to your
-editing code. Durable Notes hashes the ordered changes, including each field and
-its expected and replacement values. Sorting the JSON keys gives repeatable input
+Keep this declaration and its handler for the session lifetime. Obtain the typed
+handle with `session.commands(for:)` using the exact registered declaration and
+reacquire it after reopening or a History Generation change. Durable Notes hashes
+the ordered changes, including each field and its expected and replacement values.
+Sorting the JSON keys gives repeatable input
 to SHA-256, and the fingerprint stays 32 bytes for any note length. Retries of a
 prepared Command must retain its original fingerprint.
+
+Keep compatible readers for retained effects and drafts. Register each family once.
+A typed declaration accepts one effect version and codec configuration. Use distinct
+family identifiers for incompatible encodings so both readers can remain available.
+
+A typed session checks
+the next eligible retained Undo and Redo groups by family, schema version, codec
+identifier, and configuration. This check reads their envelopes. Deeper groups
+are checked as they become eligible. If a reader is incompatible at open, close
+the blocked session and reopen with the matching readers. If an older group
+becomes incompatible later, its direction becomes unavailable. For a mixed-family
+group the atomic host callbacks own decoding.
 
 ## Apply effects and receipts together
 
@@ -79,8 +90,13 @@ For each delivered group:
 
 Undo and Redo are new deliveries with their own tokens. Their effects and receipts
 follow the same atomicity rule. For a mixed-family atomic group, provide the paired
-atomic executor/outcome callbacks in ``HistorySessionSetup``; independent family
-callbacks cannot establish a shared atomic commit.
+atomic executor and outcome lookup in ``HistorySessionSetup``. Before committing,
+ensure the full group's encoded Undo payloads fit `maxPayloadBytes`, and check
+the full Redo payloads separately. Include codec envelopes in both totals. A
+successful domain write with effects outside the configured bounds leaves history
+finalization suspended. Preserve the receipt. Limits are fixed while the store is
+open. If the effects fit within the supported ceilings, close all scopes sharing the
+store and reopen with sufficient limits so reconciliation can finish.
 
 The sample uses a local writer lock and coordinates each save with other file
 coordinator participants. Within one accessor it compares the current file with
@@ -89,9 +105,9 @@ A Core Data host can compare its domain revision and commit effects and receipts
 in the same domain transaction.
 
 If a write might have succeeded, return `.unresolved` until authoritative lookup
-can prove its outcome. A timeout or thrown write is not proof of rejection.
-The sample reloads its file before answering recovery lookup. After a restart,
-an absent receipt alone leaves a possibly delivered Command unresolved.
+can prove its outcome. The sample reloads the file before answering recovery
+lookup. After a restart, a timeout or an absent receipt leaves a possibly
+delivered Command unresolved unless other authoritative evidence establishes its outcome.
 
 ## Give the session a domain lease
 
@@ -101,10 +117,13 @@ initializer must not acquire them: the application collection retains ownership
 setup needs the opened host, as shown in <doc:FirstUndoGroup>.
 
 The returned ``HistorySessionSetup`` names the history URL, stable scope and
-working identity and registered operations. UndoKit opens/closes its own storage
-and journals, then releases the domain lease after successful closure. A failed
-close keeps the responsible owner. Reuse the same lease when reopening an already
-live document; prefer sharing the document wrapper rather than opening it twice.
+working identity and registered operations. Share the document wrapper across
+presentations. Reuse the same lease when reopening an already live document.
+
+During closure, UndoKit releases history resources before calling the lease’s
+`close()`. It checks for newly arrived native registrations again after that call.
+If closure is blocked, the owner stays available for recovery even if the domain
+resources have already been released.
 
 When a document and its history can sync independently, supply `acceptedTokens`
 in the setup. Verify the document's active generation and return its accepted
@@ -128,10 +147,11 @@ platform adapters; they handle draft capture, settlement and refresh.
 
 ## Keep ordinary call sites small
 
-A rename button should submit a typed rename. It should not assemble payloads,
-manage a retry identity, take a whole-document snapshot or open its own history
-store. Use ``HistoryStore``/``HistoryEngine`` directly only for a deliberately
-lower-level integration; do not open a competing owner beneath a shared session.
+A rename button submits a typed rename through its current ``HistoryCommands``.
+The operation declaration and session handle encoding and admission. For advanced
+work on an existing document, use ``HistorySession/advanced``. Integrate directly
+with ``HistoryStore`` and ``HistoryEngine`` when the app owns the lower-level
+session lifecycle itself.
 
 ## Source to study
 
@@ -141,10 +161,19 @@ lower-level integration; do not open a competing owner beneath a shared session.
 
 ## Topics
 
+### Register and deliver operations
+
 - ``HistoryOperation``
 - ``HistoryOperationHandler``
 - ``MainActorHistoryOperationHandler``
+- ``HistoryCodec``
+
+### Connect the domain to a document
+
 - ``HistoryHostLease``
 - ``HistorySessionSetup``
 - ``HistoryField``
+
+### Recover after an interruption
+
 - <doc:RecoveryAndStorage>

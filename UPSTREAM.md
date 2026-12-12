@@ -24,14 +24,11 @@ maintainer's authorization after preservation. Its ten-commit Git bundle and
 issue records remain in the design inventory; this is a new repository home,
 not a restoration of that obsolete implementation.
 
-The preserved design inventory in [`docs/imported-design/`](docs/imported-design/)
-contains the imported research, issue snapshot, checksums, and recoverable
-historical Git bundle. Those artifacts document provenance; current source,
-tests, and accepted decisions in this repository govern ongoing development.
+The [preservation manifest](docs/imported-design/README.md) records the archived
+issues, original Git bundle and checksums. The [imported research](https://github.com/Folio-Suite/UndoKit/tree/74005f8529a68d235c6bfc1592e3a70b29d1aa41/docs/research)
+and [experimental implementations](https://github.com/Folio-Suite/UndoKit/tree/74005f8529a68d235c6bfc1592e3a70b29d1aa41/prototypes)
+remain available at the last revision before the 1.0 documentation cleanup.
+The historical storage comparison includes its raw measurements and build identities.
 
-Historical Folio issue references remain attached to the original decisions
-they describe. Folio's historical tracker is not the tracker for new work;
-future reports and proposals belong in the
-[UndoKit issue tracker](https://github.com/Folio-Suite/UndoKit/issues).
-The retained prototypes under `prototypes/` are isolated evidence and are not
-the production package implementation.
+Use the [current architecture decisions](docs/README.md#work-on-the-framework)
+for implementation guidance and [UndoKit Issues](https://github.com/Folio-Suite/UndoKit/issues) for new work.

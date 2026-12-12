@@ -5,18 +5,12 @@ SPDX-License-Identifier: MIT
 
 # Production scale protocol
 
-This harness implements [#20](https://github.com/Folio-Suite/UndoKit/issues/20)
-under the [#8 resolution](https://github.com/Folio-Suite/UndoKit/issues/8#issuecomment-6104499789)
-as amended by [the qualification policy](release-qualification.md).
-It is a deterministic independent Swift host using the production source package.
-A completed Mac workload is Mac evidence. Simulator smoke and an iOS build do not
-qualify physical hardware. The blanket physical-device/Intel matrix is waived;
-OS behavioral coverage and specific unresolved physical questions remain under
-[#27](https://github.com/Folio-Suite/UndoKit/issues/27). Full portable iOS scale
-execution in a suitable simulator/VM is acceptable under the amended policy, but
-only the [full simulator procedure](#ios-simulator-production-fixture) can
-produce simulator evidence for that review.
-No binary, floor-OS, cold-cache or abrupt-termination claim follows.
+Use the independent Swift host and the production source package to measure
+correctness, resource use and latency. The [release qualification policy](release-qualification.md)
+accepts the [full iOS Simulator procedure](#ios-simulator-production-fixture)
+for review of portable behavior. Keep Mac, simulator and device measurements
+separate. Use hardware for any behavior that requires it. A smoke run only
+checks the harness. Fresh-process reopen preserves operating system caches.
 
 ## Fixture and independent truth
 
@@ -30,8 +24,6 @@ retained. These sizes exclude fingerprints, structural metadata, SQLite overhead
 and the 4 KiB shared host-owned resource. All accepted payload bytes, including
 100 compensation groups and two restoration Commands, are reported separately.
 The fixture records 10,102 accepted groups in total before maintenance.
-This is the declared production profile, not the entire historical Folio or
-KitchenMemory profile matrix.
 
 Seeds 11, 12 and 13 determine stable Command/member/scope/store IDs and host values.
 The host's state after original group `i` is `seed * 100000 + 2*i`; two-member groups

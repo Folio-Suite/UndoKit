@@ -66,6 +66,8 @@ final class HistoryFamilyRouter: Sendable {
     }
 
     func outcome(for token: HistoryToken) async -> HistoryHostOutcome {
+        // A token omits the family so recovery can ask for a whole group's
+        // authoritative receipt without replaying its members.
         if let atomicOutcomeLookup {
             let outcome = await atomicOutcomeLookup(token)
             switch outcome {
@@ -84,6 +86,8 @@ final class HistoryFamilyRouter: Sendable {
             case .failure(let failure) where failure.disposition == .usable:
                 continue
             case .accepted, .rejected, .failure:
+                // Multiple families claiming a terminal outcome is ambiguous.
+                // Preserve the token for reconciliation instead of choosing one.
                 guard terminal == nil else { return .unresolved }
                 terminal = outcome
             }

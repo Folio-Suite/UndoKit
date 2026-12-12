@@ -22,6 +22,7 @@ extension HistoryScopeStorage {
             let row = records.insert(HistoryResourceRecord.self)
             row.storeID = reference.storeID.uuidString
             row.objectKey = reference.objectKey
+            // Use a single sentinel for unversioned references so grouping and cursors share an order.
             row.versionKey = reference.versionKey ?? ""
             row.ownerType = ownerType
             row.ownerKey = ownerKey
@@ -40,6 +41,8 @@ extension HistoryScopeStorage {
     }
 
     func removeResourceReferences(_ rows: [HistoryResourceRecord]) throws {
+        // Save each affected Retention Store's cleanup marker with the removals. Other owners may
+        // still hold the same reference, so the marker only signals that the host should check.
         for storeID in Set(rows.compactMap(\.storeID))
         where try records.fetchOne(HistoryCleanupRecord.self, keyPath: \.key, key: storeID) == nil {
             records.insert(HistoryCleanupRecord.self).key = storeID
@@ -50,6 +53,7 @@ extension HistoryScopeStorage {
     func retiredCommandReceipt(key: String, fingerprint: Data) throws -> HistoryReceipt? {
         guard let row = try records.fetchOne(HistoryRetiredCommandRecord.self, keyPath: \.key, key: key)
         else { return nil }
+        // Pruning or Recording Off preserves the Command's identity and original intent for retries.
         guard row.fingerprint == fingerprint else {
             throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
         }

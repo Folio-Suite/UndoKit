@@ -40,6 +40,9 @@ extension HistoryTransactionCoordinator {
     }
 
     private func accept(_ effects: [HistoryEffect], transaction: HistoryOperationRecord) throws -> HistoryResult {
+        // The host may already have committed. A malformed receipt must block publication of
+        // the entire group. Each direction becomes a separate future Command, so all Undo
+        // bytes must fit together and all Redo bytes must fit together.
         let ids = try history.preparedIDs(transaction)
         guard effects.map(\.memberID) == ids,
               effects.allSatisfy({
@@ -105,6 +108,8 @@ extension HistoryTransactionCoordinator {
         positionPolicy.acceptTransientBoundary(sequence: token.sequence, scopeRow: scopeRow)
         scopeRow.committedVersion += 1
         try history.saveContext()
+        // Reopening may finish a previous session’s accepted edit. Keep its receipt and gap,
+        // but never resurrect that session’s in-memory Undo stack.
         guard token.sequence >= sessionStartSequence else {
             updateSnapshot()
             return .accepted(HistoryReceipt(token: token, groupID: groupID))
@@ -148,6 +153,8 @@ extension HistoryTransactionCoordinator {
         }
         let scopeRow = try history.scopeRecord()
         let tracksHeads = history.tracksHeads(scopeRow)
+        // An ordinary edit after Undo supersedes the available Redo branch. A tracked empty
+        // head proves there is no branch to fetch.
         let cutsRedo = kind == .command && (!tracksHeads || scopeRow.redoHeadKey != nil)
         positionPolicy.acceptedRetained(
             kind: kind, group: group, target: retainedTarget,
@@ -179,6 +186,8 @@ extension HistoryTransactionCoordinator {
             scopeRow.positionTracked = false
         }
         group.stage = "accepted"
+        // Recovery follows every acceptance, including compensations. This link is
+        // independent of the ordinary Undo and Redo heads above.
         group.previousAcceptedSequence = scopeRow.latestAcceptedSequence
         scopeRow.latestAcceptedSequence = group.sequence
         scopeRow.committedVersion += 1

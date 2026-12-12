@@ -40,8 +40,9 @@ import Foundation
         }
     }
 
-    /// Closure rejects waiting Commands; maintenance instead drains reservations.
+    /// Closure rejects waiting Commands. Maintenance drains admitted reservations.
     func requireClosureAdmission(in store: HistoryStore) throws {
+        // A delivering callback would await completion of its own activity.
         guard !maintenance,
               !HistoryStore.deliveringStores.contains(ObjectIdentifier(store)) else {
             throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
@@ -98,6 +99,7 @@ import Foundation
         maintenance = true
         defer { maintenance = false }
         try await waitUntilIdle(cancellable: true)
+        // The idle notification can win the race with cancellation of the waiter.
         if Task.isCancelled { throw cancelled() }
         return try await operation()
     }

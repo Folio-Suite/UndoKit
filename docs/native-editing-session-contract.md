@@ -20,33 +20,33 @@ never transfers or releases domain/history ownership.
 
 A field declaration binds stable field and mapping identities, its current codec,
 an authoritative value and opaque revision, and the typed Commands that implement
-a proposed change. Equal values are not interchangeable revisions. Captured intent
-is bound to the original base and History Generation; settlement cannot silently
-reread and rebase it.
+a proposed change. Settlement checks the original revision as well as the value.
+The draft belongs to the History Generation in which it was captured.
 
 There is one live native editing transaction per scope. Passive attachments receive
-authoritative refreshes without overwriting the active draft. Focus transfer settles
-the preceding transaction before another editor begins. Native live work is retired
-only for the matching transaction, after its accepted result and successful refresh.
+authoritative refreshes while the active editor retains its draft. Focus entering
+another bound editor requests settlement before it can edit. On AppKit, editing end
+also requests settlement. On UIKit, use explicit commit to settle on editing end
+alone. Following settlement, the session retires the matching transaction's live
+stack after an accepted or no-change result and successful refresh.
 
 ## Admission
 
-Typed requests reserve their FIFO position before asynchronous encoding. Native
-settlement participates in that same queue as a prerequisite, not through another
-submission chain. A rejected or uncertain prerequisite stops the dependent request;
-it cannot fall through to an older inverse. Independent proved rejections do not
-invalidate later independent Commands.
+Typed requests reserve their position in the ordered queue before asynchronous
+encoding. Settlement of the current draft is a prerequisite in that queue. Rejection
+or uncertainty stops the dependent request before it can apply an older Undo or Redo.
+Later independent Commands can still proceed after a proved rejection when their
+prerequisites permit it.
 
-Native editing and native Undo/Redo are blocked while durable work is waiting or
-executing. Existing marked composition can finish. No adapter forcibly commits
-marked text or strands it behind a barrier that only settlement can release.
-Closure wakes composition waiters after preserving the field journal.
+Native field editing and native document Undo/Redo are blocked while durable work
+is waiting or executing. Existing marked composition can finish while a queued
+operation waits. Closure wakes composition waiters so they can stop, then preserves
+the captured draft in its journal.
 
-Cancellation removes unprepared waiting work. Uncertainty returns queued followers
-as explicitly unexecuted with recovery required. They never resume automatically.
-The active operation retains its exact prepared identity and authoritative evidence.
-Acceptance and presentation readiness are separate: refresh failure can block the
-session after a receipt has already been accepted.
+Cancellation removes unprepared waiting work. Uncertainty completes queued
+followers as unexecuted with recovery required. After recovery, the host can submit
+fresh intent. The active operation retains its exact prepared identity and
+authoritative evidence. Refresh failure can block editing after receipt acceptance.
 
 ## Native routing
 
@@ -63,10 +63,10 @@ values first.
 
 ## Recovery and closure
 
-Current-format journals include scope, working identity, generation, field/mapping
-identity, codec/version, base value/revision, captured value and exact prepared
-Command. Unsupported formats fail explicitly; this greenfield interface provides no
-legacy whole-document draft reader or migration.
+Field journals include scope, working identity, generation, field and mapping
+identity, codec and version, base value and revision, captured value, and the
+exact prepared Command. Unsupported journals block editing and their bytes
+remain available for recovery.
 
 Reopened drafts require an explicit retry/discard decision. Retry consults the exact
 prepared identity. Discard cannot erase possible host effects. Failed acquisition,

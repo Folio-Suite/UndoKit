@@ -9,6 +9,25 @@ import Foundation
 /// same working History Scope share a session, lease and operation declarations.
 /// A blocked opening or closure stays retained even after its presentation disappears.
 /// See <doc:FirstUndoGroup> for a complete example.
+///
+/// ## Topics
+///
+/// ### Open a document
+///
+/// - ``init()``
+/// - ``open(documentURL:mode:lease:configure:)``
+/// - ``open(configuration:lease:operations:)``
+///
+/// ### Find a shared session
+///
+/// - ``session(for:)``
+/// - ``session(scope:workingIdentity:)``
+///
+/// ### Monitor and close documents
+///
+/// - ``entries``
+/// - ``entriesDidChange``
+/// - ``closeAll()``
 @MainActor public final class HistorySessions {
     private struct WorkingScope: Hashable {
         let working: UUID
@@ -26,7 +45,7 @@ import Foundation
     public var entriesDidChange: (@MainActor () -> Void)?
     /// Creates an empty collection; no domain or history resources are opened.
     public init() {}
-    /// A path-sorted summary of opening, active and blocked document owners.
+    /// A path-sorted summary of retained owners, including closed owners with attached presentations.
     public var entries: [HistorySessionEntry] {
         sessions.values.map {
             HistorySessionEntry(
@@ -47,10 +66,16 @@ import Foundation
 
     // MARK: - Open and share a session
 
-    /// Retain before acquisition. Conflicting live ownership is reported as a retained
-    /// blocked session; no incoming host replaces another session's registered handler.
-    /// The setup's physical History open mode must match `mode`, including the
-    /// source working identity for an independent copy.
+    /// Opens a document's History Session after acquiring the host lease.
+    ///
+    /// UndoKit retains the owner before acquisition. `configure` runs on the
+    /// main actor after the lease opens. It can run again to validate a repeated
+    /// open, so return the same operation declarations to share an existing
+    /// session. The setup's physical store mode must match `mode`, including
+    /// the source working identity for an independent copy.
+    ///
+    /// Inspect the returned session's status. Failed setup or conflicting live
+    /// ownership produces a retained blocked session with an issue.
     public func open(
         documentURL: URL, mode: HistoryOpenMode, lease: any HistoryHostLease,
         configure: @escaping @MainActor () async throws -> HistorySessionSetup
@@ -87,9 +112,11 @@ import Foundation
 
     /// Opens using operations already declared against an available host.
     ///
-    /// Repeated opens share the existing owner only when the configuration, lease
-    /// instance and operation registrations match. For setup requiring host acquisition,
-    /// use the document-URL overload and its asynchronous configure closure.
+    /// Repeated opens share an existing owner when the working scope, store and
+    /// draft locations, lease instance and operation declarations agree.
+    /// Use the document-URL overload when building declarations requires an open
+    /// lease, or to supply optional host evidence and mixed-family callbacks.
+    /// Inspect the returned session's status for opening and recovery results.
     public func open(
         configuration: HistorySessionConfiguration, lease: any HistoryHostLease,
         operations: [AnyHistoryOperation]
@@ -147,7 +174,11 @@ import Foundation
     // MARK: - Close retained documents
 
     /// Attempts to close every retained session, preserving owners whose closure is blocked.
-    /// Inspect ``entries`` afterward; returning does not guarantee every session is closed.
+    ///
+    /// Call after affected lease, configuration, history host and store callbacks
+    /// have returned. From such a callback, the method returns immediately to
+    /// avoid waiting on itself. Concurrent callers wait for the same pass.
+    /// Inspect the phase of any remaining ``entries`` afterward.
     public func closeAll() async {
         guard
             !sessions.values.contains(where: { session in
@@ -183,6 +214,8 @@ import Foundation
         session: HistorySession
     ) throws -> HistorySessionStoreOwner {
         let key = canonical(configuration.historyURL)
+        // A shared physical store uses one writer and one limits configuration,
+        // even when scopes have independent operation handlers and draft state.
         if let owner = stores[key] {
             guard owner.configuration.workingIdentity == configuration.workingIdentity,
                 owner.configuration.limits == configuration.limits,

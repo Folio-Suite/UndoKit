@@ -7,30 +7,35 @@ SPDX-License-Identifier: MIT
 
 A window or scene attaches to one shared `HistorySession` and binds
 `NativeHistoryTextView` controls to typed `HistoryField<String>` declarations.
-Use `attachment.bindUIKit(editors:localEditors:)` and provide its UndoManager
-through the application's normal responder path. A field supplies authoritative
-value/revision reads and maps captured intent to the registered typed Command handle.
+Use `attachment.bindUIKit(editors:localEditors:)` and provide
+`attachment.undoManager` through the application's normal responder path. A field
+supplies authoritative value and revision reads and maps captured intent to a
+registered typed Command handle. The binding installs its delegate on supplied
+views and restores the prior delegate on detach when it still owns that role.
 
-UIKit keeps its proved original native manager for live text microhistory. The
-binding preserves delegate restoration, selection/composition callbacks and keyboard
-assistant refresh. The session owns transaction identity, ordering, journaling,
-settlement, recovery and publication across attachments.
+UIKit keeps its original manager for live text Undo/Redo, including Redo at the
+original value. The focused editor and keyboard assistant use that route while
+the transaction is open. A focused scratch editor keeps its own local route,
+including an empty stack. The shared session owns durable ordering and recovery.
 
-Typing followed by live Undo/Redo produces no durable deliveries. A complete
-editing transaction settles at an explicit or supported focus boundary. Durable
-Undo/Redo settles that transaction first; rejection never traverses an older group.
-Local scratch editors retain their own history, including an empty stack.
+Commit or focus entering a different bound editor requests settlement. Ending editing
+alone can leave the draft open. Await `binding.commit()` when an explicit action
+needs the settlement result. A typed Command or durable Undo/Redo first settles
+the transaction. Rejection or uncertainty stops the dependent request.
 
-Waiting or executing durable work blocks new editing and native Undo/Redo. Existing
-marked composition may finish; adapters never force it to commit. Unknown callback
-graphs are preserved and require explicit host reconciliation. Acceptance and
-presentation readiness remain separate, so observe session status after completion.
+Waiting or executing durable work blocks new field editing and native document
+Undo/Redo. Existing marked composition can finish. `binding.commit()` returns a
+busy result while a bound editor has marked text. `binding.requestCommit()` can
+defer settlement until composition ends. `binding.waitForOperations()` waits for
+native requests already tracked by the session. Check session status after
+completion because an authoritative refresh can fail after acceptance.
 
-Keep the binding and attachment in a stable scene owner. Disconnecting presentation
-never closes a shared session. Explicit closure safeguards journals and delivered
-work before UndoKit releases history storage and the domain lease.
+Keep editors, binding, and attachment in a stable scene owner. Disconnect captures
+the active draft for shared-session recovery. At the document ownership boundary,
+explicit closure safeguards journals and delivered work before UndoKit releases
+history storage and the domain lease. Unknown registrations require explicit host
+reconciliation before the integration can release their callbacks.
 
-See the [shared contract](native-editing-session-contract.md) and
-[UIKit example](../Examples/DurableNotes/UIKit/README.md). Installed simulator checks
-cover their reported runtime/configuration; physical keyboards, IMEs and devices
-remain distinct evidence requirements.
+For a runnable scene and installed checks, see the
+[UIKit example](../Examples/DurableNotes/UIKit/README.md). The
+[shared contract](native-editing-session-contract.md) describes draft recovery.

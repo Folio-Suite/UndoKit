@@ -6,6 +6,7 @@ import Foundation
 
 extension HistoryStore {
     func inspectRecords(in scope: UUID) throws -> HistoryScopeInspection {
+        // Refresh cached objects within the fixed inspection snapshot.
         if access == .readOnly { context.refreshAllObjects() }
         let records = HistoryRecords(context: context, scope: scope)
         guard let row = try records.fetchOne(HistoryScopeRecord.self, keyPath: \.key, key: scope.uuidString) else {
@@ -67,6 +68,7 @@ extension HistoryStore {
                 throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
             }
             let scopes = try copyScopes(boundTo: sourceWorkingIdentity, record: record)
+            // Rebind the physical registration and every scope in one save. Command and scope IDs survive.
             record.workingID = workingIdentity.uuidString
             record.storeID = storeIdentity.uuidString
             for scope in scopes { scope.workingID = workingIdentity.uuidString }

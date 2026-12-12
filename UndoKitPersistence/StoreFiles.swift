@@ -30,6 +30,7 @@ package enum StoreFiles {
     }
 
     static let artifactSuffixes = ["", "-wal", "-shm", "-journal"]
+    // SQLite rebuilds its shared-memory index for a snapshot. The journal files carry data.
     private static let snapshotSuffixes = ["", "-wal", "-journal"]
     private static let sqliteHeader = Data("SQLite format 3\0".utf8)
 
@@ -37,6 +38,7 @@ package enum StoreFiles {
                                      createIfMissing: Bool = true) throws(Failure) -> Int32 {
         var descriptor: Int32 = -1
         if writable {
+            // Lock a separate file so SQLite can manage its own file locks and journal lifecycle.
             let flags = O_RDWR | O_CLOEXEC | O_NOFOLLOW | (createIfMissing ? O_CREAT : 0)
             descriptor = Darwin.open(ownerURL(for: url).path, flags, S_IRUSR | S_IWUSR)
             if descriptor < 0, !createIfMissing, errno == ENOENT { return -1 }
@@ -46,6 +48,7 @@ package enum StoreFiles {
                 throw .busy(nil)
             }
         }
+        // Repeat the occupancy check under the lease to catch another creator winning the race.
         if creatingStore, FileManager.default.fileExists(atPath: url.path) {
             if descriptor >= 0 {
                 flock(descriptor, LOCK_UN)
@@ -87,6 +90,7 @@ package enum StoreFiles {
     }
 
     package static func artifactStamps(at url: URL) throws(Failure) -> [String: ArtifactStamp] {
+        // Compare presence, inode and modification times to detect changes during a file capture.
         var stamps: [String: ArtifactStamp] = [:]
         for suffix in snapshotSuffixes {
             var info = stat()

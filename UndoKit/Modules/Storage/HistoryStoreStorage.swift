@@ -3,11 +3,7 @@
 
 import CoreData
 import Foundation
-#if SWIFT_PACKAGE
 internal import UndoKitPersistence
-#else
-@_implementationOnly import UndoKitPersistence
-#endif
 
 extension StoreFiles.Failure {
     var historyFailure: HistoryFailure {

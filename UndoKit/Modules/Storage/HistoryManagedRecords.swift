@@ -4,11 +4,7 @@
 import CoreData
 import Foundation
 
-#if SWIFT_PACKAGE
 internal import UndoKitPersistence
-#else
-@_implementationOnly import UndoKitPersistence
-#endif
 
 typealias HistoryDatabase = UndoKitPersistence.HistoryDatabase
 typealias HistoryRecords = UndoKitPersistence.HistoryRecords

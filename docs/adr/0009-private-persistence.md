@@ -24,7 +24,12 @@ Preserve the [single dynamic product](0004-independent-source-package.md).
 SwiftPM links the implementation target into UndoKit and supplies its resource
 bundle. The native framework links a static library, embeds the compiled model
 and privacy manifest, and hides the implementation import from its Swift
-interface. Clients need only UndoKit. The compiled model remains a readable
+interface. Enable library evolution for both native framework configurations
+so clients can import UndoKit without the implementation module. An
+[internal import](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0409-access-level-on-imports.md#transitive-dependency-loading)
+alone still requires that module in a non-resilient build. SwiftPM builds the
+dependency alongside UndoKit and keeps its default compilation settings.
+Clients need only UndoKit. The compiled model remains a readable
 runtime resource.
 
 Check the boundary using external Swift clients, including clients that have

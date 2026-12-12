@@ -9,7 +9,9 @@ The maintainer approved the public Swift API from
 [PR #109](https://github.com/Folio-Suite/UndoKit/pull/109) on 2026-12-11
 subject to matching consumers and symbols. Those checks passed. This is the
 1.0 source API freeze for [#84](https://github.com/Folio-Suite/UndoKit/issues/84).
-Release qualification and publication approval remain separate.
+Publication requires explicit approval of the exact candidate at
+[R1](https://github.com/Folio-Suite/UndoKit/issues/92). The freeze leaves
+[supported histories from 0.2.0](../../history-compatibility.md) intact.
 
 The [macOS inventory](macos.tsv) contains 539 Swift declarations. The
 [iOS Simulator inventory](ios-simulator.tsv) contains 535. Both include the
@@ -36,12 +38,33 @@ for exhaustive switches, Foundation replacements and reader registration.
 The [naming review](../2026-12-11-naming-and-localization.md) keeps focus-aware
 controls separate from pre-settlement transaction eligibility.
 
+A beta host that previously treated every non-acceptance as a refusal
+can now distinguish a no-op. For example, when choosing a status message
+after Undo or Redo, leave recovery decisions to the session owner.
+
+```swift
+import UndoKit
+
+func statusMessage(for result: HistoryResult) -> String? {
+    switch result {
+    case .accepted, .noChange: return nil
+    case .rejected: return "The document refused the edit."
+    case .failure: return "Check the document status before retrying."
+    @unknown default: return "Check the document status."
+    }
+}
+```
+
 Both architectures of the archived macOS and iOS Simulator frameworks
 matched these declarations. The independent macOS and iOS Simulator package
 and native clients passed in Debug and Release. SwiftPM Debug adds exactly
 [three controlled failure methods](package-debug.tsv). The consumer runner
 includes these only for that route and configuration. An injected signature
 change, removal and addition failed comparison in a temporary interface.
+
+Routine consumer checks compare the Mac host architecture and arm64
+Simulator. Repeat the archive checks for both Mac and Simulator architectures
+and arm64 devices at qualification to catch platform-specific differences.
 
 The check covers the public declarations and relationships emitted by
 `swift-symbolgraph-extract -skip-synthesized-members`. Review changes to

@@ -31,8 +31,9 @@ import XCTest
     static func unpack(_ profile: String, fixtures: URL, to root: URL) throws {
         struct Profile: Decodable { let originalsSHA256: [String: String]; let compressedSHA256: String }
         struct Manifest: Decodable { let profiles: [String: Profile] }
+        let sealFile = profile == "linear" ? "linear-provenance.json" : "provenance.json"
         let manifest = try JSONDecoder().decode(
-            Manifest.self, from: Data(contentsOf: fixtures.appendingPathComponent("provenance.json")))
+            Manifest.self, from: Data(contentsOf: fixtures.appendingPathComponent(sealFile)))
         guard let seal = manifest.profiles[profile] else {
             throw Fixture.FixtureError("Missing fixture provenance")
         }

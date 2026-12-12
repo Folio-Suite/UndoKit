@@ -30,11 +30,12 @@ private final class CodableBox: Codable {
 
 @MainActor private final class CountingOpaqueHost: HistoryHost {
     private(set) var deliveryCount = 0
+    var receipt: HistoryHostOutcome = .unresolved
     func deliver(_ delivery: HistoryDelivery) async -> HistoryHostOutcome {
         deliveryCount += 1
         return .rejected
     }
-    func outcome(for token: HistoryToken) async -> HistoryHostOutcome { .unresolved }
+    func outcome(for token: HistoryToken) async -> HistoryHostOutcome { receipt }
 }
 
 private actor MixedFamilyReceiptStore {
@@ -164,4 +165,39 @@ private actor MixedFamilyReceiptStore {
         try await reopened.close()
     }
 
+    func testRegistryRejectsAmbiguousNamesAndUnsupportedDeliveriesBeforeDispatch() async throws {
+        let host = CountingOpaqueHost()
+        for names in [[""], ["edit", "edit"]] {
+            XCTAssertThrowsError(try HistoryHostRegistry(registrations: names.map { ($0, host) })) {
+                XCTAssertEqual(($0 as? HistoryFailure)?.cause, .invalidInput)
+            }
+        }
+        let registry = try HistoryHostRegistry(registrations: [("edit", host)])
+        let token = HistoryToken(scope: UUID(), generation: UUID(), sequence: 1, command: UUID())
+        let empty = await registry.deliver(HistoryDelivery(
+            token: token, kind: .command, members: [], restorationOrigin: nil))
+        XCTAssertEqual(empty, .failure(HistoryFailure(.invalidInput, stage: .delivery, disposition: .usable)))
+        let unknown = await registry.deliver(HistoryDelivery(
+            token: token, kind: .command, members: [HistoryMember(payload: payload(1))], restorationOrigin: nil))
+        XCTAssertEqual(unknown, .failure(HistoryFailure(.compatibility, stage: .delivery, disposition: .usable)))
+        XCTAssertEqual(host.deliveryCount, 0)
+    }
+
+    // A usable pre-effect refusal does not claim the token. Two terminal replies are ambiguous.
+    func testUnresolvedAtomicLookupRequiresOneAuthoritativeFamilyReceipt() async throws {
+        let first = CountingOpaqueHost()
+        let second = CountingOpaqueHost()
+        let registry = try HistoryHostRegistry(registrations: [("first", first), ("second", second)],
+            atomicGroupExecutor: { _ in XCTFail("Lookup redelivered the group"); return .unresolved },
+            atomicOutcomeLookup: { _ in .unresolved })
+        let token = HistoryToken(scope: UUID(), generation: UUID(), sequence: 1, command: UUID())
+        first.receipt = .rejected
+        second.receipt = .failure(HistoryFailure(.invalidInput, stage: .delivery, disposition: .usable))
+        let unique = await registry.outcome(for: token)
+        XCTAssertEqual(unique, .rejected)
+        second.receipt = .rejected
+        let ambiguous = await registry.outcome(for: token)
+        XCTAssertEqual(ambiguous, .unresolved)
+        XCTAssertEqual(first.deliveryCount + second.deliveryCount, 0)
+    }
 }

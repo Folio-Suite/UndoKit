@@ -30,7 +30,7 @@ engineering pins an exact version; stage transitions are explicit.
 
 An app and its source-built domain framework must refer to the same package
 resolution/product. Do not also embed an independently built UndoKit.framework.
-SwiftPM supplies `UndoKit_UndoKit.bundle`; preserve the built product's resource
+SwiftPM supplies `UndoKit_UndoKitPersistence.bundle`; preserve the built product's resource
 bundle alongside its runtime in the installed app. UndoKit locates its package
 resources; clients should not open model-source files from the checkout.
 

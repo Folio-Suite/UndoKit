@@ -4,74 +4,28 @@
 import CoreData
 import Foundation
 
-// The current model's managed record extensions provide the typed fetch requests.
-protocol HistoryManagedRecord: NSManagedObject {
-    static func fetchRequest() -> NSFetchRequest<Self>
-}
+#if SWIFT_PACKAGE
+internal import UndoKitPersistence
+#else
+@_implementationOnly import UndoKitPersistence
+#endif
 
-// Core Data resolves these Objective-C names from the compiled model.
+typealias HistoryDatabase = UndoKitPersistence.HistoryDatabase
+typealias HistoryRecords = UndoKitPersistence.HistoryRecords
+typealias HistoryManagedRecord = UndoKitPersistence.HistoryManagedRecord
+typealias HistoryScopeRecord = UndoKitPersistence.HistoryScopeRecord
+typealias HistoryOperationRecord = UndoKitPersistence.HistoryOperationRecord
+typealias HistoryActionRecord = UndoKitPersistence.HistoryActionRecord
+typealias HistoryCheckpointRecord = UndoKitPersistence.HistoryCheckpointRecord
+typealias HistoryStoreRecord = UndoKitPersistence.HistoryStoreRecord
+typealias HistoryGapRecord = UndoKitPersistence.HistoryGapRecord
+typealias HistoryHoldRecord = UndoKitPersistence.HistoryHoldRecord
+typealias HistoryResourceRecord = UndoKitPersistence.HistoryResourceRecord
+typealias HistoryRetiredCommandRecord = UndoKitPersistence.HistoryRetiredCommandRecord
+typealias HistoryCleanupRecord = UndoKitPersistence.HistoryCleanupRecord
 
-@objc(HistoryScopeRecord)
-final class HistoryScopeRecord: NSManagedObject, HistoryManagedRecord {
-
+extension HistoryScopeRecord {
     func generationUUID() throws -> UUID { try uuid(generationID) }
-}
-
-@objc(HistoryOperationRecord)
-final class HistoryOperationRecord: NSManagedObject, HistoryManagedRecord {
-    // Terminal no-effect receipts need identity and failure details for exact retries.
-    func discardExecutionMaterial() {
-        preparedManifest = nil
-        presentationPayload = nil
-        presentationDigest = nil
-        presentationFamily = nil
-        presentationVersion = nil
-    }
-
-    // Only a finalized, durably recorded operation is a retained Undo Group.
-    static func retainedGroups(in scope: UUID, matching filter: NSPredicate? = nil)
-        -> NSFetchRequest<HistoryOperationRecord> {
-        let request = fetchRequest()
-        let retained = NSPredicate(format: "%K == %@ AND %K == %@",
-            #keyPath(HistoryOperationRecord.scopeKey), scope.uuidString,
-            #keyPath(HistoryOperationRecord.stage), "accepted")
-        request.predicate = filter.map {
-            NSCompoundPredicate(andPredicateWithSubpredicates: [retained, $0])
-        } ?? retained
-        return request
-    }
-}
-
-@objc(HistoryActionRecord)
-final class HistoryActionRecord: NSManagedObject, HistoryManagedRecord {
-}
-
-@objc(HistoryCheckpointRecord)
-final class HistoryCheckpointRecord: NSManagedObject, HistoryManagedRecord {
-}
-
-@objc(HistoryStoreRecord)
-final class HistoryStoreRecord: NSManagedObject, HistoryManagedRecord {
-}
-
-@objc(HistoryGapRecord)
-final class HistoryGapRecord: NSManagedObject, HistoryManagedRecord {
-}
-
-@objc(HistoryHoldRecord)
-final class HistoryHoldRecord: NSManagedObject, HistoryManagedRecord {
-}
-
-@objc(HistoryResourceRecord)
-final class HistoryResourceRecord: NSManagedObject, HistoryManagedRecord {
-}
-
-@objc(HistoryRetiredCommandRecord)
-final class HistoryRetiredCommandRecord: NSManagedObject, HistoryManagedRecord {
-}
-
-@objc(HistoryCleanupRecord)
-final class HistoryCleanupRecord: NSManagedObject, HistoryManagedRecord {
 }
 
 extension NSManagedObject {
@@ -80,5 +34,45 @@ extension NSManagedObject {
             throw HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended)
         }
         return value
+    }
+}
+
+extension HistoryStore {
+    var context: NSManagedObjectContext { database.context }
+
+    static func openDatabase(at url: URL, readOnly: Bool, standalone: Bool = false) throws -> HistoryDatabase {
+        try withDatabaseErrors {
+            try HistoryDatabase(at: url, readOnly: readOnly, standalone: standalone)
+        }
+    }
+
+    static func withDatabaseErrors<Value>(_ operation: () throws -> Value) throws -> Value {
+        do {
+            return try operation()
+        } catch let error as HistoryDatabaseError {
+            let cause: HistoryFailureCause
+            switch error.cause {
+            case .compatibility: cause = .compatibility
+            case .migrationRequired: cause = .migrationRequired
+            case .corruptHistory: cause = .corruptHistory
+            case .unavailableStore: cause = .unavailableStore
+            case .cleanup:
+                let detail = error.detail ?? "Unknown error"
+                throw HistoryFailure(.storage, stage: .admission, disposition: .suspended,
+                                     underlyingDescription: "Could not close failed store before cleanup: \(detail)")
+            }
+            throw HistoryFailure(cause, stage: .admission, disposition: .usable, underlyingDescription: error.detail)
+        }
+    }
+}
+
+extension HistoryEntry {
+    init(_ row: HistoryOperationRecord) throws {
+        self.init(groupID: try row.uuid(row.commandID), sequence: row.sequence,
+                  kind: HistoryEntryKind(rawValue: row.kind ?? "") ?? .command,
+                  sourceGroupID: row.targetGroupID.flatMap(UUID.init(uuidString:)),
+                  compensationGroupID: row.compensationGroupID.flatMap(UUID.init(uuidString:)),
+                  restorationOrigin: row.restorationOrigin.flatMap(UUID.init(uuidString:)),
+                  memberCount: Int(row.memberCount), recordedAt: row.recordedAt ?? .distantPast)
     }
 }

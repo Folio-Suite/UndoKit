@@ -7,7 +7,7 @@ import Foundation
 extension HistoryTransactionCoordinator {
     func finish(commandID: UUID, outcome: HistoryHostOutcome) async -> HistoryResult {
         do {
-            guard let transaction = try history.operation(commandID: commandID.uuidString) else {
+            guard let transaction = try history.records.operation(commandID: commandID.uuidString) else {
                 throw HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended)
             }
             switch outcome {
@@ -57,12 +57,12 @@ extension HistoryTransactionCoordinator {
             suspend()
             return .failure(HistoryFailure(.hostProtocol, stage: .reconciliation, disposition: .suspended))
         }
-        let transactionKey = history.transactionKey(try transaction.uuid(transaction.commandID))
+        let transactionKey = history.records.transactionKey(try transaction.uuid(transaction.commandID))
         for (ordinal, effect) in effects.enumerated() {
             let key = "\(transactionKey):\(ordinal):\(effect.memberID.uuidString)"
             // The pending parent hides Actions until publish. Recording Off cascades
             // these temporary effects when its compact receipt finalizes.
-            let action = history.insert(HistoryActionRecord.self)
+            let action = history.records.insert(HistoryActionRecord.self)
             action.key = key
             action.transactionKey = transactionKey
             action.memberID = effect.memberID.uuidString
@@ -86,15 +86,15 @@ extension HistoryTransactionCoordinator {
         let kind = HistoryDeliveryKind(rawValue: transaction.kind ?? "") ?? .command
         let targetID = transaction.targetGroupID.flatMap(UUID.init(uuidString:))
         let effects = try stagedEffects(for: transaction)
-        let receipt = history.insert(HistoryRetiredCommandRecord.self)
-        receipt.key = history.transactionKey(token.command)
+        let receipt = history.records.insert(HistoryRetiredCommandRecord.self)
+        receipt.key = history.records.transactionKey(token.command)
         receipt.scopeKey = scope.uuidString
         receipt.generationID = token.generation.uuidString
         receipt.commandID = token.command.uuidString
         receipt.fingerprint = transaction.fingerprint
         receipt.sequence = token.sequence
         receipt.groupID = groupID.uuidString
-        let gap = history.insert(HistoryGapRecord.self)
+        let gap = history.records.insert(HistoryGapRecord.self)
         gap.key = UUID().uuidString
         gap.scopeKey = scope.uuidString
         gap.generationID = token.generation.uuidString
@@ -142,7 +142,7 @@ extension HistoryTransactionCoordinator {
         try linkCompensation(on: group, kind: kind)
         let retainedTarget: HistoryOperationRecord?
         if let targetKey = group.targetGroupID {
-            retainedTarget = try history.groupRecord(key: targetKey)
+            retainedTarget = try history.records.groupRecord(key: targetKey)
         } else {
             retainedTarget = nil
         }
@@ -151,7 +151,7 @@ extension HistoryTransactionCoordinator {
         let cutsRedo = kind == .command && (!tracksHeads || scopeRow.redoHeadKey != nil)
         positionPolicy.acceptedRetained(
             kind: kind, group: group, target: retainedTarget,
-            redoBranch: cutsRedo ? try history.ordinaryGroups(state: "undone") : [])
+            redoBranch: cutsRedo ? try history.records.ordinaryGroups(state: "undone") : [])
         if tracksHeads {
             switch kind {
             case .command:
@@ -190,10 +190,8 @@ extension HistoryTransactionCoordinator {
 
     private func stagedEffects(for group: HistoryOperationRecord) throws -> [HistoryEffect] {
         let ids = try history.preparedIDs(group)
-        let transactionKey = history.transactionKey(try group.uuid(group.commandID))
-        let actions = try history.fetch(HistoryActionRecord.self,
-            predicate: NSPredicate(format: "%K == %@", #keyPath(HistoryActionRecord.group), group),
-            sort: [NSSortDescriptor(key: #keyPath(HistoryActionRecord.ordinal), ascending: true)])
+        let transactionKey = history.records.transactionKey(try group.uuid(group.commandID))
+        let actions = try history.records.actions(in: group, ascending: true)
         guard group.stage == "acceptancePending", let kind = group.kind,
               HistoryDeliveryKind(rawValue: kind) != nil, ids.count == actions.count else {
             throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
@@ -231,7 +229,7 @@ extension HistoryTransactionCoordinator {
         let kind = HistoryDeliveryKind(rawValue: transaction.kind ?? "") ?? .command
         let retainedTarget: HistoryOperationRecord?
         if let targetKey = transaction.targetGroupID {
-            retainedTarget = try history.groupRecord(key: targetKey)
+            retainedTarget = try history.records.groupRecord(key: targetKey)
         } else {
             retainedTarget = nil
         }

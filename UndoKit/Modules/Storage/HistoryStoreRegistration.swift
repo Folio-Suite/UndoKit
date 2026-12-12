@@ -5,6 +5,18 @@ import CoreData
 import Foundation
 
 extension HistoryStore {
+    func inspectRecords(in scope: UUID) throws -> HistoryScopeInspection {
+        if access == .readOnly { context.refreshAllObjects() }
+        let records = HistoryRecords(context: context, scope: scope)
+        guard let row = try records.fetchOne(HistoryScopeRecord.self, keyPath: \.key, key: scope.uuidString) else {
+            throw HistoryFailure(.missingHistory, stage: .admission, disposition: .usable)
+        }
+        let pending = HistoryOperationRecord.pending(in: scope)
+        return HistoryScopeInspection(scope: scope, generation: try row.generationUUID(),
+                                      isSuspended: row.suspended,
+                                      pendingRecoveryCount: try context.count(for: pending))
+    }
+
     /// Establish compatibility and binding before any writable coordinator touches
     /// the original. This method never edits records, including copy adoption.
     func validateRegistration(mode: HistoryOpenMode) throws {

@@ -14,5 +14,14 @@ MARKETING_VERSION = 0.2.2
 CURRENT_PROJECT_VERSION = 4
 
 SWIFT_VERSION = 6.0
+SWIFT_PACKAGE_NAME = UndoKit
 SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated
 SWIFT_STRICT_CONCURRENCY = complete
+
+// Check that the native framework can hide its statically linked implementation module.
+UNDOKIT_PERSISTENCE_IMPORT_FLAGS = -enable-experimental-feature CheckImplementationOnly
+
+// Xcode builds products marked Skip Install in UninstalledProducts when archiving.
+UNDOKIT_PERSISTENCE_PRODUCTS_DIR = $(UNDOKIT_PERSISTENCE_PRODUCTS_DIR_$(DEPLOYMENT_LOCATION))
+UNDOKIT_PERSISTENCE_PRODUCTS_DIR_NO = $(BUILT_PRODUCTS_DIR)
+UNDOKIT_PERSISTENCE_PRODUCTS_DIR_YES = $(UNINSTALLED_PRODUCTS_DIR)/$(PLATFORM_NAME)

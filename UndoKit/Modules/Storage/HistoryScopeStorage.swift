@@ -16,13 +16,15 @@ import Foundation
     #endif
     let store: HistoryStore
     let scope: UUID
+    let records: HistoryRecords
     let limits: HistoryLimits
     var url: URL { store.url }
-    var context: NSManagedObjectContext { store.container.viewContext }
+    var context: NSManagedObjectContext { store.context }
 
     init(store: HistoryStore, scope: UUID, limits: HistoryLimits) {
         self.store = store
         self.scope = scope
+        records = HistoryRecords(context: store.context, scope: scope)
         self.limits = limits
     }
 
@@ -80,11 +82,11 @@ import Foundation
 
     func register(mode: HistoryScopeOpenMode) throws {
         let key = scope.uuidString
-        let row = try fetchOne(HistoryScopeRecord.self, keyPath: \.key, key: key)
+        let row = try records.fetchOne(HistoryScopeRecord.self, keyPath: \.key, key: key)
         switch mode {
         case .create:
             guard row == nil else { throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable) }
-            let new = insert(HistoryScopeRecord.self)
+            let new = records.insert(HistoryScopeRecord.self)
             new.key = key
             new.workingID = store.workingIdentity.uuidString
             new.positionTracked = true
@@ -116,7 +118,7 @@ import Foundation
 
     func headGroup(key: String?, state: String) throws -> HistoryOperationRecord? {
         guard let key else { return nil }
-        guard let group = try groupRecord(key: key), group.state == state, group.kind == "command" else {
+        guard let group = try records.groupRecord(key: key), group.state == state, group.kind == "command" else {
             throw HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended)
         }
         return group
@@ -143,15 +145,6 @@ import Foundation
         // narrower independent dependency scope. Position policy combines this
         // barrier with transient session effects.
         return (groups, groups.contains(where: { $0.state == "invalid" }))
-    }
-
-    func ordinaryGroups(state: String) throws -> [HistoryOperationRecord] {
-        let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
-            NSPredicate(format: "%K == %@ AND %K == %@",
-                #keyPath(HistoryOperationRecord.kind), HistoryDeliveryKind.command.rawValue,
-                #keyPath(HistoryOperationRecord.state), state))
-        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: true)]
-        return try context.fetch(request)
     }
 
     func valid(_ payload: HistoryPayload) -> Bool {
@@ -195,53 +188,9 @@ import Foundation
     }
 
     func scopeRecord() throws -> HistoryScopeRecord {
-        guard let row = try fetchOne(HistoryScopeRecord.self, keyPath: \.key, key: scope.uuidString) else {
+        guard let row = try records.fetchOne(HistoryScopeRecord.self, keyPath: \.key, key: scope.uuidString) else {
             throw HistoryFailure(.compatibility, stage: .admission, disposition: .resetRequired)
         }
         return row
-    }
-
-    func groupRecord(key: String) throws -> HistoryOperationRecord? {
-        let operation = try operation(commandID: key)
-        return operation?.stage == "accepted" ? operation : nil
-    }
-
-    func operation(commandID: String) throws -> HistoryOperationRecord? {
-        let request = HistoryOperationRecord.fetchRequest()
-        request.predicate = NSPredicate(format: "%K == %@ AND %K == %@",
-            #keyPath(HistoryOperationRecord.scopeKey), scope.uuidString,
-            #keyPath(HistoryOperationRecord.commandID), commandID)
-        request.fetchLimit = 1
-        return try context.fetch(request).first
-    }
-
-    func transactionKey(_ id: UUID) -> String { scope.uuidString + ":" + id.uuidString }
-
-    func insert<Record: HistoryManagedRecord>(_ type: Record.Type) -> Record {
-        guard let name = type.fetchRequest().entityName,
-              let entity = NSEntityDescription.entity(forEntityName: name, in: context) else {
-            preconditionFailure("Missing UndoKit entity for \(type)")
-        }
-        return Record(entity: entity, insertInto: context)
-    }
-
-    func fetchOne<Record: HistoryManagedRecord>(
-        _ type: Record.Type, keyPath: KeyPath<Record, String?>, key: String
-    ) throws -> Record? {
-        try fetch(type, predicate: NSPredicate(
-            format: "%K == %@", NSExpression(forKeyPath: keyPath).keyPath, key
-        )).first
-    }
-
-    func fetch<Record: HistoryManagedRecord>(
-        _ type: Record.Type,
-        predicate: NSPredicate? = nil,
-        sort: [NSSortDescriptor] = []
-    ) throws -> [Record] {
-        let request = type.fetchRequest()
-        request.fetchBatchSize = 256
-        request.predicate = predicate
-        request.sortDescriptors = sort
-        return try context.fetch(request)
     }
 }

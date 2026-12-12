@@ -29,7 +29,7 @@ extension RetainedHistory {
             !protected.contains($0.commandID ?? "")
         }
         let keptCheckpoints = try protectedCheckpointIDs(including: checkpointID, policy: policy)
-        let checkpoints = try history.fetch(HistoryCheckpointRecord.self, predicate: NSPredicate(
+        let checkpoints = try history.records.fetch(HistoryCheckpointRecord.self, predicate: NSPredicate(
             format: "\(#keyPath(HistoryCheckpointRecord.scopeKey)) == %@ AND " +
                 "\(#keyPath(HistoryCheckpointRecord.sequence)) < %@", scope.uuidString,
             NSNumber(value: boundary.info.sequence)))
@@ -69,7 +69,7 @@ extension RetainedHistory {
                                     checkpoints selectedCheckpoints: [HistoryCheckpointRecord]) throws {
         do {
             if !selectedGroups.isEmpty {
-                let actions = try history.fetch(HistoryActionRecord.self, predicate: NSPredicate(
+                let actions = try history.records.fetch(HistoryActionRecord.self, predicate: NSPredicate(
                     format: "%K IN %@", #keyPath(HistoryActionRecord.group), selectedGroups))
                 try history.removeResourceReferences(ownerType: "action", ownerKeys: try actions.map { action in
                     guard let key = action.key else {
@@ -84,7 +84,7 @@ extension RetainedHistory {
                 }
                 try retireAcceptedGroup(group)
             }
-            let keys = try selectedCheckpoints.map { history.transactionKey(try $0.uuid($0.key)) }
+            let keys = try selectedCheckpoints.map { history.records.transactionKey(try $0.uuid($0.key)) }
             try history.removeResourceReferences(ownerType: "checkpoint", ownerKeys: keys)
             for row in selectedCheckpoints { context.delete(row) }
             if !selectedGroups.isEmpty || !selectedCheckpoints.isEmpty {

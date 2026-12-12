@@ -9,7 +9,8 @@ let package = Package(
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [.library(name: "UndoKit", type: .dynamic, targets: ["UndoKit"])],
     targets: [
-        .target(name: "UndoKit", path: "UndoKit", resources: [.process("Resources")]),
+        .target(name: "UndoKit", dependencies: ["UndoKitPersistence"], path: "UndoKit"),
+        .target(name: "UndoKitPersistence", path: "UndoKitPersistence", resources: [.process("Resources")]),
         .target(name: "ScaleWorkload", dependencies: ["UndoKit"], path: "scripts/scale/Workload"),
         .executableTarget(name: "ScaleProbe", dependencies: ["ScaleWorkload"], path: "scripts/scale/Probe"),
         .testTarget(name: "UndoKitTests", dependencies: ["UndoKit", "ScaleWorkload"], path: "UndoKitTests",

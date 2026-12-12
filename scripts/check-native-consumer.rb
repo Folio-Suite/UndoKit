@@ -96,10 +96,10 @@ def verify_resources!(product_root, route)
     raise "could not parse plist resource #{path}" unless status.success?
     JSON.parse(json)
   end
-  source_manifest = plist_object.call(File.join(ROOT, "UndoKit", "Resources", "PrivacyInfo.xcprivacy"))
+  source_manifest = plist_object.call(File.join(ROOT, "UndoKitPersistence", "Resources", "PrivacyInfo.xcprivacy"))
   model_candidates = Dir.glob(File.join(product_root, "**", "History.momd", "VersionInfo.plist"))
   model = model_candidates.find do |path|
-    route == "native" ? path.include?("UndoKit.framework/") : path.include?("UndoKit_UndoKit.bundle/")
+    route == "native" ? path.include?("UndoKit.framework/") : path.include?("UndoKit_UndoKitPersistence.bundle/")
   end
   raise "installed compiled History model not found for #{route} under #{product_root}" unless model
   %w[HistoryV1 HistoryV2].each do |version|
@@ -107,7 +107,7 @@ def verify_resources!(product_root, route)
   end
   privacy_candidates = Dir.glob(File.join(product_root, "**", "PrivacyInfo.xcprivacy"))
   privacy = privacy_candidates.find do |path|
-    route == "native" ? path.include?("UndoKit.framework/") : path.include?("UndoKit_UndoKit.bundle/")
+    route == "native" ? path.include?("UndoKit.framework/") : path.include?("UndoKit_UndoKitPersistence.bundle/")
   end
   raise "installed privacy manifest not found for #{route} under #{product_root}" unless privacy
   raise "installed privacy manifest differs from the source declaration: #{privacy}" unless plist_object.call(privacy) == source_manifest

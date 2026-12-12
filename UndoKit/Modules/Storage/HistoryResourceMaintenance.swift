@@ -70,11 +70,7 @@ extension HistoryStore {
         cleanup: @MainActor (HistoryStore) async throws -> Void
     ) async throws {
         try await activity.withMaintenance(in: self) {
-            let pending = HistoryOperationRecord.fetchRequest()
-            pending.predicate = NSPredicate(format: "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
-                "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
-                "\(#keyPath(HistoryOperationRecord.stage)) != %@",
-                                            "accepted", "rejected", "cancelled")
+            let pending = HistoryOperationRecord.pending()
             pending.fetchLimit = 1
             guard try context.fetch(pending).isEmpty else {
                 throw HistoryFailure(.unresolved, stage: .admission, disposition: .suspended)

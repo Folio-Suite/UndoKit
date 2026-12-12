@@ -11,8 +11,8 @@ require_relative '../xcframework/assembly'
 module CandidateFixture
   def fixture(directory)
     source = File.join(directory, 'source')
-    FileUtils.mkdir_p(File.join(source, 'UndoKit', 'Resources'))
-    File.write(File.join(source, 'UndoKit', 'Resources', 'PrivacyInfo.xcprivacy'), 'privacy-v1')
+    FileUtils.mkdir_p(File.join(source, 'UndoKitPersistence', 'Resources'))
+    File.write(File.join(source, 'UndoKitPersistence', 'Resources', 'PrivacyInfo.xcprivacy'), 'privacy-v1')
     system('git', 'init', '-q', source, exception: true)
     system('git', '-C', source, 'add', '.', exception: true)
     system('git', '-C', source, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',

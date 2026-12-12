@@ -68,15 +68,15 @@ extension RetainedHistory {
         guard group.stage == "accepted" else {
             throw HistoryFailure(.storage, stage: .finalization, disposition: .suspended)
         }
-        let retired = history.insert(HistoryRetiredCommandRecord.self)
-        retired.key = history.transactionKey(groupID)
+        let retired = history.records.insert(HistoryRetiredCommandRecord.self)
+        retired.key = history.records.transactionKey(groupID)
         retired.scopeKey = scope.uuidString
         retired.generationID = group.generationID
         retired.commandID = group.commandID
         retired.fingerprint = group.fingerprint
         retired.sequence = group.sequence
         retired.groupID = groupID.uuidString
-        let gap = history.insert(HistoryGapRecord.self)
+        let gap = history.records.insert(HistoryGapRecord.self)
         gap.key = UUID().uuidString
         gap.scopeKey = scope.uuidString
         gap.generationID = group.generationID

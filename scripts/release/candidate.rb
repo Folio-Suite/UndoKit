@@ -296,7 +296,7 @@ module UndoKitCandidate
     FileUtils.cp(options[:published_inventory], File.join(inputs, 'published-inventory.json'))
     bundle = File.join(output, 'UndoKit.xcframework')
     copy_tree(unsigned, bundle)
-    privacy = File.join(source, 'UndoKit', 'Resources', 'PrivacyInfo.xcprivacy')
+    privacy = File.join(source, 'UndoKitPersistence', 'Resources', 'PrivacyInfo.xcprivacy')
     variants = bundle_variants!(bundle, privacy, options)
     signing_command = ['codesign', '--sign', identity, '--timestamp', bundle]
     signing_output = capture(*signing_command)

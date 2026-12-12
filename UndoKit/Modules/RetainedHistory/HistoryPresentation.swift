@@ -27,7 +27,7 @@ extension RetainedHistory {
 
     func presentation(forGroup id: UUID) throws -> HistoryPayload? {
         guard !activity.closed else { throw HistoryFailure(.busy, stage: .admission, disposition: .usable) }
-        guard let row = try history.groupRecord(key: id.uuidString) else { return nil }
+        guard let row = try history.records.groupRecord(key: id.uuidString) else { return nil }
         guard row.presentationFamily != nil else { return nil }
         let value = try history.presentationPayload(on: row)
         guard value.data.count <= 4_096 else {

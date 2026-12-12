@@ -24,7 +24,7 @@ module UndoKit
       xcframework = File.expand_path(xcframework)
       raise Assembly::VerificationError, "XCFramework directory is missing: #{xcframework}" unless File.directory?(xcframework)
       producer_identity = selected_provenance!(xcframework)
-      variants = Assembly.verify_xcframework!(xcframework, File.expand_path("../UndoKit/Resources/PrivacyInfo.xcprivacy", __dir__))
+      variants = Assembly.verify_xcframework!(xcframework, File.expand_path("../UndoKitPersistence/Resources/PrivacyInfo.xcprivacy", __dir__))
       toolchain = pinned_toolchain!
       mac_framework = File.join(xcframework, variants.fetch("macos").fetch("frameworkPath"))
       shared_root = UndoKitBuild.root
@@ -183,7 +183,7 @@ module UndoKit
       raise Assembly::VerificationError, "binary consumer app was not produced at #{built_app}" unless File.directory?(built_app)
       raise Assembly::VerificationError, "binary consumer did not embed the selected UndoKit runtime" unless File.file?(File.join(embedded_framework, "UndoKit"))
 
-      source_privacy = File.expand_path("../UndoKit/Resources/PrivacyInfo.xcprivacy", __dir__)
+      source_privacy = File.expand_path("../UndoKitPersistence/Resources/PrivacyInfo.xcprivacy", __dir__)
       installations.each do |installation|
       installed_root = File.join(evidence_root, "Installations", platform, installation)
       FileUtils.mkdir_p(installed_root)

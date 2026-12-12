@@ -16,8 +16,8 @@ extension RetainedHistory {
     @discardableResult func holdDetail(from firstGroupID: UUID, through lastGroupID: UUID,
                                        id: UUID = UUID()) throws -> HistoryRetentionHold {
         try activity.requireIdle()
-        guard let first = try history.groupRecord(key: firstGroupID.uuidString),
-              let last = try history.groupRecord(key: lastGroupID.uuidString),
+        guard let first = try history.records.groupRecord(key: firstGroupID.uuidString),
+              let last = try history.records.groupRecord(key: lastGroupID.uuidString),
               first.scopeKey == scope.uuidString,
               last.scopeKey == scope.uuidString,
               first.sequence <= last.sequence else {
@@ -25,7 +25,7 @@ extension RetainedHistory {
         }
         let lower = first.sequence
         let upper = last.sequence
-        let gaps = try history.fetch(HistoryGapRecord.self, predicate: NSPredicate(
+        let gaps = try history.records.fetch(HistoryGapRecord.self, predicate: NSPredicate(
             format: "\(#keyPath(HistoryGapRecord.scopeKey)) == %@ AND " +
                 "\(#keyPath(HistoryGapRecord.upperInclusiveSequence)) >= %@ AND " +
                 "\(#keyPath(HistoryGapRecord.lowerExclusiveSequence)) < %@",
@@ -38,7 +38,7 @@ extension RetainedHistory {
 
     func releaseHold(_ id: UUID) throws {
         try activity.requireIdle()
-        guard let row = try history.fetchOne(HistoryHoldRecord.self, keyPath: \.key, key: id.uuidString),
+        guard let row = try history.records.fetchOne(HistoryHoldRecord.self, keyPath: \.key, key: id.uuidString),
               row.scopeKey == scope.uuidString else {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
         }
@@ -49,7 +49,7 @@ extension RetainedHistory {
     func retentionHolds() throws -> [HistoryRetentionHold] {
         guard !activity.closed else { throw HistoryFailure(.busy, stage: .admission, disposition: .usable) }
         let generation = try history.scopeRecord().generationUUID()
-        return try history.fetch(HistoryHoldRecord.self, predicate: NSPredicate(
+        return try history.records.fetch(HistoryHoldRecord.self, predicate: NSPredicate(
             format: "\(#keyPath(HistoryHoldRecord.scopeKey)) == %@ AND " +
                 "\(#keyPath(HistoryHoldRecord.generationID)) == %@", scope.uuidString, generation.uuidString))
             .map { row in
@@ -73,11 +73,11 @@ extension RetainedHistory {
     }
 
     private func insertHold(id: UUID, kind: HistoryRetentionHold.Kind) throws -> HistoryRetentionHold {
-        guard try history.fetchOne(HistoryHoldRecord.self, keyPath: \.key, key: id.uuidString) == nil else {
+        guard try history.records.fetchOne(HistoryHoldRecord.self, keyPath: \.key, key: id.uuidString) == nil else {
             throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
         }
         let generation = try history.scopeRecord().generationUUID()
-        let row = history.insert(HistoryHoldRecord.self)
+        let row = history.records.insert(HistoryHoldRecord.self)
         row.key = id.uuidString
         row.scopeKey = scope.uuidString
         row.generationID = generation.uuidString

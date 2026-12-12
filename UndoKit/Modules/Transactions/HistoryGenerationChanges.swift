@@ -45,12 +45,7 @@ extension HistoryTransactionCoordinator {
         guard !protection.hasRecoveryPlans, snapshot.isSuspended else {
             throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
         }
-        let pending = try history.fetch(HistoryOperationRecord.self, predicate: NSPredicate(
-            format: "\(#keyPath(HistoryOperationRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
-                "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
-                "\(#keyPath(HistoryOperationRecord.stage)) != %@",
-            scope.uuidString, "accepted", "rejected", "cancelled"))
+        let pending = try history.records.pendingOperations()
         guard !pending.isEmpty else {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
         }
@@ -82,7 +77,7 @@ extension HistoryTransactionCoordinator {
             row.suspended = false
             row.committedVersion += 1
             let checkpointID = UUID()
-            let checkpoint = history.insert(HistoryCheckpointRecord.self)
+            let checkpoint = history.records.insert(HistoryCheckpointRecord.self)
             checkpoint.key = checkpointID.uuidString
             checkpoint.scopeKey = scope.uuidString
             checkpoint.name = nil
@@ -94,7 +89,7 @@ extension HistoryTransactionCoordinator {
             checkpoint.state = baseline.data
             checkpoint.stateDigest = history.digest(baseline)
             try history.addResourceReferences(resources, ownerType: "checkpoint",
-                                      ownerKey: history.transactionKey(checkpointID))
+                                      ownerKey: history.records.transactionKey(checkpointID))
             try history.saveContext()
             sessionStartSequence = row.nextSequence
             positionPolicy.retiredGeneration()
@@ -113,7 +108,7 @@ extension HistoryTransactionCoordinator {
         try deleteScopedRecords(HistoryGapRecord.self, scopePath: \.scopeKey)
         try deleteScopedRecords(HistoryHoldRecord.self, scopePath: \.scopeKey)
         try deleteScopedRecords(HistoryRetiredCommandRecord.self, scopePath: \.scopeKey)
-        let references = try history.fetch(HistoryResourceRecord.self, predicate: NSPredicate(
+        let references = try history.records.fetch(HistoryResourceRecord.self, predicate: NSPredicate(
             format: "\(#keyPath(HistoryResourceRecord.ownerKey)) BEGINSWITH %@", scope.uuidString + ":"))
         try history.removeResourceReferences(references)
     }
@@ -122,7 +117,7 @@ extension HistoryTransactionCoordinator {
         _ type: Record.Type, scopePath: KeyPath<Record, String?>
     ) throws {
         let field = NSExpression(forKeyPath: scopePath).keyPath
-        for row in try history.fetch(type, predicate: NSPredicate(
+        for row in try history.records.fetch(type, predicate: NSPredicate(
             format: "%K == %@", field, scope.uuidString
         )) {
             context.delete(row)

@@ -32,6 +32,8 @@ extension RetainedHistory {
                 NSPredicate(format: "%K == %@", #keyPath(HistoryOperationRecord.sequence), NSNumber(value: cursor)))
             request.fetchLimit = 1
             guard let row = try context.fetch(request).first else { throw brokenRecoveryChain() }
+            // A forward page must link back to the cursor. A reverse page must start at the
+            // predecessor named by the cursor row, even across sequence holes.
             expected = forward ? cursor : row.previousAcceptedSequence
         }
         for row in rows {

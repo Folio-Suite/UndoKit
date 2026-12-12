@@ -3,7 +3,8 @@
 
 import Foundation
 
-/// Current field-only format. Unknown representations are preserved and refused.
+/// Recovery evidence ties a draft and any prepared Command to one field mapping
+/// in a specific working copy and History Generation.
 struct HistoryFieldJournal: Codable {
     let format: Int
     let scope: UUID
@@ -48,6 +49,8 @@ struct HistoryFieldJournal: Codable {
             && declaration.codec.configuration == other.codec.configuration && declaration.session === other.session
     }
     func persist(configuration: HistorySessionConfiguration, generation: UUID) throws {
+        // At the original value there may still be live native Redo. Only the
+        // journal is unnecessary when composition and recovery evidence are absent.
         if proposed == base.value && !composing && prepared == nil && !requiresDecision {
             try removeJournal()
             return
@@ -95,6 +98,8 @@ struct HistoryFieldJournal: Codable {
     }
     func restore(configuration: HistorySessionConfiguration, generation: UUID) throws {
         guard FileManager.default.fileExists(atPath: journalURL.path) else { return }
+        // Any read, identity, or decoding failure leaves these bytes in place and
+        // makes the field ineligible for settlement or discard.
         compatible = false
         let size = try FileManager.default.attributesOfItem(atPath: journalURL.path)[.size] as? NSNumber
         guard (size?.int64Value ?? 0) <= Int64(configuration.limits.maxPayloadBytes) * 4 else {
@@ -121,6 +126,8 @@ struct HistoryFieldJournal: Codable {
         composing = journal.composing
         prepared = journal.prepared?.value
         rejected = journal.rejected
+        // A reopened journal restores values and Command evidence. Native
+        // callbacks belonged to the old editor, so the draft requires a decision.
         liveRejectionEditable = false
         requiresDecision = true
         compatible = true

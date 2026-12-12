@@ -4,7 +4,7 @@
 import CoreData
 import Foundation
 
-/// Typed record access for a single scope in the store's main-actor context.
+/// Scoped operation queries and typed record access in the store's main-actor context.
 @MainActor package struct HistoryRecords {
     private let context: NSManagedObjectContext
     private let scope: UUID
@@ -75,6 +75,7 @@ import Foundation
         )).first
     }
 
+    // The generic fetch takes the full predicate. Callers supply a scope clause when needed.
     package func fetch<Record: HistoryManagedRecord>(
         _ type: Record.Type,
         predicate: NSPredicate? = nil,

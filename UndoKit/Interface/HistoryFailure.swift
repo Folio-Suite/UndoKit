@@ -58,7 +58,12 @@ public enum HistoryScopeDisposition: String, Sendable {
     case resetRequired
 }
 
-/// A typed failure. Underlying text is diagnostic and never changes the disposition.
+/// Describes where work stopped and whether further edits can proceed.
+///
+/// Check ``disposition`` before enabling editing. Use ``stage`` and ``cause`` to choose
+/// the next action. A storage failure during finalization can follow a successful
+/// host commit. Preserve the receipt and reconcile before creating a new Command.
+/// The diagnostic text may include host details. Avoid displaying or logging it verbatim.
 public struct HistoryFailure: Error, Equatable, Sendable {
     /// Application-neutral category for diagnosis and recovery selection.
     public let cause: HistoryFailureCause

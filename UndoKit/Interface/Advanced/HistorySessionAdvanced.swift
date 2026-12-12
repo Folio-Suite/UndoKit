@@ -3,10 +3,18 @@
 
 import Foundation
 
-/// Focused lower-level capabilities fenced by the ordinary session's owner.
+/// Read, maintain or recover history using the document’s existing session.
+///
+/// Access this through ``HistorySession/advanced``. The handle holds a weak reference
+/// to its session. Keep the document owner alive while you use it. Before changing
+/// retention or recording, finish outstanding edits and resolve pending draft decisions.
+/// See <doc:RetainedHistoryAndResources> for the lifetime of holds and recovery plans.
 @MainActor public final class HistorySessionAdvanced: HistoryReading, HistoryRetentionManaging {
     weak var session: HistorySession?
     init(session: HistorySession) { self.session = session }
+    // Even a synchronous mutation can retire material a draft still needs. Reads may inspect
+    // a blocked scope, but a maintenance write must also pass the native and transaction
+    // admission checks.
     private func engine(mutating: Bool = false) throws -> HistoryEngine {
         guard let session, let engine = session.engine, session.status.phase != .closed,
             session.status.phase != .closing
@@ -23,6 +31,11 @@ import Foundation
         }
         return engine
     }
+    /// Submits an already encoded Command through the session’s transaction queue.
+    ///
+    /// Preserve the original identity and fingerprint when retrying the same intent. An
+    /// unresolved result requires reconciliation with the host before further edits. Use a
+    /// typed command handle when the host registered a typed operation.
     public func submit(_ command: HistoryCommand) async -> HistorySubmissionResult {
         do { return HistorySubmissionResult(await (try engine()).submit(command)) } catch {
             return .unexecuted(HistorySession.describe(error, stage: .admission))
@@ -81,13 +94,33 @@ import Foundation
         -> HistoryConsolidationResult {
         try engine(mutating: true).consolidateHistory(through: checkpointID, policy: policy)
     }
+    /// Reads this scope’s persisted recording policy.
+    /// - Throws: A failure if the session has no usable engine or the store cannot be read.
     public func recordingMode() throws -> HistoryRecordingMode { try engine().recordingMode() }
+    /// Changes how the scope retains new edits at a settled boundary.
+    ///
+    /// With recording off, an accepted edit opens a gap in durable Undo. Its inverse remains
+    /// available in the current session. Turning recording back on requires a coherent host
+    /// baseline and the resources needed to interpret it.
+    /// - Returns: The new checkpoint ID when re-enabling recording, or nil when switching
+    ///   off or requesting the current mode.
+    /// - Throws: A failure for a busy scope, active recovery plan, invalid baseline or
+    ///   storage error.
     @discardableResult public func setRecording(
         _ mode: HistoryRecordingMode, baseline: HistoryPayload? = nil,
         resources: [HistoryObjectReference] = []
     ) throws -> UUID? {
         try engine(mutating: true).setRecording(mode, baseline: baseline, resources: resources)
     }
+    /// Starts a new generation from the host’s current state, discarding this scope’s
+    /// history, checkpoints and holds.
+    ///
+    /// Settle drafts and transactions first. Supply the resources needed by the new
+    /// baseline. After success, reattach native editors and obtain new command handles.
+    /// Other scopes and the host’s own data are independent of this reset.
+    /// - Returns: The new generation ID.
+    /// - Throws: A failure if the session cannot retire the generation, store the baseline
+    ///   or release native state.
     @discardableResult public func clearHistory(
         adopting baseline: HistoryPayload,
         resources: [HistoryObjectReference] = []
@@ -96,6 +129,16 @@ import Foundation
         try session?.retireGeneration()
         return generation
     }
+    /// Abandons an irrecoverable outcome after preserving a copy of the entire history
+    /// store.
+    ///
+    /// Use this only when reconciliation cannot establish the outcome. First determine the
+    /// current document state independently. Supply that state as the baseline, its required
+    /// resources and a new quarantine URL. The copy can remain there even if a later step
+    /// fails.
+    /// - Returns: The new generation ID. Reattach editors and reacquire command handles.
+    /// - Throws: A failure if the scope lacks a suspended pending transaction, a draft or
+    ///   recovery plan intervenes, or copying or resetting fails.
     @discardableResult public func resetUnresolvedHistory(
         adopting baseline: HistoryPayload,
         resources: [HistoryObjectReference] = [], quarantineAt destination: URL
@@ -108,12 +151,26 @@ import Foundation
         try session.retireGeneration()
         return generation
     }
+    /// Lists distinct objects required by any scope in this physical store for the given
+    /// retention store.
+    ///
+    /// Start with a nil cursor and pass each page’s next cursor to continue. The store caps
+    /// the page size. Separate calls can observe different commits. For deletion decisions,
+    /// read the pages inside ``withRequiredObjects(in:cleanup:)``.
     public func requiredObjects(
         in retentionStore: UUID, after cursor: HistoryObjectReference? = nil,
         limit: Int
     ) throws -> HistoryRequiredObjectPage {
         try engine().store.requiredObjects(in: retentionStore, after: cursor, limit: limit)
     }
+    /// Holds other history mutations across the store while the host cleans up its
+    /// resources.
+    ///
+    /// Page through ``requiredObjects(in:after:limit:)`` inside the callback. Account for
+    /// objects the document itself needs and commit the cleanup atomically in the host. The
+    /// callback must tolerate retries if a later save fails. Do not start another
+    /// maintenance operation from it.
+    /// - Throws: A session or store failure, or an error from the cleanup callback.
     public func withRequiredObjects(
         in retentionStore: UUID,
         cleanup: @MainActor (HistorySessionAdvanced) async throws -> Void
@@ -122,6 +179,14 @@ import Foundation
         try session?.storeOwner?.requireNativeIdle()
         try await engine.store.withRequiredObjects(in: retentionStore) { _ in try await cleanup(self) }
     }
+    /// Captures a closed history copy and matching host state at one boundary.
+    ///
+    /// Choose an unused destination. UndoKit pauses admissions across the store while the
+    /// callback captures the corresponding document and resources. The host owns
+    /// cancellation once capture starts.
+    /// - Throws: A failure if the store cannot be copied, or the callback’s error. A
+    ///   completed history copy remains at the destination if capture throws. Keep it separate
+    ///   from usable document copies.
     public func withCoordinatedCopy(
         to destination: URL,
         capture: @MainActor (URL) async throws -> Void

@@ -52,10 +52,14 @@ import Foundation
         using evidence: HistoryReconstructionEvidence
     ) throws -> HistoryRecoveryPlan
 
-    /// Reads at most `limit` accepted transitions; no host payload is materialized.
-    /// Pass only the preceding page's cursor for this handle. Throws for an invalid
-    /// handle/cursor, limit, missing interval or cancellation. Cancellation releases
-    /// the handle. Nil `nextCursor` means this traversal is complete.
+    /// Reads up to `limit` transitions in reconstruction order without decoding payloads.
+    ///
+    /// Start with a nil cursor and use the returned cursor only with this plan. A
+    /// reverse page includes the first group to undo and stops before the target.
+    /// Sequence numbers can have gaps, so arithmetic on a cursor can skip an edit.
+    /// - Returns: A page whose `nextCursor` is nil at the end of the traversal.
+    /// - Throws: A failure for an invalid plan, cursor, limit or missing interval.
+    ///   Observing task cancellation during the read releases the plan and throws.
     func recoveryPage(
         _ plan: HistoryRecoveryPlan, after cursor: Int64?,
         limit: Int

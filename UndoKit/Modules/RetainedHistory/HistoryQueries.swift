@@ -29,6 +29,9 @@ extension RetainedHistory {
         row.scopeKey = scope.uuidString
         row.name = name
         row.sequence = sequence
+        // A checkpoint consumes a sequence number without applying a Command. Store its
+        // accepted predecessor separately so replay can verify the first step after this
+        // baseline.
         row.latestAcceptedSequence = scopeRow.latestAcceptedSequence
         row.recordedAt = date
         row.family = Data(state.family.utf8)

@@ -82,6 +82,7 @@ extension HistoryStore {
                                        expected: [URL: FileIdentity]? = nil) throws {
         let manager = FileManager.default
         let candidates = storeArtifactURLs(at: url).filter { !preexisting.contains($0) }
+        // Check the whole family before deleting anything. A replaced artifact may belong to another owner.
         let identities = try expected ?? Dictionary(uniqueKeysWithValues: candidates.compactMap { candidate in
             manager.fileExists(atPath: candidate.path)
                 ? (candidate, try fileIdentity(at: candidate)) : nil
@@ -98,6 +99,7 @@ extension HistoryStore {
     }
 
     func removeFailedCreationArtifacts(preexisting: Set<URL>) throws {
+        // Capture identities before Core Data closes and potentially removes its sidecars.
         let candidates = Self.storeArtifactURLs(at: url).filter { !preexisting.contains($0) }
         let identities = try Dictionary(uniqueKeysWithValues: candidates.compactMap { candidate in
             FileManager.default.fileExists(atPath: candidate.path)
@@ -129,6 +131,7 @@ extension HistoryStore {
         let snapshot = try withFileErrors { try StoreFiles.makeOpeningSnapshot(at: url) }
         do {
             let database = try openDatabase(at: snapshot.database, readOnly: true)
+            // Keep the canonical URL as the public identity. The coordinator reads the private files.
             let inspection = HistoryStore(url: url, workingIdentity: opening.workingIdentity,
                 storeIdentity: UUID(), access: .readOnly, limits: opening.limits,
                 database: database, lockDescriptor: -1)
@@ -158,6 +161,7 @@ extension HistoryStore {
     }
 
     func copyIdle(to destination: URL, allowingUnresolved: Bool = false) throws {
+        // A quarantine copy preserves unresolved evidence before an explicit generation reset.
         guard access == .readWrite, !closed, !closing,
               engines.values.allSatisfy({ engine in
                   !engine.transaction.isActive &&
@@ -170,11 +174,13 @@ extension HistoryStore {
         }) else {
             throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
         }
+        // Scopes without a live engine can still have durable recovery evidence.
         let pending = HistoryOperationRecord.pending()
         pending.fetchLimit = 1
         guard try allowingUnresolved || context.fetch(pending).isEmpty else {
             throw HistoryFailure(.unresolved, stage: .admission, disposition: .suspended)
         }
+        // The store budget must accommodate both the live family and an estimated full copy.
         let footprint = physicalFootprint()
         guard footprint.totalBytes <= limits.maxStoreBytes / 2 else {
             throw HistoryFailure(.capacity, stage: .admission, disposition: .usable,

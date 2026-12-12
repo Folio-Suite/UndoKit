@@ -37,6 +37,8 @@ extension RetainedHistory {
             guard let id = $0.key.flatMap(UUID.init(uuidString:)) else { return false }
             return !keptCheckpoints.contains(id)
         }
+        // Groups and checkpoints share one deletion budget. A pass can exhaust all eligible
+        // rows and still miss the requested depth because protected material must survive.
         let selectedGroups = Array(candidates.prefix(limits.maxReadPage))
         let remaining = max(0, limits.maxReadPage - selectedGroups.count)
         let selectedCheckpoints = Array(removableCheckpoints.prefix(remaining))
@@ -89,6 +91,8 @@ extension RetainedHistory {
             for row in selectedCheckpoints { context.delete(row) }
             if !selectedGroups.isEmpty || !selectedCheckpoints.isEmpty {
                 let scopeRow = try history.scopeRecord()
+                // A surviving group can point to a pruned predecessor. Switch to the
+                // surviving rows for traversal in the same commit as the deletion.
                 if !selectedGroups.isEmpty { scopeRow.positionTracked = false }
                 scopeRow.committedVersion += 1
                 try history.saveRetention()

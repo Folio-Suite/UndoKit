@@ -4,6 +4,8 @@
 import Foundation
 
 struct HistorySessionOperationDefinition<Handler: HistoryTypedOperationHandler>: Sendable {
+    // This identity binds a handle to the original registration instance.
+    // The stable family name separately identifies its persisted payloads.
     let identity = UUID()
     let operation: String
     let commandVersion: Int
@@ -36,6 +38,8 @@ struct HistorySessionOperationDefinition<Handler: HistoryTypedOperationHandler>:
     }
 
     func encode(_ values: [Handler.Command], generation: UUID) throws -> HistoryCommand {
+        // The fingerprint covers host intent for the ordered group as a whole.
+        // Individual codec envelopes preserve the members' representations.
         let metadata = try metadata(values)
         return HistoryCommand(
             fingerprint: try fingerprint(values),
@@ -60,6 +64,8 @@ struct HistorySessionOperationDefinition<Handler: HistoryTypedOperationHandler>:
     }
 
     func acceptsEffect(_ payload: HistoryPayload) -> Bool {
+        // Availability preflight checks representation identity. Actual decoding
+        // stays with the handler at delivery, where the typed values belong.
         (try? effectEnvelope(payload)) != nil
     }
 
@@ -72,6 +78,8 @@ struct HistorySessionOperationDefinition<Handler: HistoryTypedOperationHandler>:
         case .rejected: return .rejected
         case .unresolved: return .unresolved
         case .accepted(let effects):
+            // Acceptance may already be durable on the host. A member mismatch
+            // or encoding failure leaves UndoKit without usable evidence until lookup.
             guard members == nil || members == effects.map(\.memberID) else { return .unresolved }
             do {
                 return .accepted(
@@ -115,6 +123,8 @@ final class HistorySessionMainActorHost<Handler: MainActorHistoryOperationHandle
     }
 }
 
+// Keep decoding, delivery and effect encoding inside each handler's isolation.
+// Non-Sendable domain values stay behind these adapters.
 extension HistoryOperationHandler {
     func encodeSessionCommands(
         _ values: [Command], definition: HistorySessionOperationDefinition<Self>,
@@ -127,6 +137,8 @@ extension HistoryOperationHandler {
         definition: HistorySessionOperationDefinition<Self>
     ) async -> HistoryHostOutcome {
         let value: HistoryTypedOutcome<Effect>
+        // Decode the entire group before the first host effect is possible.
+        // A decoding failure can therefore leave the scope usable.
         do {
             let context = HistoryOperationContext(token: delivery.token, restorationOrigin: delivery.restorationOrigin)
             switch delivery.kind {

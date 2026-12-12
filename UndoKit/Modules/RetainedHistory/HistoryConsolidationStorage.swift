@@ -45,6 +45,8 @@ extension RetainedHistory {
         // Keep structural partners of protected Undo/Redo actions, including
         // an original on a displaced branch and its compensation relation.
         var changed = true
+        // A newly protected partner may have been visited earlier in this pass. Stop only
+        // when another pass cannot enlarge the set.
         while changed {
             let before = kept.count
             for group in groups {
@@ -63,6 +65,8 @@ extension RetainedHistory {
         return kept.intersection(Set(groups.compactMap { $0.commandID }))
     }
 
+    // Keep just enough evidence to answer an exact retry and to reject reconstruction across
+    // the missing effect. Dropping the receipt could execute an accepted Command twice.
     func retireAcceptedGroup(_ group: HistoryOperationRecord) throws {
         let groupID = try group.uuid(group.commandID)
         guard group.stage == "accepted" else {

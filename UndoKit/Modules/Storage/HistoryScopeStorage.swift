@@ -170,6 +170,8 @@ import Foundation
         let size = paths.reduce(Int64(0)) { sum, path in
             sum + Int64((try? manager.attributesOfItem(atPath: path.path)[.size] as? NSNumber)?.int64Value ?? 0)
         }
+        // Admission budgets for duplicating writes in the WAL and for Undo and Redo effects that
+        // the host has yet to supply. SQLite can still fail when the actual writes reach disk.
         let effectHeadroom = reserveEffects ? Int64(limits.maxPayloadBytes) * 4 : 0
         let estimate = Int64(bytes) * 2 + effectHeadroom + 1_048_576
         return size <= limits.maxStoreBytes && estimate <= limits.maxStoreBytes - size

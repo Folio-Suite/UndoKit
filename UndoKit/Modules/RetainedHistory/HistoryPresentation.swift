@@ -14,6 +14,8 @@ extension RetainedHistory {
         request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: false)]
         request.fetchLimit = 1
         let latest = try context.fetch(request).first
+        // A recording gap can put the most recent accepted group below the Undo floor. Never
+        // present that old group as the current position.
         let currentAccepted = scopeRow.latestAcceptedSequence >= floor
             ? scopeRow.latestAcceptedSequence : 0
         guard (latest?.sequence ?? 0) == currentAccepted else {
@@ -45,6 +47,8 @@ extension RetainedHistory {
             for: .undo, groups: retained.groups)
         let redoRow = retained.invalidated ? nil : HistoryPositionPolicy.retainedTarget(
             for: .redo, groups: retained.groups)
+        // Menu metadata is optional. A missing translation or unreadable label should fall
+        // back to the native generic name without changing eligibility.
         func name(_ row: HistoryOperationRecord?) throws -> String {
             guard let row, let id = try? row.uuid(row.commandID),
                   let presentation = try? presentation(forGroup: id) else { return "" }

@@ -50,6 +50,8 @@ extension HistoryStore {
             guard try context.fetch(pending).isEmpty else {
                 throw HistoryFailure(.unresolved, stage: .admission, disposition: .suspended)
             }
+            // Keep the durable marker until the host completes cleanup. A failed save can require a retry
+            // even after the host committed its own deletion.
             try await cleanup(self)
             let request = HistoryCleanupRecord.fetchRequest()
             request.predicate = NSPredicate(

@@ -11,6 +11,9 @@ import SwiftUI
     public typealias NSViewType = NSView
     private let presentation: NativeHistorySwiftUIEditorPresentation
 
+    /// Presents an existing AppKit text view retained by the window owner.
+    /// Use a bound editor for durable field editing. Each simultaneously
+    /// visible presentation needs its own text view.
     public init(textView: NativeHistoryAppKitTextView) {
         presentation = NativeHistorySwiftUIEditorPresentation.forEditor(textView)
     }
@@ -136,7 +139,9 @@ private struct NativeHistoryAppKitUndoManagerKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The manager for explicit SwiftUI actions; native Edit menu routing remains AppKit's responder chain.
+    /// The optional routing manager for explicit SwiftUI Undo and Redo actions.
+    /// The `nativeHistory(_:)` modifier supplies it. AppKit routes Edit menu
+    /// actions through the responder chain.
     public var nativeHistoryUndoManager: UndoManager? {
         get { self[NativeHistoryAppKitUndoManagerKey.self] }
         set { self[NativeHistoryAppKitUndoManagerKey.self] = newValue }
@@ -144,7 +149,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Makes a binding's manager available to SwiftUI controls that invoke document history explicitly.
+    /// Publishes the binding’s routed manager as `nativeHistoryUndoManager`
+    /// for explicit SwiftUI actions. Its route follows the focused editor.
     @MainActor public func nativeHistory(
         _ binding: NativeHistoryAppKitBinding
     ) -> some View {

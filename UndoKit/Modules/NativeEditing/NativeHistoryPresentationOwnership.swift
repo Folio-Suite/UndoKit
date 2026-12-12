@@ -26,6 +26,8 @@
         if current == nil { promoteNextWaiter() }
         if current === host { return }
         guard current == nil else {
+            // SwiftUI can construct a replacement before dismantling its old host.
+            // Leave the editor mounted until that host releases it.
             if !waiting.contains(where: { $0.value === host }) { waiting.append(WeakHost(host)) }
             return
         }
@@ -44,6 +46,7 @@
             return
         }
         current = nil
+        // Release the editor’s native superview before asking a waiter to mount.
         host.unmountPresentedEditor()
         promoteNextWaiter()
     }

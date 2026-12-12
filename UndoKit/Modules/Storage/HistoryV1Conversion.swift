@@ -23,6 +23,7 @@ extension HistoryStore {
         guard try primary.v1ID("workingID") == workingIdentity else {
             throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
         }
+        // Preserve physical registration across a model upgrade. Independent copy adoption is separate.
         let database = try openDatabase(at: destinationURL, readOnly: false, standalone: true)
         defer { try? database.close() }
         let store = HistoryStore(url: destinationURL, workingIdentity: workingIdentity, storeIdentity: storeID,
@@ -89,6 +90,8 @@ extension HistoryStore {
         owners.propertiesToFetch = ["ownerKey"]
         owners.returnsDistinctResults = true
         referencedOwners = Set(try source.fetch(owners).compactMap { $0["ownerKey"] as? String })
+        // Index receipts and groups before joining the legacy transaction, group and member records.
+        // The index keeps object IDs so payloads can stay out of memory between batches.
         try visit("HistoryRetiredCommandRecord", convertReceipt)
         try visit("HistoryGroupRecord") { row in
             let prefix = try row.v1ID("scopeKey").uuidString + ":"
@@ -103,6 +106,8 @@ extension HistoryStore {
         try visit("HistoryTransactionRecord", convertTransaction)
         let members = NSFetchRequest<NSFetchRequestResult>(entityName: "HistoryMemberRecord")
         let actions = NSFetchRequest<NSFetchRequestResult>(entityName: "HistoryActionRecord")
+        // Each converted operation consumes its group and accounts for its children. Reject any rows
+        // that the join would otherwise silently leave behind.
         guard groups.isEmpty, try source.count(for: members) == memberCount,
               try source.count(for: actions) == actionCount
         else { throw Self.invalid("unowned group, member or action") }
@@ -190,6 +195,8 @@ extension HistoryStore {
     }
 
     func flush() throws {
+        // Batch commits bound memory on the private destination. The caller discards staging
+        // if any subsequent conversion or validation step fails.
         if destination.hasChanges { try destination.save() }
         destination.reset()
         dirtyBytes = 0

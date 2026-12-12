@@ -152,6 +152,8 @@ extension HistoryAdmissionParticipant {
             return .failure(HistoryFailure(.capacity, stage: .admission, disposition: .usable))
         }
         do {
+            // Capture the draft and generation now. Another editor can acquire focus while
+            // this caller encodes its Command.
             let reservation = Reservation(
                 generation: generation,
                 prerequisite: try participant?.capturePrerequisite(),
@@ -179,6 +181,8 @@ extension HistoryAdmissionParticipant {
         if let index = queue.firstIndex(where: { $0 === reservation }) {
             queue.remove(at: index)
         } else {
+            // A slot may be active solely to settle an earlier draft. Once its own execution
+            // starts, only the transaction outcome can complete the caller.
             guard activeReservation === reservation, !reservation.executionStarted else { return }
         }
         reservation.finish(.failure(failure))
@@ -210,6 +214,8 @@ extension HistoryAdmissionParticipant {
     }
 
     private func startDrain() {
+        // Encoding may complete out of order. A later ready slot must wait for the head to
+        // supply a request or give up its place.
         guard !isExecuting, queue.first?.request != nil else { return }
         drainActivity = activity.beginAdmitted()
         Task { await drain() }
@@ -236,6 +242,8 @@ extension HistoryAdmissionParticipant {
                         stage: .admission, disposition: .suspended))
             }
         }
+        // Publishing can synchronously enqueue more work. Release only this drain’s activity
+        // after subscribers have seen the new state.
         let completion = drainActivity
         drainActivity = nil
         publishQueueChange()

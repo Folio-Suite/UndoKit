@@ -29,6 +29,7 @@ extension V1Conversion {
         let members = try orderedChildren(of: old, relationship: "members")
         memberCount += members.count
         if stage == "accepted" {
+            // A finalized V1 transaction and its group become one V2 operation.
             guard operation.recordsAction, members.isEmpty, let entry = groups.removeValue(forKey: key)
             else { throw Self.invalid("accepted group") }
             let group = try source.existingObject(with: entry.objectID)
@@ -60,6 +61,7 @@ extension V1Conversion {
             guard inputBytes <= 64 * 1024 * 1024 else { throw Self.invalid("prepared group bytes") }
             inputs.append(HistoryMember(id: binding.id, payload: payload))
             if operation.stage == "acceptancePending" {
+                // Accepted effects can be durable before finalization publishes their group.
                 try convertEffects(member, binding: binding, operation: operation, history: history,
                                    totalBytes: &effectBytes)
             } else {
@@ -142,6 +144,7 @@ extension V1Conversion {
         let ordinal: Int
         let transactionKey: String
         var legacyKey: String { "\(transactionKey):\(ordinal)" }
+        // V2 binds compensation bytes and reference ownership to the original member identity.
         var actionKey: String { legacyKey + ":" + id.uuidString }
     }
 

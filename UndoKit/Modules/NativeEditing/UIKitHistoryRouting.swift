@@ -6,6 +6,7 @@ import UIKit
 
 extension NativeHistoryUIKitBinding {
     func selectedManager(for editor: NativeHistoryTextView?) -> UndoManager? {
+        // A focused scratch view owns its route even if its manager is nil or empty.
         if editor == nil, let local = localControls.first(where: { $0.editor?.isFirstResponder == true })?.editor {
             return local.undoManager
         }
@@ -15,6 +16,8 @@ extension NativeHistoryUIKitBinding {
         let selected =
             editor ?? controls.compactMap { $0.editor as? NativeHistoryTextView }.first(where: \.isFirstResponder)
         let control = controls.first { $0.editor === selected }
+        // Return UIKit’s original native stack even when it is empty. The
+        // active transaction owns this route until settlement or detach.
         if let live = session.nativeCoordinator.liveManager(attachment: attachmentID, control: control?.id) {
             guard let control,
                 session.nativeCoordinator.permitsEditing(
@@ -52,6 +55,7 @@ extension NativeHistoryUIKitBinding {
             guard signature != control.lastAvailability else { continue }
             control.lastAvailability = signature
             NotificationCenter.default.post(name: .NSUndoManagerCheckpoint, object: facade)
+            // Refresh keyboard assistant controls only when doing so leaves marked input alone.
             if editor.isFirstResponder, editor.markedTextRange == nil { editor.reloadInputViews() }
         }
     }
@@ -95,6 +99,8 @@ extension NativeHistoryUIKitBinding {
     override var redoActionName: String { owner?.name(for: editor, undo: false) ?? "" }
     override func undo() { owner?.invoke(for: editor, undo: true) }
     override func redo() { owner?.invoke(for: editor, undo: false) }
+    // UIKit’s live work is already on the original manager. Registrations that
+    // arrive on the facade belong in the session’s unexplained-evidence stack.
     override func __registerUndoWithTarget(_ target: Any, handler: @escaping @MainActor @Sendable (Any) -> Void) {
         registrationManager.__registerUndoWithTarget(target, handler: handler)
     }

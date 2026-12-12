@@ -3,7 +3,9 @@
 
 import Foundation
 
-/// Exact opaque prepared evidence embedded in the current field journal.
+/// Encodes prepared intent without rerunning the host’s field mapping.
+/// Recovery can carry forward the original Command identity, member order,
+/// payload bytes, and fingerprint when a host outcome needs to be resolved.
 enum HistoryPreparedEvidence {
     struct Payload: Codable {
         let family: String

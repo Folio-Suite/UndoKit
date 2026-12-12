@@ -17,6 +17,8 @@ import Foundation
         sessions[scope] = WeakSession(value: session)
     }
     func requireNativeIdle() throws {
+        // Maintenance touches the physical store and must account for native
+        // draft state in every attached scope, including work outside the engine.
         for session in sessions.values.compactMap(\.value) {
             guard session.status.phase == .ready, !session.status.requiresDraftDecision,
                 try session.nativeCoordinator.capturePrerequisite() == nil
@@ -27,6 +29,8 @@ import Foundation
     }
     func release(scope: UUID) async throws {
         guard scopes.contains(scope) else { return }
+        // Keep the last registration until close succeeds so ownership remains
+        // available for retry if saving or releasing the store fails.
         if scopes.count == 1 { try await store?.close() }
         scopes.remove(scope)
         sessions.removeValue(forKey: scope)

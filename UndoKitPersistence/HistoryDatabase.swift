@@ -56,6 +56,7 @@ package struct HistoryDatabaseError: Error {
             destinationOptions: options, withPersistentStoreFrom: url,
             sourceOptions: nil, ofType: NSSQLiteStoreType)
         try afterCopy()
+        // Open and close in DELETE mode so the host receives a standalone database.
         let copied = NSPersistentStoreCoordinator(managedObjectModel: container.managedObjectModel)
         do {
             let snapshotStore = try copied.addPersistentStore(ofType: NSSQLiteStoreType,
@@ -108,6 +109,7 @@ package struct HistoryDatabaseError: Error {
         // opening does not make this Core Data configuration callback asynchronous.
         // https://developer.apple.com/documentation/coredata/nspersistentstoredescription/shouldaddstoreasynchronously
         description.shouldAddStoreAsynchronously = false
+        // V1 requires semantic conversion and a recoverable handoff. Opening only detects it.
         description.shouldMigrateStoreAutomatically = false
         description.shouldInferMappingModelAutomatically = false
         if standalone {

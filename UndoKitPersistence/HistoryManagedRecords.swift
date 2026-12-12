@@ -29,6 +29,7 @@ package final class HistoryOperationRecord: NSManagedObject, HistoryManagedRecor
     package static func pending(in scope: UUID? = nil) -> NSFetchRequest<HistoryOperationRecord> {
         let request = fetchRequest()
         let stage = #keyPath(HistoryOperationRecord.stage)
+        // Acceptance and rejection evidence can be durable while finalization is still pending.
         let unfinished = NSPredicate(format: "%K != %@ AND %K != %@ AND %K != %@",
             stage, "accepted", stage, "rejected", stage, "cancelled")
         if let scope {

@@ -123,6 +123,8 @@ extension HistoryTransactionCoordinator {
     ) async -> HistoryResult {
         let key = history.records.transactionKey(command.id)
         do {
+            // Resolve retries before reserving more storage. Even a full store can recognize
+            // an accepted Command, including one whose detailed Actions were pruned.
             if let prior = try history.records.operation(commandID: command.id.uuidString) {
                 guard prior.fingerprint == command.fingerprint else {
                     return .failure(HistoryFailure(.identityConflict, stage: .admission, disposition: .usable))
@@ -167,6 +169,9 @@ extension HistoryTransactionCoordinator {
 
     private func recoverDeliveryFailure(_ error: Error, commandID: UUID) -> HistoryResult {
         context.rollback()
+        // Only the stage that survived rollback can establish whether delivery was possible.
+        // Cancelling an in-memory preparation after the host has run would lose the evidence
+        // needed to reconcile.
         let durableStage = (try? history.records.operation(commandID: commandID.uuidString))?.stage
         if store.writeFailed {
             let stage: HistoryFailureStage =

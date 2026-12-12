@@ -49,6 +49,8 @@ extension HistoryTransactionCoordinator {
         guard !pending.isEmpty else {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
         }
+        // Quarantine must survive even if the new baseline fails validation. Copy the whole
+        // store before touching the scope’s unresolved records.
         try store.copyIdle(to: destination, allowingUnresolved: true)
         return try retireGeneration(adopting: baseline, resources: resources, protection: protection)
     }
@@ -72,6 +74,8 @@ extension HistoryTransactionCoordinator {
             row.latestAcceptedSequence = Int64(0)
             row.currentBaselineSequence = Int64(1)
             row.undoFloorSequence = row.recordingEnabled ? row.nextSequence : row.currentBaselineSequence
+            // Sequence numbers restart at the baseline. A handle issued before this reset
+            // must never target the new generation by accident.
             row.requiresGenerationBinding = true
             row.offStartSequence = row.recordingEnabled ? 0 : row.nextSequence
             row.suspended = false

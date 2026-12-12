@@ -69,7 +69,13 @@ public protocol HistoryTypedOperationHandler: AnyObject, Sendable {
 }
 
 /// An actor that owns one operation family's domain values and acceptance rules.
-/// The adapter decodes and invokes it on its actor; only encoded values cross to UndoKit.
+///
+/// Delivery and effect codecs run on this actor. For every accepted Command,
+/// Undo or Redo, commit the context token and evidence atomically with the
+/// domain change. Return one effect per delivered member in delivery order.
+/// Return unresolved if the evidence establishes neither acceptance nor rejection.
+/// Awaiting another operation on this History Scope from its own callback is
+/// subject to the session's reentry guard.
 public protocol HistoryOperationHandler: Actor, HistoryTypedOperationHandler {
     /// Applies all commands atomically or proves that none took effect.
     func apply(_ commands: [(UUID, Command)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Effect>
@@ -82,6 +88,10 @@ public protocol HistoryOperationHandler: Actor, HistoryTypedOperationHandler {
 }
 
 /// A main-actor variant for Cocoa document models and other main-actor-owned data.
+///
+/// The same atomic delivery, ordered effect and durable receipt requirements
+/// apply as for ``HistoryOperationHandler``. Keep actor-local domain values
+/// on the main actor and return unresolved when authoritative evidence is unavailable.
 @MainActor public protocol MainActorHistoryOperationHandler: AnyObject, HistoryTypedOperationHandler {
     /// Applies all commands atomically and persists the context token with the outcome.
     func apply(_ commands: [(UUID, Command)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Effect>

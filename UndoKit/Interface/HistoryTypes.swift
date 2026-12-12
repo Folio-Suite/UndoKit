@@ -85,7 +85,9 @@ public struct HistoryCommand: Equatable, Sendable {
 }
 
 /// A durable identity for one prepared history transaction.
-/// Hosts include it in authoritative domain receipts and use it for outcome lookup.
+/// Store the complete token alongside the host mutation. Sequence numbers can restart
+/// after a generation change, and a working document can contain multiple scopes.
+/// Use all four fields when looking up an outcome after an interruption.
 public struct HistoryToken: Equatable, Hashable, Sendable {
     /// Host-defined independent history receiving this transaction.
     public let scope: UUID
@@ -189,7 +191,11 @@ public enum HistoryHostOutcome: Equatable, Sendable {
 public protocol HistoryHost: AnyObject, Sendable {
     /// Applies all members atomically or proves that none took effect.
     func deliver(_ delivery: HistoryDelivery) async -> HistoryHostOutcome
-    /// Reads authoritative durable evidence for an already prepared token.
+    /// Looks up a prior delivery without applying the edit again.
+    ///
+    /// The process may have stopped before the host received the Command, or after it
+    /// committed the edit. Return `.unresolved` if the evidence cannot distinguish those
+    /// cases. A missing receipt by itself does not prove rejection.
     func outcome(for token: HistoryToken) async -> HistoryHostOutcome
 }
 
@@ -251,10 +257,14 @@ public struct HistorySnapshot: Equatable, Sendable {
     }
 }
 
-/// Provisional operation limits. Hosts may choose stricter values up to compiled ceilings.
+/// Safety limits for Commands, inverse effects, history reads and physical storage.
+/// Choose values that cover the largest whole group the host must replay.
 /// Capacity admission reserves room for worst-case bounded inverse and Redo evidence.
 public struct HistoryLimits: Equatable, Sendable {
-    /// Positive byte budget for an inline payload and aggregate Command inputs; ceiling 64 MiB.
+    /// Byte limit for an inline payload and for the combined inputs of one Command.
+    /// Each of the Undo and Redo totals must independently fit the same limit, including
+    /// codec envelopes. A group with 5 MiB in each direction fits an 8 MiB limit
+    /// even though the two directions together occupy 10 MiB. The ceiling is 64 MiB.
     public var maxPayloadBytes: Int
     /// Maximum members in one atomic delivery; positive, at most 1,000.
     public var maxMembers: Int
@@ -269,7 +279,7 @@ public struct HistoryLimits: Equatable, Sendable {
     /// Maximum simultaneous protected Recovery Plans per scope; positive, at most 1,024.
     public var maxRecoveryPlans: Int
 
-    /// Selects provisional limits; opening validates every value against compiled ceilings.
+    /// Selects limits that the store validates against compiled ceilings at open time.
     /// Defaults are safeguards, not evidence that production workloads at each ceiling are calibrated.
     /// A retained-history target is separate from hard capacity and ordinary Undo depth.
     public init(maxPayloadBytes: Int = 8 * 1024 * 1024, maxMembers: Int = 100,

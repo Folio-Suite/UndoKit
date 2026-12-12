@@ -108,6 +108,8 @@ extension V1Conversion {
         request.sortDescriptors = [NSSortDescriptor(key: "sequence", ascending: true)]
         let rows = try destination.fetch(request)
         var ids: [String] = [], applied = 0
+        // A linear position has an applied prefix followed by an undone suffix. Preserve the
+        // eligibility query when the persisted states cannot be represented by those two heads.
         for row in rows {
             guard let id = row["commandID"] as? String, let state = row["state"] as? String
             else { throw Self.invalid("position") }

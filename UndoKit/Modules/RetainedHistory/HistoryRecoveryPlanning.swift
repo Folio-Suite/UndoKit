@@ -64,6 +64,8 @@ extension RetainedHistory {
         guard start >= lower, start <= upper else {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
         }
+        // In reverse, the first step must undo the upper endpoint itself. Later pages
+        // exclude their cursor because the preceding page already returned that step.
         let forward = plan.direction == .forward
         let sequence = #keyPath(HistoryOperationRecord.sequence)
         let filter: NSPredicate
@@ -79,6 +81,8 @@ extension RetainedHistory {
         }
         let request = HistoryOperationRecord.retainedGroups(in: scope, matching: filter)
         request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: forward)]
+        // One lookahead row distinguishes a full last page from a continuation. Only the
+        // last page must prove the chain reached its target.
         request.fetchLimit = limit + 1
         let rows = try context.fetch(request)
         let pageRows = Array(rows.prefix(limit))
@@ -114,6 +118,8 @@ extension RetainedHistory {
             format: "\(#keyPath(HistoryActionRecord.group)) == %@ AND " +
                 "\(#keyPath(HistoryActionRecord.ordinal)) == %@",
             group, NSNumber(value: ordinal))
+        // Fetch a second match solely to detect duplicate ordinals. Arbitrarily choosing one
+        // payload could reconstruct the wrong host state.
         request.fetchLimit = 2
         let rows = try context.fetch(request)
         guard rows.count == 1, let row = rows.first else {

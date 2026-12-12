@@ -6,7 +6,7 @@ import Foundation
 
 /// How a scope is registered inside an already open physical history store.
 public enum HistoryScopeOpenMode: Sendable {
-    /// Register a new scope; refuse a scope with the same existing identity.
+    /// Register a new scope. An existing registration with this identity is a conflict.
     case create
     /// Reopen a registered scope bound to the physical store's working identity.
     case existing
@@ -30,7 +30,7 @@ public struct HistoryStoreFootprint: Equatable, Sendable {
     public let sharedMemoryBytes: Int64
     /// Closed copy size while its host capture callback is active; zero otherwise.
     public let temporaryMaintenanceBytes: Int64
-    /// Conservative write reserve, capped by configured store capacity; not free disk.
+    /// Estimated write reserve based on configured limits, independent of free disk space.
     public let estimatedWorkingHeadroomBytes: Int64
     /// Sum of measured history files and the active maintenance copy.
     public var totalBytes: Int64 {
@@ -45,25 +45,27 @@ public struct HistoryScopeInspection: Equatable, Sendable {
     public let scope: UUID
     /// Current continuity boundary for this scope.
     public let generation: UUID
-    /// Whether scope evidence requires reconciliation before normal history use.
+    /// The durable Suspension flag. Check `pendingRecoveryCount` for unfinished transactions.
     public let isSuspended: Bool
     /// Transactions without a finalized accepted, rejected or cancelled outcome.
     public let pendingRecoveryCount: Int
 }
 
 /// Physical owner of a registered SQLite history store and its independent scopes.
-/// The host chooses and coordinates the location. A writable session holds one
-/// exclusive owner lock; readers may inspect committed records concurrently.
+/// Each scope has its own host and transaction queue. Maintenance coordinates
+/// across every scope in this store. A writable session holds an exclusive owner
+/// lock at the registered path. The host coordinates the database, its journals,
+/// and related domain files during moves and replacement.
 @MainActor public final class HistoryStore {
     @TaskLocal static var deliveringStores: Set<ObjectIdentifier> = []
     #if DEBUG
     @TaskLocal static var failInitialRegistrationSave = false
     #endif
-    /// Canonical registered physical store URL; file coordination remains host-owned.
+    /// Canonical URL of the registered store, including for a read-only inspection.
     public let url: URL
     /// Identity of the host document or app-owned data associated with this store.
     public let workingIdentity: UUID
-    /// Durable physical-store registration identity; an independent copy receives a new one.
+    /// Durable physical-store registration identity. Adopting an independent copy assigns a new one.
     public internal(set) var storeIdentity: UUID
     /// Session access selected at opening and fixed until closure.
     public let access: HistoryStoreAccess
@@ -98,30 +100,37 @@ public struct HistoryScopeInspection: Equatable, Sendable {
         }
     }
 
-    /// Upgrades a closed 0.2.0 history, then retires its original files to a sibling
-    /// directory named by appending ".retired" to the source filename. A retry with the
-    /// same URLs and identity completes an interrupted handoff. Coordinate the document
-    /// and both paths, and verify host receipts through the usual document session open.
+    /// Upgrades a closed 0.2.0 history at a distinct destination. The conversion
+    /// preserves the History Scope, generation, and Command identities and verifies
+    /// the original bytes before retiring them to a sibling directory named by
+    /// appending `.retired` to the source filename.
+    ///
+    /// Coordinate the document and both paths throughout the handoff. An error can
+    /// leave a valid destination with retirement still pending. Retry with the same
+    /// URLs and working identity to finish retirement. Then open the document through
+    /// the usual session API to validate the matching host receipts.
     public static func migrate(from source: URL, to destination: URL, workingIdentity: UUID) async throws {
         try await migrate(from: source, to: destination, workingIdentity: workingIdentity, checkpoint: { _ in })
     }
 
-    /// Opens a physical store without substituting an empty database for missing history.
+    /// Opens a physical store. Creation requires an explicit mode and unused database path.
     /// Existing stores are validated on an isolated copy before writable loading.
-    /// Read-only sessions inspect a snapshot and never change the original database,
-    /// sidecars or owner file. Reopen to inspect newer commits. The published V1
-    /// format reports `migrationRequired`. Call `migrate(from:to:workingIdentity:)`
-    /// to authorize its upgrade. Quiesce other writers and coordinate file replacement
-    /// while opening captures the database and its journals.
+    ///
+    /// Read-only access captures a committed snapshot without modifying the original
+    /// database, journals, or owner file. Reopen to inspect newer commits. If the files
+    /// change during capture, opening can fail with `.busy`. Coordinate external writers
+    /// and file replacement while opening captures the database and its journals.
+    /// The published V1 format reports `.migrationRequired`. Upgrade it explicitly with
+    /// ``migrate(from:to:workingIdentity:)``.
     /// - Parameters:
-    ///   - requestedURL: Host-coordinated file location; no fallback store is created.
+    ///   - requestedURL: Host-coordinated file location.
     ///   - workingIdentity: Stable identity of the corresponding host data.
     ///   - mode: Explicit creation, existing open, or adoption of an independent copy.
     ///   - access: Writable ownership or inspection without command delivery.
     ///   - limits: Per-store bounds inherited by its scopes.
     /// - Returns: An open session that the host must explicitly close.
     /// - Throws: Invalid bounds, identity or owner conflict, missing/corrupt history,
-    ///   unavailable storage or incompatible model. Existing data is not reset.
+    ///   unavailable storage or incompatible model. A failure preserves existing history.
     public static func open(at requestedURL: URL, workingIdentity: UUID,
                             mode: HistoryOpenMode, access: HistoryStoreAccess = .readWrite,
                             limits: HistoryLimits = HistoryLimits()) async throws -> HistoryStore {
@@ -155,8 +164,8 @@ public struct HistoryScopeInspection: Equatable, Sendable {
         var openedStore: HistoryStore?
         do {
             if opening.mode != .create {
-                // A transferred file may have no local lease. Validate its identity and the host's
-                // receipts before creating one, then check that the validated source is still here.
+                // A transferred file may arrive without an owner file. Validate the snapshot before
+                // creating one, then compare the original stamps under the acquired writer lock.
                 let before = access == .readWrite && descriptor < 0 ? try openingArtifactStamps(at: url) : nil
                 let inspection = try await makeValidatedInspection(at: url, opening: opening,
                                                                    validate: validateInspection)
@@ -175,6 +184,7 @@ public struct HistoryScopeInspection: Equatable, Sendable {
                                      storeIdentity: UUID(), access: access, limits: opening.limits,
                                      database: database, lockDescriptor: descriptor)
             openedStore = store
+            // From here, the store owns the descriptor, including during failed registration cleanup.
             owned = false
             try store.register(mode: opening.mode)
             return store
@@ -197,8 +207,9 @@ public struct HistoryScopeInspection: Equatable, Sendable {
         !value.contains("/") && !value.contains("\\") && !value.contains("\0")
     }
 
-    /// Stable Application Support placement for an app-owned history database.
-    /// A host without an application identity supplies an explicit namespace.
+    /// Returns an app-owned history path under Application Support.
+    /// Both names must be single path components. Supply `namespace` when the host
+    /// has no application bundle identifier. Opening in create mode makes the directory.
     public static func applicationSupportURL(storeName: String, namespace: String? = nil) throws -> URL {
         let identity = namespace ?? Bundle.main.bundleIdentifier
         guard let identity, safePathComponent(identity), safePathComponent(storeName) else {
@@ -214,7 +225,8 @@ public struct HistoryScopeInspection: Equatable, Sendable {
 }
 
 extension HistoryStore {
-    /// Registers or reopens one scope. Each scope has its own host and ordered queue.
+    /// Registers or reopens one scope for mutation. A scope can have one live engine
+    /// in this store. Opening may consult `host` to resolve durable recovery evidence.
     public func openScope(_ scope: UUID, mode: HistoryScopeOpenMode,
                           host: any HistoryHost) async throws -> HistoryEngine {
         try activity.requireMutationAdmission(in: self)
@@ -223,6 +235,7 @@ extension HistoryStore {
         }
         let engine = HistoryEngine(store: self, scope: scope, limits: limits, host: host)
         do {
+            // Reserve ownership before reconciliation can suspend in the host.
             engines[scope] = engine
             try await engine.transaction.open(mode: mode)
             return engine
@@ -233,7 +246,9 @@ extension HistoryStore {
         }
     }
 
-    /// Reads committed group metadata from a reader session without a host adapter.
+    /// Reads accepted group metadata in ascending sequence order, without a host adapter.
+    /// Pass the last entry's sequence to `after:` for the next page. An omitted
+    /// sequence starts the first page. Read-only sessions page through their opening snapshot.
     public func historyPage(scope: UUID, after sequence: Int64? = nil,
                             limit: Int) throws -> [HistoryEntry] {
         guard !closed else {
@@ -253,8 +268,10 @@ extension HistoryStore {
         return try inspectRecords(in: scope)
     }
 
-    /// Measures SQLite's database and live sidecars. Payloads and recovery rows
-    /// reside in these files; host-owned referenced resources are excluded.
+    /// Measures SQLite's database, write-ahead log, and shared-memory sidecar.
+    /// Host-owned referenced resources are outside this measurement.
+    /// For a read-only session, this measures the original store at ``url`` at the
+    /// time of the call. Unavailable sizes are reported as zero.
     public func physicalFootprint() -> HistoryStoreFootprint {
         let manager = FileManager.default
         func size(_ path: String) -> Int64 {
@@ -270,6 +287,7 @@ extension HistoryStore {
 
     func noteWriteFailure() {
         guard !writeFailed else { return }
+        // Every scope shares the failed write path. Refresh each scope's availability.
         writeFailed = true
         for engine in engines.values {
             engine.transaction.updateSnapshot()
@@ -278,7 +296,8 @@ extension HistoryStore {
 
     /// Gives the host a coherent closed SQLite copy while admission is stopped
     /// across every scope. The host captures matching domain state and resources
-    /// in `capture` before the boundary is released.
+    /// in `capture` before the boundary is released. The callback cannot mutate or
+    /// close this store. An independent working copy requires separate adoption.
     /// - Parameters:
     ///   - destination: A new file path; an existing file is never replaced.
     ///   - capture: Host capture performed while all store admissions remain fenced.
@@ -305,6 +324,8 @@ extension HistoryStore {
     }
 
     /// Stops all scope admission, waits for delivered work, then releases the owner.
+    /// If closing fails, retain the store and retry closure. The lock is released
+    /// after the database coordinator closes successfully.
     public func close() async throws {
         guard !closed else { return }
         try activity.requireClosureAdmission(in: self)

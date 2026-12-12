@@ -36,6 +36,9 @@ extension HistoryTransactionCoordinator {
         let row = try history.scopeRecord()
         let enabled = mode == .on
         guard row.recordingEnabled != enabled else { return nil }
+        // Turning recording off alone leaves the previous position intact. Only an accepted
+        // edit during that interval advances the floor and breaks the chain back to earlier
+        // edits.
         let hadOffAction = row.offStartSequence > 0 &&
             row.undoFloorSequence >= row.offStartSequence
         var baselineID: UUID?
@@ -64,6 +67,8 @@ extension HistoryTransactionCoordinator {
             baselineID = id
         }
         if enabled {
+            // Release transient references in the same save as the new checkpoint. A failed
+            // transition must leave the previous protections in force.
             try releaseSessionReferences(save: false)
         }
         row.positionTracked = false

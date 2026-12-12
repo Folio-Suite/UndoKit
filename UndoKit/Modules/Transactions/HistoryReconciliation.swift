@@ -5,6 +5,8 @@ import CoreData
 import Foundation
 
 extension HistoryTransactionCoordinator {
+    // Recover from the last durable stage. A saved decision can be finalized locally. If
+    // delivery may have begun without a saved decision, only the host can say what happened.
     func reconcile(_ transaction: HistoryOperationRecord) async -> HistoryResult {
         switch transaction.stage ?? "" {
         case "accepted":
@@ -25,6 +27,8 @@ extension HistoryTransactionCoordinator {
                         underlyingDescription: transaction.failureDescription))
             }
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
+        // The writer saves deliveryStarted before invoking the host. Failure to save
+        // cancellation leaves the preparation visible to the next pending scan.
         case "prepared":
             transaction.stage = "cancelled"
             transaction.discardExecutionMaterial()
@@ -65,6 +69,8 @@ extension HistoryTransactionCoordinator {
     func reconcileOnOpen() async {
         do {
             for row in try history.records.pendingOperations() { _ = await reconcile(row) }
+            // Handling a row may itself fail to save. Check the store again before allowing
+            // new work, even if every row had a recoverable stage.
             let remaining = try history.records.pendingOperations()
             if remaining.isEmpty { try unsuspend() }
         } catch { suspend() }

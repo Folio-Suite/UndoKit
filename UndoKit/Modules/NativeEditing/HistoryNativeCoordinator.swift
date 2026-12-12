@@ -27,9 +27,11 @@ import Foundation
         let adapter: any HistoryNativePlatformAdapter
     }
     unowned let session: HistorySession
+    // Recovery blocks admission even before a presentation binds the fields that own these journals.
     var unboundJournals: Set<String> = []
     var fields: [String: HistoryNativeFieldState] = [:]
     var adapters: [UUID: WeakAdapter] = [:]
+    // The transaction pins its adapter until settlement or capture on detach.
     var transaction: Transaction?
     var settled: [UUID: HistoryResult] = [:]
     var unknown = false
@@ -61,6 +63,7 @@ import Foundation
         }
         let directory = journalDirectory(configuration)
         let name = field.id.utf8.map { String(format: "%02x", $0) }.joined() + ".json"
+        // The host read can suspend while closure or generation retirement runs.
         let epoch = session.epoch
         let snapshot = try await field.read()
         guard session.epoch == epoch, session.engine?.snapshot.generation == generation,
@@ -68,7 +71,7 @@ import Foundation
         else { throw failure(.identityConflict) }
         let state = HistoryNativeFieldState(
             field, snapshot: snapshot, journalURL: directory.appendingPathComponent(name))
-        // Recheck after actor-correct host reading suspends.
+        // A second presentation can bind the same field while its host read is suspended.
         if let existing = fields[field.id] {
             guard existing.matches(field) else { throw failure(.identityConflict) }
             return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
@@ -89,7 +92,7 @@ import Foundation
         guard !closing, !unknown, adapters[attachment]?.value?.available == true,
             let store = session.engine?.store, !store.maintenance, !store.closing, !store.closed
         else { return false }
-        // A reservation must not strand existing marked input behind its own barrier.
+        // Existing marked input can finish while the durable reservation waits for it.
         if let transaction, transaction.attachment == attachment, transaction.control == control,
             fields[transaction.field]?.composing == true,
             fields[transaction.field]?.requiresExplicitDecision == false, composing {
@@ -106,6 +109,8 @@ import Foundation
             state.compatible
         else { return false }
         if let previous = transaction, state.rejected, settled[previous.id] != nil {
+            // A new editing attempt needs a new prerequisite identity. Otherwise a queue slot
+            // could reuse the previous attempt’s recorded rejection.
             settled.removeAll()
             transaction = Transaction(
                 id: UUID(), attachment: previous.attachment, control: previous.control,
@@ -176,6 +181,7 @@ import Foundation
     }
     func publish(status: HistorySessionStatus) { refreshAvailability() }
     func refreshAvailability() {
+        // Session publication can synchronously return here through the admission participant.
         guard !publishing else { return }
         publishing = true
         defer { publishing = false }
@@ -192,15 +198,15 @@ import Foundation
         if let transaction, transaction.attachment == attachment {
             let state: HistoryNativeFieldState?
             do { state = try captureValues(transaction) } catch {
-                // An unexplained value cannot replace exact prepared intent on detachment.
+                // Preserve exact prepared intent if the control reports an unexplained value.
                 block(error)
                 return
             }
             state?.requiresDecision = true
             state?.liveRejectionEditable = false
             do { if let state { try persist(state) } } catch { block(error) }
-            // The session retains captured values even when journaling is blocked.
-            // Unexplained callbacks remain in its separate facade, never this known live stack.
+            // The session retains captured values in memory if the journal write fails.
+            // Retiring the known live stack leaves unexplained registrations in the session facade.
             retire(transaction)
         }
         adapter.detach()
@@ -228,6 +234,8 @@ import Foundation
         try state.persist(configuration: configuration, generation: generation)
     }
     func refresh(_ state: HistoryNativeFieldState) async throws {
+        // Keep recovery evidence until the authoritative read succeeds. A removal failure
+        // also blocks publication so a stale journal cannot silently reappear on reopen.
         let authoritative = try await state.declaration.read()
         try state.removeJournal()
         state.base = authoritative
@@ -242,6 +250,7 @@ import Foundation
         }
     }
     func retire(_ transaction: Transaction) {
+        // A late completion can release only the matching transaction’s native stack.
         guard self.transaction?.id == transaction.id else { return }
         transaction.adapter.retire(transaction: transaction.id)
         self.transaction = nil
@@ -278,6 +287,8 @@ import Foundation
     override var redoActionName: String { canRedo ? owner?.session.nativeActionNames.redo ?? "" : "" }
     override func undo() { owner?.requestNativeUndo(true) }
     override func redo() { owner?.requestNativeUndo(false) }
+    // The facade keeps unfamiliar callback graphs for host reconciliation.
+    // Actual invocation routes through the durable queue.
     override func __registerUndoWithTarget(_ target: Any, handler: @escaping @MainActor @Sendable (Any) -> Void) {
         super.__registerUndoWithTarget(target, handler: handler)
         owner?.nativeRegistrationObserved()

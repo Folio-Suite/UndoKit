@@ -7,10 +7,12 @@ SPDX-License-Identifier: MIT
 
 ## Supported versions
 
-UndoKit is under active development. Support is best effort for the latest
-published preview, with upgrade guidance for older previews. There is no response
-time guarantee or routine backport commitment. This support policy does not weaken
-the separately documented forward persisted-history continuity promise.
+Security fixes target the latest stable release on a best-effort basis. Until
+the first stable release ships, fixes target the latest published beta. For
+older versions, maintainers provide upgrade guidance as practical. See the
+[support policy](docs/support.md) for version coverage, upgrade guidance and
+the separate persisted-history commitment. Response times and backports are
+at maintainer discretion.
 
 ## Reporting a vulnerability
 

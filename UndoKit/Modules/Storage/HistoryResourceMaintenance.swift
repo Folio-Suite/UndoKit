@@ -13,35 +13,10 @@ extension HistoryStore {
               cursor == nil || cursor?.storeID == retentionStore else {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
         }
-        guard let resourceEntityName = HistoryResourceRecord.fetchRequest().entityName else {
-            throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
+        let rows = try Self.withDatabaseErrors {
+            try database.resourceCounts(in: retentionStore, after: cursor.map { ($0.objectKey, $0.versionKey) },
+                                        limit: limit)
         }
-        let request = NSFetchRequest<NSDictionary>(entityName: resourceEntityName)
-        var clauses = ["\(#keyPath(HistoryResourceRecord.storeID)) == %@"]
-        var values: [Any] = [retentionStore.uuidString]
-        if let cursor {
-            clauses.append(
-                "(\(#keyPath(HistoryResourceRecord.objectKey)) > %@ OR " +
-                "(\(#keyPath(HistoryResourceRecord.objectKey)) == %@ AND " +
-                "\(#keyPath(HistoryResourceRecord.versionKey)) > %@))"
-            )
-            values += [cursor.objectKey, cursor.objectKey, cursor.versionKey ?? ""]
-        }
-        request.predicate = NSPredicate(format: clauses.joined(separator: " AND "), argumentArray: values)
-        request.resultType = .dictionaryResultType
-        let keys = [#keyPath(HistoryResourceRecord.objectKey), #keyPath(HistoryResourceRecord.versionKey)]
-        let count = NSExpressionDescription()
-        count.name = "referenceCount"
-        count.expression = NSExpression(forFunction: "count:", arguments: [NSExpression(forKeyPath: keys[0])])
-        count.expressionResultType = .integer64AttributeType
-        request.propertiesToGroupBy = keys
-        request.propertiesToFetch = [keys[0], keys[1], count]
-        request.sortDescriptors = [
-            NSSortDescriptor(key: #keyPath(HistoryResourceRecord.objectKey), ascending: true),
-            NSSortDescriptor(key: #keyPath(HistoryResourceRecord.versionKey), ascending: true),
-        ]
-        request.fetchLimit = limit + 1
-        let rows = try context.fetch(request)
         let pageRows = rows.prefix(limit)
         let objects = try pageRows.map { row -> HistoryRequiredObject in
             let objectKey = row[#keyPath(HistoryResourceRecord.objectKey)] as? String ?? ""

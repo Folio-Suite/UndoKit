@@ -36,11 +36,9 @@ extension HistoryStore {
     #endif
     static func acquireOwner(at url: URL, mode: HistoryOpenMode, access: HistoryStoreAccess,
                              createIfMissing: Bool = true) throws -> Int32 {
-        do {
-            return try StoreFiles.acquireOwner(at: url, writable: access == .readWrite,
-                                               creatingStore: mode == .create, createIfMissing: createIfMissing)
-        } catch {
-            throw error.historyFailure
+        try withFileErrors {
+            try StoreFiles.acquireOwner(at: url, writable: access == .readWrite,
+                                        creatingStore: mode == .create, createIfMissing: createIfMissing)
         }
     }
 
@@ -61,10 +59,8 @@ extension HistoryStore {
             }
             try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         case .existing, .independentCopy:
-            do {
+            try withFileErrors {
                 try StoreFiles.validateExistingDatabase(at: url)
-            } catch {
-                throw error.historyFailure
             }
             if case .independentCopy = mode, access != .readWrite {
                 throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
@@ -117,18 +113,16 @@ extension HistoryStore {
     }
 
     static func openingArtifactStamps(at url: URL) throws -> [String: StoreFiles.ArtifactStamp] {
-        do {
-            return try StoreFiles.artifactStamps(at: url)
-        } catch {
-            throw error.historyFailure
+        try withFileErrors {
+            try StoreFiles.artifactStamps(at: url)
         }
     }
 
-    static func makeOpeningSnapshot(at url: URL) throws -> URL {
+    private static func withFileErrors<Value>(_ operation: () throws -> Value) throws -> Value {
         do {
-            return try StoreFiles.makeOpeningSnapshot(at: url)
-        } catch {
-            throw error.historyFailure
+            return try operation()
+        } catch let failure as StoreFiles.Failure {
+            throw failure.historyFailure
         }
     }
 
@@ -136,13 +130,13 @@ extension HistoryStore {
         at url: URL, opening: Opening,
         validate: @MainActor (HistoryStore) throws -> Void
     ) async throws -> HistoryStore {
-        let directory = try makeOpeningSnapshot(at: url)
+        let snapshot = try withFileErrors { try StoreFiles.makeOpeningSnapshot(at: url) }
         do {
-            let database = try openDatabase(at: directory.appendingPathComponent("History.sqlite"), readOnly: true)
+            let database = try openDatabase(at: snapshot.database, readOnly: true)
             let inspection = HistoryStore(url: url, workingIdentity: opening.workingIdentity,
                 storeIdentity: UUID(), access: .readOnly, limits: opening.limits,
                 database: database, lockDescriptor: -1)
-            inspection.inspectionDirectory = directory
+            inspection.inspectionDirectory = snapshot.directory
             do {
                 try inspection.validateRegistration(mode: opening.mode)
                 try validate(inspection)
@@ -152,7 +146,7 @@ extension HistoryStore {
             }
             return inspection
         } catch {
-            try? FileManager.default.removeItem(at: directory)
+            try? FileManager.default.removeItem(at: snapshot.directory)
             throw error
         }
     }

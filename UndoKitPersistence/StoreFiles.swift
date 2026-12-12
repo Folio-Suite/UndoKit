@@ -102,10 +102,15 @@ package enum StoreFiles {
         return stamps
     }
 
+    package struct OpeningSnapshot {
+        package let directory: URL
+        package let database: URL
+    }
+
     /// Copy data and journals without copying shared-memory locks. Capture is synchronous
     /// so callers can exclude their own writes. If another writer can modify the source,
     /// reject a snapshot when an artifact changes identity, size or times during capture.
-    package static func makeOpeningSnapshot(at url: URL) throws(Failure) -> URL {
+    package static func makeOpeningSnapshot(at url: URL) throws(Failure) -> OpeningSnapshot {
         let manager = FileManager.default
         let directory = manager.temporaryDirectory.appendingPathComponent("UndoKit-inspection-\(UUID())")
         do {
@@ -136,7 +141,7 @@ package enum StoreFiles {
                     }
                 }
             }
-            return directory
+            return OpeningSnapshot(directory: directory, database: destination)
         } catch {
             try? manager.removeItem(at: directory)
             if let failure = error as? Failure { throw failure }

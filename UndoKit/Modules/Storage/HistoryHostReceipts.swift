@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 the Folio Project
 // SPDX-License-Identifier: MIT
 
-import CoreData
 import Foundation
 
 extension HistoryStore {
@@ -18,31 +17,12 @@ extension HistoryStore {
 
         // Read identities only. Retired receipts cover both pruned and recording-off commands.
         // A delivered command may already be in the document while its history save is pending.
-        for record in [HistoryOperationRecord.self, HistoryRetiredCommandRecord.self] as [NSManagedObject.Type] {
-            let request = NSFetchRequest<NSDictionary>(entityName: NSStringFromClass(record))
-            let command = #keyPath(HistoryOperationRecord.commandID)
-            let sequence = #keyPath(HistoryOperationRecord.sequence)
-            let stage = #keyPath(HistoryOperationRecord.stage)
-            request.resultType = .dictionaryResultType
-            request.propertiesToFetch = [command, sequence]
-            let inScope = NSPredicate(format: "%K == %@ AND %K == %@",
-                                      #keyPath(HistoryOperationRecord.scopeKey), scope.uuidString,
-                                      #keyPath(HistoryOperationRecord.generationID), generation.uuidString)
-            request.predicate = inScope
-            if record == HistoryOperationRecord.self {
-                request.propertiesToFetch?.append(stage)
-                let stages = ["accepted", "acceptancePending", "deliveryStarted", "unresolved"]
-                let delivered = NSPredicate(format: "%K IN %@", stage, stages)
-                request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [inScope, delivered])
-            }
-            for row in try context.fetch(request) {
-                guard let id = row[command] as? String, let commandID = UUID(uuidString: id),
-                      let order = row[sequence] as? Int64 else { throw mismatch }
-                let token = HistoryToken(scope: scope, generation: generation, sequence: order, command: commandID)
-                let present = unaccounted.remove(token) != nil
-                let state = row[stage] as? String
-                guard present || state == "deliveryStarted" || state == "unresolved" else { throw mismatch }
-            }
+        let stages = ["accepted", "acceptancePending", "deliveryStarted", "unresolved"]
+        try database.visitReceipts(in: scope, generation: generation, stages: stages) { id, order, state in
+            guard let id, let commandID = UUID(uuidString: id), let order else { throw mismatch }
+            let token = HistoryToken(scope: scope, generation: generation, sequence: order, command: commandID)
+            let present = unaccounted.remove(token) != nil
+            guard present || state == "deliveryStarted" || state == "unresolved" else { throw mismatch }
         }
         guard unaccounted.isEmpty else { throw mismatch }
     }

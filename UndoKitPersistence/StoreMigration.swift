@@ -86,13 +86,13 @@ import Foundation
         let receipt = try MigrationProvenance(source: input, destination: output)
         let manager = FileManager.default
         let snapshot = try StoreFiles.makeOpeningSnapshot(at: input)
-        defer { try? manager.removeItem(at: snapshot) }
+        defer { try? manager.removeItem(at: snapshot.directory) }
         let staging = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                       appropriateFor: output, create: true)
         defer { try? manager.removeItem(at: staging) }
         let converted = staging.appendingPathComponent("History.sqlite")
         try Task.checkCancellation()
-        try convert(snapshot.appendingPathComponent("History.sqlite"), converted, JSONEncoder().encode(receipt))
+        try convert(snapshot.database, converted, JSONEncoder().encode(receipt))
         guard try await provenance(at: converted, reading: readProvenance) == receipt,
               try StoreFiles.artifactURLs(at: converted).dropFirst().allSatisfy({ try itemType(at: $0) == nil })
         else { throw Failure.conflict }

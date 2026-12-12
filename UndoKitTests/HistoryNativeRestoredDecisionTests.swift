@@ -75,6 +75,7 @@ import XCTest
         await fixture.close()
     }
 
+    // Remount the same draft in a fresh editor. It still needs the explicit decision required after recovery.
     func testDetachedRejectedDraftCannotAcquireLiveEditingProvenanceByRemounting() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let (original, editor) = try await fixture.adapter()
@@ -100,12 +101,14 @@ import XCTest
 
     func testLateRejectionCannotGrantEditingToAReplacementPresentation() async throws {
         let fixture = try await NativeFieldTestFixture.open()
+        addTeardownBlock { await fixture.close() }
         let (original, editor) = try await fixture.adapter()
         try editor.change("rejected after detach")
         fixture.host.rejectNext = true
-        fixture.host.delayed = true
+        let paused = fixture.host.pauseDelivery()
+        defer { fixture.host.resume() }
         let commit = Task { await original.commit() }
-        await fixture.host.waitUntilDelivery()
+        guard await waitForHistoryTestSignal(paused) else { return }
         original.disconnect()
         let (replacement, adapter) = try await fixture.adapter()
         fixture.host.resume()
@@ -124,7 +127,6 @@ import XCTest
         XCTAssertEqual(fixture.host.state.revision, 1)
         XCTAssertEqual(fixture.host.state.receipts.count, 2)
         replacement.disconnect()
-        await fixture.close()
     }
 
     private func assertUnexecuted(

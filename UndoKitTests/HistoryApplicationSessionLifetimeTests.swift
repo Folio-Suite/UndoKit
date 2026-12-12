@@ -18,13 +18,13 @@ extension HistoryApplicationSessionTests {
                 HistorySessionSetup(configuration: applicationConfig(directory), operations: [operation.erased])
             }
         }
-        while lease.openingWaiter == nil { await Task.yield() }
+        await waitForHistoryTestState("host opening") { lease.openingWaiter != nil }
         let session = try XCTUnwrap(owners.session(for: directory))
         final class Owner { var phases: [HistorySessionPhase] = [] }
         let observer = Owner()
         let attachment = try session.attach(owner: observer, statusDidChange: { $0.phases.append($1.phase) })
         let closing = Task { @MainActor in await session.close() }
-        while session.status.phase != .closing { await Task.yield() }
+        await waitForHistoryTestState("session closure to begin") { session.status.phase == .closing }
         lease.finishOpening()
         _ = await opening.value
         await closing.value
@@ -34,6 +34,7 @@ extension HistoryApplicationSessionTests {
         attachment.disconnect()
     }
 
+    // The host must return before the queue can drain. Waiting for that same queue here would deadlock.
     func testHostCallbackCannotAwaitItsOwnSubmissionOrCloseItsOwner() async throws {
         let directory = try sessionTestDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

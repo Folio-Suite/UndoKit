@@ -3,6 +3,7 @@
 
 import DurableNotesCore
 import Foundation
+import UndoKit
 import XCTest
 
 @MainActor final class NotesSessionTests: XCTestCase {
@@ -128,9 +129,12 @@ import XCTest
         try FileManager.default.removeItem(at: host)
         do {
             let unexpected = try await NotesSession.open(at: root)
-            try await unexpected.close()
             XCTFail("Missing authoritative host file was replaced")
-        } catch { }
+            try? await unexpected.close()
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure.cause, .missingHistory)
+            XCTAssertEqual(failure.stage, .admission)
+        }
         XCTAssertFalse(FileManager.default.fileExists(atPath: host.path))
         XCTAssertEqual(try Data(contentsOf: history), original)
     }
@@ -143,9 +147,12 @@ import XCTest
         let before = try Data(contentsOf: root.appendingPathComponent("Note.json"))
         do {
             let unexpected = try await NotesSession.open(at: root)
-            try await unexpected.close()
             XCTFail("A second writer acquired the document")
-        } catch { }
+            try? await unexpected.close()
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure.cause, .busy)
+            XCTAssertEqual(failure.stage, .admission)
+        }
         XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("Note.json")), before)
         XCTAssertTrue(owner.history.snapshot.canUndo)
         try await owner.close()
@@ -166,9 +173,12 @@ import XCTest
         try FileManager.default.moveItem(at: root, to: unavailable)
         do {
             let replacement = try await NotesSession.openExisting(at: root)
-            try await replacement.close()
             XCTFail("Unavailable storage was replaced")
-        } catch { }
+            try? await replacement.close()
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure.cause, .missingHistory)
+            XCTAssertEqual(failure.stage, .admission)
+        }
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
         try FileManager.default.moveItem(at: unavailable, to: root)
         let reopened = try await NotesSession.openExisting(at: root)

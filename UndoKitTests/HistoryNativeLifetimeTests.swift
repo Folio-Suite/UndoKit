@@ -28,13 +28,15 @@ import AppKit
     }
     func testUnknownRegistrationArrivingWhileDeliveryDrainsBlocksClosureAndPreservesGraph() async throws {
         let fixture = try await NativeFieldTestFixture.open()
+        addTeardownBlock { await fixture.close() }
         let (attachment, adapter) = try await fixture.adapter()
         try adapter.change("once")
-        fixture.host.delayed = true
+        let paused = fixture.host.pauseDelivery()
+        defer { fixture.host.resume() }
         let submission = Task { await attachment.commit() }
-        await fixture.host.waitUntilDelivery()
+        guard await waitForHistoryTestSignal(paused) else { return }
         let closing = Task { await fixture.session.close() }
-        await Task.yield()
+        await waitForHistoryTestState("session closure to begin") { fixture.session.status.phase == .closing }
         var target: NSObject? = NSObject()
         weak let graph = target
         fixture.session.nativeCoordinator.undoManager.registerUndo(withTarget: target!) { [kept = target!] _ in _ = kept
@@ -51,7 +53,6 @@ import AppKit
         XCTAssertTrue(fixture.host.closed)
         XCTAssertNil(graph)
         attachment.disconnect()
-        await fixture.close()
     }
     func testUnknownRegistrationArrivingDuringHostCloseCannotCertifyCompleteClosure() async throws {
         let fixture = try await NativeFieldTestFixture.open()
@@ -76,6 +77,7 @@ import AppKit
         attachment.disconnect()
         await fixture.close()
     }
+    // A late completion from an earlier edit must leave the next edit’s native Undo registrations intact.
     func testStaleSettlementIdentityCannotRetireNewerNativeStack() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await fixture.adapter()

@@ -139,6 +139,13 @@ import XCTest
         let reader = try await HistoryStore.open(at: url, workingIdentity: identity, mode: .existing, access: .readOnly)
         XCTAssertEqual(try reader.historyPage(scope: scope, limit: 10).count, 1)
         try await writer.close()
+        // Release the writer first so contention cannot explain the refusal.
+        do {
+            _ = try await reader.openScope(scope, mode: .existing, host: host)
+            XCTFail("A read-only snapshot admitted an editing scope")
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure, HistoryFailure(.busy, stage: .admission, disposition: .usable))
+        }
         XCTAssertEqual(try reader.historyPage(scope: scope, limit: 10).count, 1)
         try await reader.close()
     }
@@ -301,26 +308,30 @@ extension HistoryStoreLifecycleTests {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try await HistoryStore.open(at: directory.appendingPathComponent("History.sqlite"),
-                                                workingIdentity: UUID(), mode: .create)
+                                                workingIdentity: UUID(), mode: .create,
+                                                limits: HistoryLimits(maxQueueDepth: 1))
         let firstHost = try CounterHost(url: directory.appendingPathComponent("one.json"))
         let secondHost = try CounterHost(url: directory.appendingPathComponent("two.json"))
-        firstHost.pauseBeforeSave = true
-        secondHost.pauseBeforeSave = true
+        let firstPaused = firstHost.pauseNextDelivery()
+        let secondPaused = secondHost.pauseNextDelivery()
+        defer { firstHost.resumeDelivery(); secondHost.resumeDelivery() }
         let first = try await store.openScope(UUID(), mode: .create, host: firstHost)
         let second = try await store.openScope(UUID(), mode: .create, host: secondHost)
         let activeFirst = Task { await first.submit(HistoryCommand(
             fingerprint: Data("one".utf8), payload: payload(1))) }
         let activeSecond = Task { await second.submit(HistoryCommand(
             fingerprint: Data("two".utf8), payload: payload(2))) }
-        for _ in 0..<100 where firstHost.deliveries == 0 || secondHost.deliveries == 0 { await Task.yield() }
-        let queuedFirst = Task { await first.submit(HistoryCommand(
-            fingerprint: Data("late one".utf8), payload: payload(3))) }
-        let queuedSecond = Task { await second.submit(HistoryCommand(
-            fingerprint: Data("late two".utf8), payload: payload(4))) }
-        await Task.yield()
+        // Both scopes must have a waiting command before closing the shared store.
+        guard await waitForHistoryTestSignal(firstPaused), await waitForHistoryTestSignal(secondPaused),
+              let queuedFirst = await admitWaitingCommand(capacity: HistoryResult.failure, submit: {
+                  await first.submit(HistoryCommand(fingerprint: Data("late one".utf8), payload: payload(3)))
+              }),
+              let queuedSecond = await admitWaitingCommand(capacity: HistoryResult.failure, submit: {
+                  await second.submit(HistoryCommand(fingerprint: Data("late two".utf8), payload: payload(4)))
+              }) else { return }
         let close = Task { try await store.close() }
-        let firstQueuedResult = await queuedFirst.value
-        let secondQueuedResult = await queuedSecond.value
+        let firstQueuedResult = await queuedFirst.result()
+        let secondQueuedResult = await queuedSecond.result()
         var closingSnapshots: [HistorySnapshot] = []
         first.snapshotDidChange = { closingSnapshots.append($0) }
         second.snapshotDidChange = { closingSnapshots.append($0) }
@@ -332,13 +343,9 @@ extension HistoryStoreLifecycleTests {
             XCTFail("Delivered work was lost")
             return
         }
-        guard case .failure(let firstFailure) = firstQueuedResult,
-              case .failure(let secondFailure) = secondQueuedResult else {
-            XCTFail("Queued work was delivered after store closure began")
-            return
-        }
-        XCTAssertEqual(firstFailure.stage, .admission)
-        XCTAssertEqual(secondFailure.stage, .admission)
+        let refused = HistoryResult.failure(HistoryFailure(.busy, stage: .admission, disposition: .usable))
+        XCTAssertEqual(firstQueuedResult, refused)
+        XCTAssertEqual(secondQueuedResult, refused)
         XCTAssertEqual(firstHost.deliveries, 1)
         XCTAssertEqual(secondHost.deliveries, 1)
         XCTAssertFalse(closingSnapshots.contains { $0.canUndo || $0.canRedo })

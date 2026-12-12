@@ -7,6 +7,7 @@ import Foundation
 import XCTest
 
 @MainActor final class NotesSharedTipTests: XCTestCase {
+    // Fork the document, converge on identical values, then submit the same encoded command to both copies.
     func testMatchingFinalReceiptDoesNotHideEarlierForkedReceipts() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -43,8 +44,8 @@ import XCTest
         try remoteBytes.write(to: localNote, options: .atomic)
         do {
             let mixed = try await NotesSession.openExisting(at: local)
-            try await mixed.close()
             XCTFail("Reopened divergent history on the strength of one shared final receipt")
+            try? await mixed.close()
         } catch let failure as HistoryFailure {
             XCTAssertEqual(failure.cause, .identityConflict)
         }

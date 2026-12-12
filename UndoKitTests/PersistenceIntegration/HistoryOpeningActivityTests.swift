@@ -59,7 +59,7 @@ import XCTest
             try await engine.close()
             closeFinished = true
         }
-        while !closeStarted { await Task.yield() }
+        await waitForHistoryTestState("close task to start") { closeStarted }
         XCTAssertFalse(closeFinished)
         recovery.resumeLookup()
         guard case .accepted = await reconciling.value else {
@@ -105,7 +105,7 @@ import XCTest
             try await store.close()
             closeFinished = true
         }
-        while !closeStarted { await Task.yield() }
+        await waitForHistoryTestState("close task to start") { closeStarted }
         XCTAssertFalse(closeFinished, "Close must wait for opening's authoritative outcome lookup")
         try await assertWriterIsExclusivelyOwned(at: url, workingIdentity: working)
         recovery.resumeLookup()
@@ -174,8 +174,8 @@ import XCTest
     private func assertWriterIsExclusivelyOwned(at url: URL, workingIdentity: UUID) async throws {
         do {
             let competitor = try await HistoryStore.open(at: url, workingIdentity: workingIdentity, mode: .existing)
-            try await competitor.close()
             XCTFail("Opening recovery lost exclusive writer ownership")
+            try? await competitor.close()
         } catch let failure as HistoryFailure {
             XCTAssertEqual(failure.cause, .busy)
         }

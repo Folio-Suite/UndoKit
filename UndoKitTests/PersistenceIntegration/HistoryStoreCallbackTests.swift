@@ -63,6 +63,7 @@ extension HistoryStoreLifecycleTests {
         try await store.close()
     }
 
+    // The inner callback still runs inside the outer delivery. Waiting for the outer store would wait on itself.
     func testNestedHostDeliveryCannotCopyOrCloseOuterStore() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

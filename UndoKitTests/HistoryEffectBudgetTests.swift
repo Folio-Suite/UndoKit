@@ -6,6 +6,7 @@ import Foundation
 import XCTest
 
 @MainActor final class HistoryEffectBudgetTests: XCTestCase {
+    // Both members fit separately. Together their ten bytes exceed the eight-byte limit in just one direction.
     func testGroupedEffectsMustFitEachDirectionAndRemainAvailableForReconciliation() async throws {
         for oversizedDirection in [Direction.undo, .redo] {
             let directory = try testDirectory()
@@ -44,6 +45,7 @@ import XCTest
         }
     }
 
+    // Each direction gets the full eight bytes, even though the two directions together use sixteen.
     func testExactDirectionalBudgetsReconcileAndSupportUndoRedoWithRecordingOff() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

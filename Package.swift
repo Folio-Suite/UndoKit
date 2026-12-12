@@ -13,6 +13,8 @@ let package = Package(
         .target(name: "UndoKitPersistence", path: "UndoKitPersistence", resources: [.process("Resources")]),
         .target(name: "ScaleWorkload", dependencies: ["UndoKit"], path: "scripts/scale/Workload"),
         .executableTarget(name: "ScaleProbe", dependencies: ["ScaleWorkload"], path: "scripts/scale/Probe"),
+        .testTarget(name: "UndoKitPersistenceTests", dependencies: ["UndoKitPersistence"],
+                    path: "UndoKitPersistenceTests"),
         .testTarget(name: "UndoKitTests", dependencies: ["UndoKit", "ScaleWorkload"], path: "UndoKitTests",
                     resources: [.copy("Fixtures")])
     ],

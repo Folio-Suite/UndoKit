@@ -25,8 +25,8 @@ import XCTest
         do {
             let mismatched = try await NotesSession.openExisting(at: local)
             _ = await mismatched.undo()
-            try await mismatched.close()
             XCTFail("Opened a remote document with the local fork's history")
+            try? await mismatched.close()
         } catch let failure as HistoryFailure {
             XCTAssertEqual(failure.cause, .identityConflict)
         }
@@ -78,6 +78,7 @@ import XCTest
         try await session.close()
     }
 
+    // An absent receipt after a sync cannot by itself establish whether the other writer applied the edit.
     func testColdReopenRequiresPositiveOutcomeEvidenceForDeliveredToken() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -101,8 +102,8 @@ import XCTest
 
         do {
             let unexpected = try await NotesSession.openExisting(at: local)
-            try await unexpected.close()
             XCTFail("Opened without a receipt for the unresolved token")
+            try? await unexpected.close()
         } catch let failure as HistoryFailure {
             XCTAssertEqual(failure.cause, .unresolved)
         }
@@ -166,8 +167,8 @@ import XCTest
     private func assertIdentityConflict(at url: URL) async throws {
         do {
             let unexpected = try await NotesSession.openExisting(at: url)
-            try await unexpected.close()
             XCTFail("Opened a mismatched document and history")
+            try? await unexpected.close()
         } catch let failure as HistoryFailure {
             XCTAssertEqual(failure.cause, .identityConflict)
         }

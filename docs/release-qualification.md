@@ -83,7 +83,7 @@ environment. Historical prototypes do not qualify current production behavior.
 
 Signing, archive/export/launch, useful symbolication, compiled examples,
 DocC/link/license checks, hosted documentation and exact candidate approval remain
-separate gates. The [macOS interruption tests](../UndoKitTests/HistoryTransactionCrashTests.swift)
+separate gates. The [macOS interruption tests](../UndoKitTests/PersistenceIntegration/HistoryTransactionCrashTests.swift)
 exercise specific process exits during preparation and after host acceptance.
 Record them on the selected revision. Power loss, mobile suspension and other
 interruption points require their own evidence. Publication requires separate

@@ -7,6 +7,7 @@ import Foundation
 import XCTest
 
 @MainActor final class HistoryFamilyMetadataTests: XCTestCase {
+    // A leading byte order mark, combining accent and embedded NUL expose lossy conversions of family identifiers.
     func testPrunedHistoryReopensCheckpointAndPresentationWithExactFamilyBytes() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

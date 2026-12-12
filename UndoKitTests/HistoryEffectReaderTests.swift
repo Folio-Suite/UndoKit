@@ -44,6 +44,7 @@ extension HistoryApplicationSessionTests {
         XCTAssertEqual(deliveries, [3, -3, 3])
     }
 
+    // The first Undo exposes a command whose reader is missing. The available Redo still has its reader.
     func testUndoExposingOlderFamilyRechecksTheNewHead() async throws {
         let directory = try sessionTestDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -135,6 +135,65 @@ Note semantics and receipts, while `HistorySession` and the binding own
 admission, journaling, settlement, callback cleanup and recovery. A pending accepted outcome retains its original scope. This sample
 does not redirect a transaction to whichever window is currently focused.
 
+## Live editor and document Undo/Redo
+
+In a fresh AppKit fixture, focus the body, type `Alpha`, and choose **Edit >
+Undo**. The editor returns to its blank baseline and **Redo** becomes available.
+Choose **Redo** to restore `Alpha`. The application and receipt counts stay at
+zero. Now choose **Commit typing**. Both counts become one and the next Undo
+reverses the complete accepted editing transaction. Choose **Close / reopen**
+after that Undo. The document still offers Redo for `Alpha` from the persisted
+position. The [AppKit check](Sources/DurableNotesApp/NativeChecks.swift) drives
+these routes through real controls. See the [UIKit](UIKit/README.md) and
+[SwiftUI](SwiftUI/README.md) variants for the focused editor and toolbar routes.
+
+Read `canUndo`, `canRedo`, and the action names from the same `UndoManager` you
+will invoke. In the body editor use `bodyEditor.undoManager`. The presentation
+uses `binding.undoManager` for focus-aware menu or toolbar routing, which can
+also select the scratch editor. `session.status` reports shared readiness,
+recovery and combined editor and transaction flags. With a fresh blank
+document, local Redo can set `session.status.canRedo` while
+`session.snapshot.canRedo` remains false.
+
+`session.snapshot` describes transaction-level eligibility before any current
+draft settles. In this sample with recording on, it reflects the committed
+document group. An explicit `await session.undo()` can first accept an
+uncommitted edit and then reverse it, even when `snapshot.canUndo` was false.
+Similarly, settling an edit can end an earlier Redo path before a requested
+document Redo runs. Use `session.status` for readiness and draft decisions.
+Treat the returned `HistorySubmissionResult` as authoritative for that request.
+Choose `await binding.commit()` when the user explicitly asks to save the draft
+as one group. Use `await binding.undoDocument()` or `await binding.redoDocument()`
+when the user intends the settle-then-invert behavior.
+
+### Naming accepted groups
+
+`NotesDocumentLease` writes stable presentation metadata in the
+`durable-notes.action` family. A host can resolve it into a localized action
+phrase when opening the session and reinstall the resolver when the display
+language changes. For example, a shell with these translations in its main
+bundle can install this resolver after opening:
+
+```swift
+session.setNativeActionNameResolver { payload in
+    guard payload.family == "durable-notes.action", payload.version == 1,
+          let key = String(data: payload.data, encoding: .utf8) else { return nil }
+    switch key {
+    case "title": return String(localized: "Change Note Title")
+    case "body": return String(localized: "Change Note Body")
+    case "note": return String(localized: "Edit Note")
+    default: return nil
+    }
+}
+```
+
+Native menus format the Undo/Redo title using the phrase. Missing or unknown
+metadata falls back to the generic platform title. While the editor owns the
+live route, its native manager supplies the action name. The example shells
+contain English diagnostics and controls. See the [naming and localization
+review](../../docs/maintenance/2026-12-11-naming-and-localization.md) for copy
+ownership and the availability decisions for future API work.
+
 ## Ownership and receipts
 
 `Note.json` atomically stores the current note, stable scope/working identity,

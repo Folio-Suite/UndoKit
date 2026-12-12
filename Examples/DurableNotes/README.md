@@ -144,7 +144,8 @@ zero. Now choose **Commit typing**. Both counts become one and the next Undo
 reverses the complete accepted editing transaction. Choose **Close / reopen**
 after that Undo. The document still offers Redo for `Alpha` from the persisted
 position. The [AppKit check](Sources/DurableNotesApp/NativeChecks.swift) drives
-these routes through real controls. See the [UIKit](UIKit/README.md) and
+the live and committed edits through real controls. It checks Redo availability
+after reopening later in the scenario, with a different committed edit. See the [UIKit](UIKit/README.md) and
 [SwiftUI](SwiftUI/README.md) variants for the focused editor and toolbar routes.
 
 Read `canUndo`, `canRedo`, and the action names from the same `UndoManager` you

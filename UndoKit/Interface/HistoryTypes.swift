@@ -3,10 +3,9 @@
 
 import Foundation
 
-/// An opaque, versioned value supplied and interpreted by a history host.
-/// Admission requires a nonempty family of at most 256 UTF-8 bytes, a positive
-/// schema version and bytes within ``HistoryLimits/maxPayloadBytes``. Construction
-/// alone does not validate these requirements or establish stored-byte integrity.
+/// An opaque, versioned value encoded by the host.
+/// Admission checks for a 1–256 byte UTF-8 family, a positive schema version and data within
+/// ``HistoryLimits/maxPayloadBytes``. Construction alone does not establish validity or integrity.
 public struct HistoryPayload: Equatable, Sendable {
     /// Stable host-defined operation or payload family; independent of Swift type names.
     public let family: String
@@ -15,8 +14,7 @@ public struct HistoryPayload: Equatable, Sendable {
     /// Opaque encoded bytes. Admission bounds their size; UndoKit does not interpret them.
     public let data: Data
 
-    /// Creates an encoding description without decoding or validating its bytes.
-    /// Family, version and capacity are checked when the value enters history.
+    /// Describes the encoding. UndoKit checks family, version and size at admission.
     public init(family: String, version: Int = 1, data: Data) {
         self.family = family
         self.version = version
@@ -24,8 +22,7 @@ public struct HistoryPayload: Equatable, Sendable {
     }
 }
 
-/// One independently identified member of an atomic host operation.
-/// Members execute in listed order and reverse in the opposite order.
+/// One member of an atomic operation. Members execute in order and Undo reverses that order.
 public struct HistoryMember: Equatable, Sendable {
     /// Stable member identity preserved in accepted effects and future inverses.
     public let id: UUID
@@ -44,18 +41,15 @@ public struct HistoryMember: Equatable, Sendable {
 public struct HistoryCommand: Equatable, Sendable {
     /// Stable Command identity. A later user attempt with new intent needs a new identity.
     public let id: UUID
-    /// Nonempty host fingerprint of canonical intent, at most 4 KiB.
-    /// It is distinct from stored-byte integrity checks.
+    /// Host fingerprint of canonical intent, 1 byte to 4 KiB. Stored bytes have separate integrity checks.
     public let fingerprint: Data
     /// Nonempty ordered atomic group. Member identities must be unique within the group.
     public let members: [HistoryMember]
     /// Host-authored historical provenance; restoration still executes as a new Command.
     public let restorationOrigin: UUID?
-    /// Host-authored display data with at most 4 KiB of encoded bytes.
-    /// It is never required to recover an effect.
+    /// Optional display data up to 4 KiB encoded. Recovery never depends on it.
     public let presentation: HistoryPayload?
-    /// Required after an explicit generation reset; binds delayed submissions
-    /// to the generation in which the host created them.
+    /// Binds delayed requests to their original generation. Required after a generation reset.
     public let expectedGeneration: UUID?
 
     /// Creates a whole-group request without delivering it.
@@ -85,9 +79,8 @@ public struct HistoryCommand: Equatable, Sendable {
 }
 
 /// A durable identity for one prepared history transaction.
-/// Store the complete token alongside the host mutation. Sequence numbers can restart
-/// after a generation change, and a working document can contain multiple scopes.
-/// Use all four fields when looking up an outcome after an interruption.
+/// Persist all four fields with the host mutation and use all four for lookup.
+/// Sequences can restart in a new generation and a document can contain several scopes.
 public struct HistoryToken: Equatable, Hashable, Sendable {
     /// Host-defined independent history receiving this transaction.
     public let scope: UUID
@@ -98,8 +91,7 @@ public struct HistoryToken: Equatable, Hashable, Sendable {
     /// Stable identity of the prepared Command or generated whole-group inverse.
     public let command: UUID
 
-    /// Describes an existing prepared identity, for example when rebuilding durable host evidence.
-    /// Constructing a token does not prepare, authorize or finalize a transaction.
+    /// Rebuilds a token from stored fields without preparing, authorizing or finalizing work.
     public init(scope: UUID, generation: UUID, sequence: Int64, command: UUID) {
         self.scope = scope
         self.generation = generation
@@ -129,8 +121,7 @@ public struct HistoryDelivery: Sendable {
     /// Host-authored historical provenance, if this delivery restores an earlier state.
     public let restorationOrigin: UUID?
 
-    /// Packages one complete delivery. Hosts ordinarily receive this value from the engine;
-    /// constructing it does not commit a preparation record or establish an accepted outcome.
+    /// Packages a complete delivery without preparing a transaction or establishing acceptance.
     public init(token: HistoryToken, kind: HistoryDeliveryKind, members: [HistoryMember], restorationOrigin: UUID?) {
         self.token = token
         self.kind = kind
@@ -141,12 +132,10 @@ public struct HistoryDelivery: Sendable {
 
 /// Host evidence for one accepted member, including future inverse and reapplication inputs.
 /// The host must be able to reconstruct this value from its durable receipt after interruption.
-/// The group's Undo bytes and Redo bytes must each independently fit
-/// ``HistoryLimits/maxPayloadBytes``. Resource references
-/// are limited to 1,000 distinct values per effect and 10,000 per delivery, with
-/// aggregate key storage also bounded by the payload budget. Validate the host's
-/// evidence before effect acceptance: malformed accepted evidence suspends the
-/// scope instead of retracting the domain change.
+/// Count Undo and Redo bytes separately against ``HistoryLimits/maxPayloadBytes``.
+/// Allow up to 1,000 distinct resource references per effect and 10,000 per delivery.
+/// Aggregate key bytes must fit the payload budget. Validate before committing.
+/// Malformed accepted evidence suspends history while the domain change stands.
 public struct HistoryEffect: Equatable, Sendable {
     /// Identity of the delivered member whose accepted effect this evidence describes.
     public let memberID: UUID
@@ -184,10 +173,9 @@ public enum HistoryHostOutcome: Equatable, Sendable {
     case failure(HistoryFailure)
 }
 
-/// A host adapter must persist an accepted receipt with its semantic mutation.
-/// Implementations may be isolated to any actor. Only opaque, Sendable history
-/// values cross this boundary; domain values remain on the host's actor.
-/// Outcome lookup never applies a command again.
+/// A host adapter persists an accepted receipt with its semantic mutation.
+/// Keep domain values on the host’s actor. Only opaque, Sendable values cross
+/// this boundary. Look up an outcome without applying the Command again.
 public protocol HistoryHost: AnyObject, Sendable {
     /// Applies all members atomically or proves that none took effect.
     func deliver(_ delivery: HistoryDelivery) async -> HistoryHostOutcome
@@ -225,8 +213,7 @@ public enum HistoryResult: Equatable, Sendable {
     case failure(HistoryFailure)
 }
 
-/// Coherent ordinary availability after the latest completed engine transition.
-/// Version increments when these values change within an open engine session.
+/// Coherent Undo and Redo availability, versioned as the open engine’s state changes.
 ///
 /// ## Topics
 ///
@@ -312,9 +299,8 @@ public struct HistoryLimits: Equatable, Sendable {
     /// Maximum simultaneous protected Recovery Plans per scope; positive, at most 1,024.
     public var maxRecoveryPlans: Int
 
-    /// Selects limits that the store validates against compiled ceilings at open time.
-    /// Defaults are safeguards, not evidence that production workloads at each ceiling are calibrated.
-    /// A retained-history target is separate from hard capacity and ordinary Undo depth.
+    /// Selects limits checked at open. Test actual workloads even with the default safeguards.
+    /// A retention target is independent of hard capacity and ordinary Undo depth.
     public init(maxPayloadBytes: Int = 8 * 1024 * 1024, maxMembers: Int = 100,
                 maxQueueDepth: Int = 64, maxStoreBytes: Int64 = 2 * 1024 * 1024 * 1024,
                 maxUndoGroups: Int = 1_000, maxReadPage: Int = 100,
@@ -400,8 +386,7 @@ public struct HistoryCheckpoint: Equatable, Sendable {
     /// Opaque coherent state; engine lookup verifies its integrity and the host validates its meaning.
     public let state: HistoryPayload
 
-    /// Pairs checkpoint metadata and state without executing restoration.
-    /// To restore, validate the state in the host and submit a new Command.
+    /// Pairs metadata and state. To restore, validate the state in the host and submit a new Command.
     public init(info: HistoryCheckpointInfo, state: HistoryPayload) {
         self.info = info
         self.state = state

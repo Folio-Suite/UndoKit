@@ -11,20 +11,36 @@ Let someone type, undo a few keystrokes, commit an edit, and reopen the document
 later with its application history intact. UndoKit coordinates that history while
 your app owns its model and datastore.
 
-@Options {
-    @TopicsVisualStyle(compactGrid)
-}
-
 ## Build your first integration
 
 Start with <doc:InstallingUndoKit>, then follow <doc:FirstUndoGroup>. Run
 **Durable Notes** to see how an edit, its Undo and its Redo survive reopening.
 Choose a guide for your app’s presentation framework.
 
-@Links(visualStyle: compactGrid) {
-    - <doc:AppKitIntegration>
-    - <doc:UIKitIntegration>
-    - <doc:SwiftUIIntegration>
+@Row {
+    @Column {
+        **AppKit**
+
+        <doc:AppKitIntegration>
+
+        Connect text views to the window’s responder chain.
+    }
+
+    @Column {
+        **UIKit**
+
+        <doc:UIKitIntegration>
+
+        Commit drafts and preserve work when a scene backgrounds.
+    }
+
+    @Column {
+        **SwiftUI**
+
+        <doc:SwiftUIIntegration>
+
+        Keep the editor and its Undo stack across view updates.
+    }
 }
 
 ## Share one session across presentations
@@ -32,7 +48,8 @@ Choose a guide for your app’s presentation framework.
 @Row {
     @Column {
         Keep a ``HistorySessions`` collection in the app. Share one ``HistorySession``
-        across the document’s presentations. Each window or scene keeps its own ``HistoryAttachment``.
+        across the document’s presentations. Each window or scene keeps its
+        own ``HistoryAttachment``.
         Disconnect the attachment when the presentation ends. Close the session
         when the document closes.
 

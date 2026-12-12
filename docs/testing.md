@@ -55,10 +55,14 @@ The destinations and configurations exercise different paths.
   exit code for each crash and a fresh completion marker for every successful retry.
   Children that return normally contribute separate profiles. A deliberate process
   exit can bypass counter flushing, so use the assertions on recovered data to verify it.
-  The AppKit binding case also requires a Mac.
+  AppKit tests also require a Mac. The iOS logic tests run UIKit delegates,
+  marked text and SwiftUI action routing offscreen. Run the installed examples
+  separately for first-responder routing and window lifecycle.
 - CI runs the package in both configurations, checks both native bundles on
   macOS in Debug and runs the headless Durable Notes cases. For the two window
   binding suites run the complete sample tests in an interactive Mac session.
+  The installed AppKit checks send commands through the key window. Leave
+  keyboard focus with the fixture while it runs.
 
 ## Measure framework coverage
 
@@ -90,6 +94,24 @@ xcrun llvm-profdata merge -sparse "$p/codecov/default.profdata" \
   "$root/NotesTests/out/Products/Debug/codecov/default.profdata" -o "$root/with-notes.profdata"
 report_undokit_coverage "$root/with-notes.profdata"
 ```
+
+## Investigate uncovered behavior
+
+Use `xcrun llvm-cov show` with the same profile, executables and directories
+as the report to locate uncovered lines. Use `xcrun llvm-cov export` to inspect
+function counts, including protocol convenience methods and closure bodies.
+A function hit establishes entry. Check the observable result separately.
+
+- For a failed submission, check whether delivery occurred, whether the host
+  retained a receipt and what happens on retry or reopen.
+- For a rejected copy or migration, check both endpoints and whether the
+  original can still be used. A refusal alone can hide lost evidence.
+- For native editing, distinguish an editor's live Undo from a durable host
+  action. Verify text, delivery count and routing after focus or ownership changes.
+
+Keep unexecuted lines visible. Record the conditions needed to exercise them,
+such as an OS write failure, concurrent file replacement or a malformed model
+bundle. A line counter cannot establish that these conditions are safe.
 
 Compare platform reports separately. Inspect the simulator run in Xcode's
 Report navigator with code coverage enabled. Mac line counts omit UIKit.

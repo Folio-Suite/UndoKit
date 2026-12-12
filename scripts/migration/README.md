@@ -78,7 +78,7 @@ scripts/test-package.sh --filter HistoryMigration
 scripts/test-package.sh -c release --filter HistoryMigration
 ```
 
-The nine migration fixtures were written by the released 0.2.0 framework at
+The ten migration fixtures were written by the released 0.2.0 framework at
 `8d3ab774379413e9f330ce198aa27cb91eb4b74b`. Each fixture contains the original
 SQLite files, host receipts and resources. The settled fixture also contains
 snapshots recorded through the released API. The tests verify SHA-256 hashes
@@ -86,9 +86,14 @@ before opening any fixture. The seals include every archived file and the exact
 writer sources, library and compiled model. [Fixture provenance](../../UndoKitTests/Fixtures/migration-0.2.0/provenance.json)
 
 The settled case covers two scopes, pruning, checkpoints, holds, shared resources
-and a multi-action Undo and Redo. The remaining eight cases cover interruption
+and a multi-action Undo and Redo. Eight cases cover interruption
 at preparation, delivery or acceptance/rejection, unresolved host evidence,
 settled cancellation and Recording Off.
+
+The [linear fixture](../../UndoKitTests/Fixtures/migration-0.2.0/linear-provenance.json)
+uses a separate writer and seal so the original nine archives remain reproducible.
+Its 130 accepted edits and two Undos cross the 128-record conversion boundary.
+The test verifies both sides of the saved Undo position after migration and reopen.
 
 On macOS a child process exits during conversion, immediately before publication,
 after publication and partway through retirement. A fresh process reads the
@@ -108,6 +113,7 @@ To generate an independent set, use an empty directory on a Mac with the
 
 ```sh
 python3 scripts/migration/generate-020-fixtures.py /tmp/undokit-fresh-020-fixtures
+python3 scripts/migration/generate-020-fixtures.py --linear /tmp/undokit-linear-020-fixture
 ```
 
 The generator runs the pinned release's own host and framework, interrupts

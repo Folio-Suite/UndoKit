@@ -11,8 +11,7 @@ import XCTest
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = directory.appendingPathComponent("History.sqlite")
         let hostURL = directory.appendingPathComponent("host.json")
-        let scope = UUID()
-        let workingIdentity = UUID()
+        let scope = UUID(), workingIdentity = UUID()
 
         let firstHost = try CounterHost(url: hostURL)
         let firstEngine = try await HistoryEngine.open(
@@ -30,6 +29,7 @@ import XCTest
         XCTAssertTrue(first.snapshot.canUndo)
         var callbackSnapshots: [HistorySnapshot] = []
         first.snapshotDidChange = { callbackSnapshots.append($0) }
+        XCTAssertNotNil(firstEngine.snapshotDidChange)
         let beforeUndo = first.snapshot
         guard case .accepted = await first.undo(expectedGeneration: first.snapshot.generation) else {
             XCTFail("Protocol undo was not accepted")

@@ -267,6 +267,11 @@ extension HistoryStoreLifecycleTests {
             XCTFail("Preparation failed")
             return
         }
+        // The single-engine shortcut cannot coordinate the second scope's document state.
+        XCTAssertThrowsError(try first.copyStore(to: copiedURL)) {
+            XCTAssertEqual(($0 as? HistoryFailure)?.cause, .busy)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copiedURL.path))
         let originalStoreID = original.storeIdentity
         try await original.withCoordinatedCopy(to: copiedURL) { _ in
             XCTAssertGreaterThan(original.physicalFootprint().temporaryMaintenanceBytes, 0)

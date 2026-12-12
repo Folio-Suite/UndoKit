@@ -20,6 +20,7 @@ extension HistoryApplicationSessionTests {
         }
         await waitForHistoryTestState("host opening") { lease.openingWaiter != nil }
         let session = try XCTUnwrap(owners.session(for: directory))
+        XCTAssertTrue(session.snapshot.hasPending)
         final class Owner { var phases: [HistorySessionPhase] = [] }
         let observer = Owner()
         let attachment = try session.attach(owner: observer, statusDidChange: { $0.phases.append($1.phase) })
@@ -95,9 +96,79 @@ extension HistoryApplicationSessionTests {
         XCTAssertEqual(incomingLease.opens, 0)
         XCTAssertIdentical(owners.session(for: session.documentURL), session)
         XCTAssertNil(owners.session(for: refusal.documentURL))
+        let documents = [session.documentURL, refusal.documentURL].sorted { $0.path < $1.path }
+        XCTAssertEqual(owners.entries.map(\.documentURL), documents)
+        // A second, independent caller must wait, while the lease callback above may reenter.
+        let started = XCTestExpectation(description: "Second closeAll entered")
+        let second = Task { @MainActor in
+            started.fulfill()
+            await owners.closeAll()
+            return session.status.phase
+        }
+        _ = await waitForHistoryTestSignal(started)
         releaseClose?.resume()
+        let phase = await second.value
+        XCTAssertEqual(phase, .closed)
+        XCTAssertEqual(lease.closes, 1)
         await closing.value
         XCTAssertEqual(session.status.phase, .closed)
         await refusal.close()
+    }
+
+    // The configuring lease must not wait on its own open through either public lookup route.
+    func testReentrantOpensCannotReplaceTheConfiguringDocumentOwner() async throws {
+        let directory = try sessionTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owners = HistorySessions()
+        let lease = SessionTestLease()
+        let operation = try sessionTestOperation(SessionTestHost())
+        let configuration = applicationConfig(directory)
+        let setup = HistorySessionSetup(configuration: configuration, operations: [operation.erased])
+        let session = await owners.open(configuration: configuration, lease: lease, operations: setup.operations)
+        let shared = await owners.open(documentURL: configuration.historyURL, mode: .create, lease: lease) {
+            let samePath = await owners.open(documentURL: configuration.historyURL, mode: .create, lease: lease) {
+                XCTFail("A nested open reached configuration")
+                return setup
+            }
+            XCTAssertEqual(samePath.status.issue?.cause, .identityConflict)
+            let sameScope = await owners.open(configuration: configuration, lease: lease, operations: setup.operations)
+            XCTAssertEqual(sameScope.status.issue?.cause, .identityConflict)
+            return setup
+        }
+        XCTAssertIdentical(shared, session)
+        let conflicting = await owners.open(documentURL: configuration.historyURL, mode: .create, lease: lease) {
+            HistorySessionSetup(configuration: applicationConfig(directory), operations: setup.operations)
+        }
+        XCTAssertEqual(conflicting.status.issue?.cause, .identityConflict)
+        XCTAssertIdentical(owners.session(for: configuration.historyURL), session)
+        XCTAssertEqual(lease.opens, 1)
+        await owners.closeAll()
+        XCTAssertEqual(lease.closes, 1)
+    }
+
+    func testConflictingDeclarationsAndDuplicateScopeCannotDisplaceTheRegisteredOwner() async throws {
+        let directory = try sessionTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owners = HistorySessions()
+        let operation = try sessionTestOperation(SessionTestHost())
+        let configuration = applicationConfig(directory)
+        let duplicate = await owners.open(configuration: configuration, lease: SessionTestLease(),
+            operations: [operation.erased, operation.erased])
+        XCTAssertEqual(duplicate.status.issue?.cause, .identityConflict)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: configuration.historyURL.path))
+        await duplicate.close()
+
+        let session = await owners.open(configuration: configuration, lease: SessionTestLease(),
+            operations: [operation.erased])
+        let alias = directory.appendingPathComponent("OtherDocument")
+        let collision = await owners.open(documentURL: alias, mode: .create, lease: SessionTestLease()) {
+            HistorySessionSetup(configuration: configuration, operations: [operation.erased])
+        }
+        XCTAssertEqual(collision.status.issue?.cause, .identityConflict)
+        await collision.close()
+        XCTAssertIdentical(owners.session(scope: configuration.scope,
+            workingIdentity: configuration.workingIdentity), session)
+        assertAccepted(await (try session.commands(for: operation)).submit(1))
+        await owners.closeAll()
     }
 }

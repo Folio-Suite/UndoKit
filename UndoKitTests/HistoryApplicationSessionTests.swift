@@ -45,12 +45,13 @@ import XCTest
         let working = UUID()
         let firstLease = SessionTestLease()
         let secondLease = SessionTestLease()
-        let first = await owners.open(
-            configuration: applicationConfig(directory, working: working),
-            lease: firstLease, operations: [operation.erased])
-        let second = await owners.open(
-            configuration: applicationConfig(directory, working: working),
-            lease: secondLease, operations: [operation.erased])
+        let primary = applicationConfig(directory, working: working)
+        let other = applicationConfig(directory, working: working)
+        let first = await owners.open(configuration: primary, lease: firstLease, operations: [operation.erased])
+        let second = await owners.open(configuration: other, lease: secondLease, operations: [operation.erased])
+        XCTAssertNil(owners.session(for: primary.historyURL))
+        XCTAssertIdentical(owners.session(scope: primary.scope, workingIdentity: working), first)
+        XCTAssertIdentical(owners.session(scope: other.scope, workingIdentity: working), second)
         XCTAssertNotIdentical(first, second)
         XCTAssertEqual(first.status.phase, .ready)
         XCTAssertEqual(second.status.phase, .ready)
@@ -59,6 +60,8 @@ import XCTest
         assertAccepted(await firstCommands.submit(1))
         assertAccepted(await secondCommands.submit(2))
         await first.close()
+        XCTAssertNil(owners.session(scope: primary.scope, workingIdentity: working))
+        XCTAssertIdentical(owners.session(for: primary.historyURL), second)
         assertAccepted(await secondCommands.submit(3))
         XCTAssertEqual(firstLease.closes, 1)
         XCTAssertEqual(secondLease.closes, 0)

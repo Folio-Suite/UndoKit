@@ -1,0 +1,838 @@
+AnyHistoryOperation	conformsTo	Swift.Sendable
+AnyHistoryOperation	conformsTo	Swift.SendableMetatype
+AnyHistoryOperation	swift.struct	public	struct AnyHistoryOperation
+AnyHistoryOperation.operation	swift.property	public	let operation: String
+HistoryAttachment	conformsTo	Swift.Sendable
+HistoryAttachment	conformsTo	Swift.SendableMetatype
+HistoryAttachment	swift.class	public	@MainActor final class HistoryAttachment
+HistoryAttachment.bindAppKit(editors:localEditors:)	swift.method	public	@MainActor func bindAppKit(editors: [(NativeHistoryAppKitTextView, HistoryField<String>)], localEditors: [NativeHistoryAppKitTextView] = []) async throws -> NativeHistoryAppKitBinding
+HistoryAttachment.commit()	swift.method	public	@MainActor func commit() async -> HistorySubmissionResult
+HistoryAttachment.discardDraft()	swift.method	public	@MainActor func discardDraft() async -> HistorySubmissionResult
+HistoryAttachment.disconnect()	swift.method	public	@MainActor func disconnect()
+HistoryAttachment.hasLiveTransaction	swift.property	public	@MainActor var hasLiveTransaction: Bool { get }
+HistoryAttachment.isAvailable	swift.property	public	@MainActor var isAvailable: Bool { get set }
+HistoryAttachment.reconcileNativeRegistrations()	swift.method	public	@MainActor func reconcileNativeRegistrations() async throws
+HistoryAttachment.redo()	swift.method	public	@MainActor func redo() async -> HistorySubmissionResult
+HistoryAttachment.retryDraft()	swift.method	public	@MainActor func retryDraft() async -> HistorySubmissionResult
+HistoryAttachment.status	swift.property	public	@MainActor var status: HistorySessionStatus { get }
+HistoryAttachment.undo()	swift.method	public	@MainActor func undo() async -> HistorySubmissionResult
+HistoryAttachment.undoManager	swift.property	public	@MainActor var undoManager: UndoManager { get }
+HistoryCheckpoint	conformsTo	Swift.Equatable
+HistoryCheckpoint	conformsTo	Swift.Sendable
+HistoryCheckpoint	conformsTo	Swift.SendableMetatype
+HistoryCheckpoint	swift.struct	public	struct HistoryCheckpoint
+HistoryCheckpoint.info	swift.property	public	let info: HistoryCheckpointInfo
+HistoryCheckpoint.init(info:state:)	swift.init	public	init(info: HistoryCheckpointInfo, state: HistoryPayload)
+HistoryCheckpoint.state	swift.property	public	let state: HistoryPayload
+HistoryCheckpointInfo	conformsTo	Swift.Equatable
+HistoryCheckpointInfo	conformsTo	Swift.Sendable
+HistoryCheckpointInfo	conformsTo	Swift.SendableMetatype
+HistoryCheckpointInfo	swift.struct	public	struct HistoryCheckpointInfo
+HistoryCheckpointInfo.id	swift.property	public	let id: UUID
+HistoryCheckpointInfo.init(id:name:sequence:recordedAt:)	swift.init	public	init(id: UUID, name: String?, sequence: Int64, recordedAt: Date)
+HistoryCheckpointInfo.name	swift.property	public	let name: String?
+HistoryCheckpointInfo.recordedAt	swift.property	public	let recordedAt: Date
+HistoryCheckpointInfo.sequence	swift.property	public	let sequence: Int64
+HistoryCodec	conformsTo	Swift.Sendable
+HistoryCodec	conformsTo	Swift.SendableMetatype
+HistoryCodec	swift.struct	public	struct HistoryCodec<Value>
+HistoryCodec.binaryPropertyList(identifier:)	swift.type.method	public	static func binaryPropertyList(identifier: String = "undokit.codable.plist.binary") -> HistoryCodec<Value>	extension constraints: {"kind":"conformance","lhs":"Value","rhs":"Decodable","rhsPrecise":"s:Se"}, {"kind":"conformance","lhs":"Value","rhs":"Encodable","rhsPrecise":"s:SE"}, {"kind":"conformance","lhs":"Value","rhs":"SendableMetatype","rhsPrecise":"s:s16SendableMetatypeP"}
+HistoryCodec.configuration	swift.property	public	let configuration: Data
+HistoryCodec.decode(_:)	swift.method	public	func decode(_ data: Data) throws -> Value
+HistoryCodec.encode(_:)	swift.method	public	func encode(_ value: Value) throws -> Data
+HistoryCodec.identifier	swift.property	public	let identifier: String
+HistoryCodec.init(identifier:configuration:encode:decode:)	swift.init	public	init(identifier: String, configuration: Data = Data(), encode: @escaping @Sendable (Value) throws -> Data, decode: @escaping @Sendable (Data) throws -> Value)
+HistoryCodec.json(identifier:)	swift.type.method	public	static func json(identifier: String = "undokit.codable.json") -> HistoryCodec<Value>	extension constraints: {"kind":"conformance","lhs":"Value","rhs":"Decodable","rhsPrecise":"s:Se"}, {"kind":"conformance","lhs":"Value","rhs":"Encodable","rhsPrecise":"s:SE"}, {"kind":"conformance","lhs":"Value","rhs":"SendableMetatype","rhsPrecise":"s:s16SendableMetatypeP"}
+HistoryCodec.xmlPropertyList(identifier:)	swift.type.method	public	static func xmlPropertyList(identifier: String = "undokit.codable.plist.xml") -> HistoryCodec<Value>	extension constraints: {"kind":"conformance","lhs":"Value","rhs":"Decodable","rhsPrecise":"s:Se"}, {"kind":"conformance","lhs":"Value","rhs":"Encodable","rhsPrecise":"s:SE"}, {"kind":"conformance","lhs":"Value","rhs":"SendableMetatype","rhsPrecise":"s:s16SendableMetatypeP"}
+HistoryCommand	conformsTo	Swift.Equatable
+HistoryCommand	conformsTo	Swift.Sendable
+HistoryCommand	conformsTo	Swift.SendableMetatype
+HistoryCommand	swift.struct	public	struct HistoryCommand
+HistoryCommand.expectedGeneration	swift.property	public	let expectedGeneration: UUID?
+HistoryCommand.fingerprint	swift.property	public	let fingerprint: Data
+HistoryCommand.id	swift.property	public	let id: UUID
+HistoryCommand.init(id:fingerprint:members:restorationOrigin:presentation:expectedGeneration:)	swift.init	public	init(id: UUID = UUID(), fingerprint: Data, members: [HistoryMember], restorationOrigin: UUID? = nil, presentation: HistoryPayload? = nil, expectedGeneration: UUID? = nil)
+HistoryCommand.init(id:fingerprint:payload:restorationOrigin:presentation:expectedGeneration:)	swift.init	public	init(id: UUID = UUID(), fingerprint: Data, payload: HistoryPayload, restorationOrigin: UUID? = nil, presentation: HistoryPayload? = nil, expectedGeneration: UUID? = nil)
+HistoryCommand.members	swift.property	public	let members: [HistoryMember]
+HistoryCommand.presentation	swift.property	public	let presentation: HistoryPayload?
+HistoryCommand.restorationOrigin	swift.property	public	let restorationOrigin: UUID?
+HistoryCommands	conformsTo	Swift.Sendable
+HistoryCommands	conformsTo	Swift.SendableMetatype
+HistoryCommands	swift.struct	public	struct HistoryCommands<Command> where Command : Sendable
+HistoryCommands.submit(_:)	swift.method	public	@MainActor func submit(_ command: Command) async -> HistorySubmissionResult
+HistoryCommands.submitGroup(_:)	swift.method	public	@MainActor func submitGroup(_ commands: [Command]) async -> HistorySubmissionResult
+HistoryConsolidationResult	conformsTo	Swift.Equatable
+HistoryConsolidationResult	conformsTo	Swift.Sendable
+HistoryConsolidationResult	conformsTo	Swift.SendableMetatype
+HistoryConsolidationResult	swift.struct	public	struct HistoryConsolidationResult
+HistoryConsolidationResult.hasMore	swift.property	public	let hasMore: Bool
+HistoryConsolidationResult.protectedGroups	swift.property	public	let protectedGroups: Int
+HistoryConsolidationResult.removedCheckpoints	swift.property	public	let removedCheckpoints: Int
+HistoryConsolidationResult.removedGroups	swift.property	public	let removedGroups: Int
+HistoryConsolidationResult.retainedGroups	swift.property	public	let retainedGroups: Int
+HistoryConsolidationResult.targetUnmet	swift.property	public	let targetUnmet: Bool
+HistoryDelivery	conformsTo	Swift.Sendable
+HistoryDelivery	conformsTo	Swift.SendableMetatype
+HistoryDelivery	swift.struct	public	struct HistoryDelivery
+HistoryDelivery.init(token:kind:members:restorationOrigin:)	swift.init	public	init(token: HistoryToken, kind: HistoryDeliveryKind, members: [HistoryMember], restorationOrigin: UUID?)
+HistoryDelivery.kind	swift.property	public	let kind: HistoryDeliveryKind
+HistoryDelivery.members	swift.property	public	let members: [HistoryMember]
+HistoryDelivery.restorationOrigin	swift.property	public	let restorationOrigin: UUID?
+HistoryDelivery.token	swift.property	public	let token: HistoryToken
+HistoryDeliveryKind	conformsTo	Swift.Equatable
+HistoryDeliveryKind	conformsTo	Swift.Hashable
+HistoryDeliveryKind	conformsTo	Swift.RawRepresentable
+HistoryDeliveryKind	conformsTo	Swift.Sendable
+HistoryDeliveryKind	conformsTo	Swift.SendableMetatype
+HistoryDeliveryKind	swift.enum	public	enum HistoryDeliveryKind
+HistoryDeliveryKind.command	swift.enum.case	public	case command
+HistoryDeliveryKind.init(rawValue:)	swift.init	public	init?(rawValue: String)
+HistoryDeliveryKind.redo	swift.enum.case	public	case redo
+HistoryDeliveryKind.undo	swift.enum.case	public	case undo
+HistoryEffect	conformsTo	Swift.Equatable
+HistoryEffect	conformsTo	Swift.Sendable
+HistoryEffect	conformsTo	Swift.SendableMetatype
+HistoryEffect	swift.struct	public	struct HistoryEffect
+HistoryEffect.init(memberID:undo:redo:resources:)	swift.init	public	init(memberID: UUID, undo: HistoryPayload, redo: HistoryPayload, resources: [HistoryObjectReference] = [])
+HistoryEffect.memberID	swift.property	public	let memberID: UUID
+HistoryEffect.redo	swift.property	public	let redo: HistoryPayload
+HistoryEffect.resources	swift.property	public	let resources: [HistoryObjectReference]
+HistoryEffect.undo	swift.property	public	let undo: HistoryPayload
+HistoryEngine	conformsTo	HistoryReading
+HistoryEngine	conformsTo	HistoryRetentionManaging
+HistoryEngine	conformsTo	HistoryTransactions
+HistoryEngine	conformsTo	Swift.Sendable
+HistoryEngine	conformsTo	Swift.SendableMetatype
+HistoryEngine	swift.class	public	@MainActor final class HistoryEngine
+HistoryEngine.beginRecoveryPlan(from:to:using:)	swift.method	public	@MainActor func beginRecoveryPlan(from source: HistoryRecoverySource = .current, to target: HistoryRecoveryTarget, using evidence: HistoryReconstructionEvidence) throws -> HistoryRecoveryPlan
+HistoryEngine.cancelRecoveryPlan(_:)	swift.method	public	@MainActor func cancelRecoveryPlan(_ plan: HistoryRecoveryPlan)
+HistoryEngine.checkpoint(id:)	swift.method	public	@MainActor func checkpoint(id: UUID) throws -> HistoryCheckpoint?
+HistoryEngine.checkpoints(after:limit:)	swift.method	public	@MainActor func checkpoints(after sequence: Int64? = nil, limit: Int) throws -> [HistoryCheckpointInfo]
+HistoryEngine.clearHistory(adopting:resources:)	swift.method	public	@discardableResult @MainActor func clearHistory(adopting baseline: HistoryPayload, resources: [HistoryObjectReference] = []) throws -> UUID
+HistoryEngine.close()	swift.method	public	@MainActor func close() async throws
+HistoryEngine.consolidateHistory(through:policy:)	swift.method	public	@MainActor func consolidateHistory(through checkpointID: UUID, policy: HistoryRetentionPolicy) throws -> HistoryConsolidationResult
+HistoryEngine.copyStore(to:)	swift.method	public	@MainActor func copyStore(to destination: URL) throws
+HistoryEngine.createCheckpoint(id:name:state:resources:)	swift.method	public	@MainActor func createCheckpoint(id: UUID = UUID(), name: String?, state: HistoryPayload, resources: [HistoryObjectReference] = []) throws -> HistoryCheckpointInfo
+HistoryEngine.historyPage(after:limit:)	swift.method	public	@MainActor func historyPage(after sequence: Int64? = nil, limit: Int) throws -> [HistoryEntry]
+HistoryEngine.holdDetail(from:through:id:)	swift.method	public	@discardableResult @MainActor func holdDetail(from firstGroupID: UUID, through lastGroupID: UUID, id: UUID = UUID()) throws -> HistoryRetentionHold
+HistoryEngine.holdState(_:id:)	swift.method	public	@discardableResult @MainActor func holdState(_ checkpointID: UUID, id: UUID = UUID()) throws -> HistoryRetentionHold
+HistoryEngine.nativeActionNames(resolve:)	swift.method	public	@MainActor func nativeActionNames(resolve: (HistoryPayload) throws -> String?) throws -> (snapshot: HistorySnapshot, names: HistoryNativeActionNames)
+HistoryEngine.open(at:scope:workingIdentity:mode:host:limits:)	swift.type.method	public	@MainActor static func open(at url: URL, scope: UUID, workingIdentity: UUID, mode: HistoryOpenMode, host: any HistoryHost, limits: HistoryLimits = HistoryLimits()) async throws -> HistoryEngine
+HistoryEngine.presentation(forGroup:)	swift.method	public	@MainActor func presentation(forGroup id: UUID) throws -> HistoryPayload?
+HistoryEngine.readIdentity()	swift.method	public	@MainActor func readIdentity() throws -> HistoryReadIdentity
+HistoryEngine.reconcile()	swift.method	public	@MainActor func reconcile() async -> HistoryResult?
+HistoryEngine.recordingMode()	swift.method	public	@MainActor func recordingMode() throws -> HistoryRecordingMode
+HistoryEngine.recoveryCheckpoint(_:)	swift.method	public	@MainActor func recoveryCheckpoint(_ plan: HistoryRecoveryPlan) throws -> HistoryCheckpoint?
+HistoryEngine.recoveryMaterial(_:groupID:ordinal:)	swift.method	public	@MainActor func recoveryMaterial(_ plan: HistoryRecoveryPlan, groupID: UUID, ordinal: Int) throws -> HistoryRecoveryMaterial
+HistoryEngine.recoveryPage(_:after:limit:)	swift.method	public	@MainActor func recoveryPage(_ plan: HistoryRecoveryPlan, after cursor: Int64? = nil, limit: Int) throws -> HistoryRecoveryPage
+HistoryEngine.redo(expectedGeneration:)	swift.method	public	@MainActor func redo(expectedGeneration: UUID? = nil) async -> HistoryResult
+HistoryEngine.releaseHold(_:)	swift.method	public	@MainActor func releaseHold(_ id: UUID) throws
+HistoryEngine.releaseRecoveryPlan(_:)	swift.method	public	@MainActor func releaseRecoveryPlan(_ plan: HistoryRecoveryPlan)
+HistoryEngine.resetUnresolvedHistory(adopting:resources:quarantineAt:)	swift.method	public	@discardableResult @MainActor func resetUnresolvedHistory(adopting baseline: HistoryPayload, resources: [HistoryObjectReference] = [], quarantineAt destination: URL) throws -> UUID
+HistoryEngine.retentionHolds()	swift.method	public	@MainActor func retentionHolds() throws -> [HistoryRetentionHold]
+HistoryEngine.setRecording(_:baseline:resources:)	swift.method	public	@discardableResult @MainActor func setRecording(_ mode: HistoryRecordingMode, baseline: HistoryPayload? = nil, resources: [HistoryObjectReference] = []) throws -> UUID?
+HistoryEngine.snapshot	swift.property	public	@MainActor var snapshot: HistorySnapshot { get }
+HistoryEngine.snapshotDidChange	swift.property	public	@MainActor var snapshotDidChange: (@MainActor @Sendable (HistorySnapshot) -> Void)? { get set }
+HistoryEngine.submit(_:)	swift.method	public	@MainActor func submit(_ command: HistoryCommand) async -> HistoryResult
+HistoryEngine.undo(expectedGeneration:)	swift.method	public	@MainActor func undo(expectedGeneration: UUID? = nil) async -> HistoryResult
+HistoryEntry	conformsTo	Swift.Equatable
+HistoryEntry	conformsTo	Swift.Sendable
+HistoryEntry	conformsTo	Swift.SendableMetatype
+HistoryEntry	swift.struct	public	struct HistoryEntry
+HistoryEntry.compensationGroupID	swift.property	public	let compensationGroupID: UUID?
+HistoryEntry.groupID	swift.property	public	let groupID: UUID
+HistoryEntry.init(groupID:sequence:kind:sourceGroupID:compensationGroupID:restorationOrigin:memberCount:recordedAt:)	swift.init	public	init(groupID: UUID, sequence: Int64, kind: HistoryEntryKind, sourceGroupID: UUID? = nil, compensationGroupID: UUID? = nil, restorationOrigin: UUID?, memberCount: Int, recordedAt: Date)
+HistoryEntry.kind	swift.property	public	let kind: HistoryEntryKind
+HistoryEntry.memberCount	swift.property	public	let memberCount: Int
+HistoryEntry.recordedAt	swift.property	public	let recordedAt: Date
+HistoryEntry.restorationOrigin	swift.property	public	let restorationOrigin: UUID?
+HistoryEntry.sequence	swift.property	public	let sequence: Int64
+HistoryEntry.sourceGroupID	swift.property	public	let sourceGroupID: UUID?
+HistoryEntryKind	conformsTo	Swift.Equatable
+HistoryEntryKind	conformsTo	Swift.Hashable
+HistoryEntryKind	conformsTo	Swift.RawRepresentable
+HistoryEntryKind	conformsTo	Swift.Sendable
+HistoryEntryKind	conformsTo	Swift.SendableMetatype
+HistoryEntryKind	swift.enum	public	enum HistoryEntryKind
+HistoryEntryKind.command	swift.enum.case	public	case command
+HistoryEntryKind.init(rawValue:)	swift.init	public	init?(rawValue: String)
+HistoryEntryKind.redo	swift.enum.case	public	case redo
+HistoryEntryKind.undo	swift.enum.case	public	case undo
+HistoryFailure	conformsTo	Swift.Equatable
+HistoryFailure	conformsTo	Swift.Error
+HistoryFailure	conformsTo	Swift.Sendable
+HistoryFailure	conformsTo	Swift.SendableMetatype
+HistoryFailure	swift.struct	public	struct HistoryFailure
+HistoryFailure.cause	swift.property	public	let cause: HistoryFailureCause
+HistoryFailure.disposition	swift.property	public	let disposition: HistoryScopeDisposition
+HistoryFailure.init(_:stage:disposition:underlyingDescription:)	swift.init	public	init(_ cause: HistoryFailureCause, stage: HistoryFailureStage, disposition: HistoryScopeDisposition, underlyingDescription: String? = nil)
+HistoryFailure.stage	swift.property	public	let stage: HistoryFailureStage
+HistoryFailure.underlyingDescription	swift.property	public	let underlyingDescription: String?
+HistoryFailureCause	conformsTo	Swift.Equatable
+HistoryFailureCause	conformsTo	Swift.Hashable
+HistoryFailureCause	conformsTo	Swift.RawRepresentable
+HistoryFailureCause	conformsTo	Swift.Sendable
+HistoryFailureCause	conformsTo	Swift.SendableMetatype
+HistoryFailureCause	swift.enum	public	enum HistoryFailureCause
+HistoryFailureCause.busy	swift.enum.case	public	case busy
+HistoryFailureCause.cancelled	swift.enum.case	public	case cancelled
+HistoryFailureCause.capacity	swift.enum.case	public	case capacity
+HistoryFailureCause.compatibility	swift.enum.case	public	case compatibility
+HistoryFailureCause.corruptHistory	swift.enum.case	public	case corruptHistory
+HistoryFailureCause.hostProtocol	swift.enum.case	public	case hostProtocol
+HistoryFailureCause.identityConflict	swift.enum.case	public	case identityConflict
+HistoryFailureCause.init(rawValue:)	swift.init	public	init?(rawValue: String)
+HistoryFailureCause.invalidInput	swift.enum.case	public	case invalidInput
+HistoryFailureCause.migrationRequired	swift.enum.case	public	case migrationRequired
+HistoryFailureCause.missingHistory	swift.enum.case	public	case missingHistory
+HistoryFailureCause.prerequisiteRejected	swift.enum.case	public	case prerequisiteRejected
+HistoryFailureCause.storage	swift.enum.case	public	case storage
+HistoryFailureCause.unavailableStore	swift.enum.case	public	case unavailableStore
+HistoryFailureCause.unresolved	swift.enum.case	public	case unresolved
+HistoryFailureStage	conformsTo	Swift.Equatable
+HistoryFailureStage	conformsTo	Swift.Hashable
+HistoryFailureStage	conformsTo	Swift.RawRepresentable
+HistoryFailureStage	conformsTo	Swift.Sendable
+HistoryFailureStage	conformsTo	Swift.SendableMetatype
+HistoryFailureStage	swift.enum	public	enum HistoryFailureStage
+HistoryFailureStage.admission	swift.enum.case	public	case admission
+HistoryFailureStage.delivery	swift.enum.case	public	case delivery
+HistoryFailureStage.finalization	swift.enum.case	public	case finalization
+HistoryFailureStage.init(rawValue:)	swift.init	public	init?(rawValue: String)
+HistoryFailureStage.preparation	swift.enum.case	public	case preparation
+HistoryFailureStage.reconciliation	swift.enum.case	public	case reconciliation
+HistoryField	conformsTo	Swift.Sendable
+HistoryField	conformsTo	Swift.SendableMetatype
+HistoryField	swift.struct	public	@MainActor struct HistoryField<Value> where Value : Equatable, Value : Sendable
+HistoryField.codec	swift.property	public	@MainActor let codec: HistoryCodec<Value>
+HistoryField.id	swift.property	public	@MainActor let id: String
+HistoryField.init(id:mappingID:codec:version:commands:read:makeCommands:)	swift.init	public	@MainActor init<Command>(id: String, mappingID: String, codec: HistoryCodec<Value>, version: Int = 1, commands: HistoryCommands<Command>, read: @escaping @MainActor @Sendable () async throws -> HistoryFieldSnapshot<Value>, makeCommands: @escaping @MainActor @Sendable (HistoryFieldSnapshot<Value>, Value) throws -> [Command]) where Command : Sendable
+HistoryField.mappingID	swift.property	public	@MainActor let mappingID: String
+HistoryField.version	swift.property	public	@MainActor let version: Int
+HistoryFieldSnapshot	conformsTo	Swift.Equatable
+HistoryFieldSnapshot	conformsTo	Swift.Sendable
+HistoryFieldSnapshot	conformsTo	Swift.SendableMetatype
+HistoryFieldSnapshot	swift.struct	public	struct HistoryFieldSnapshot<Value> where Value : Equatable, Value : Sendable
+HistoryFieldSnapshot.init(value:revision:)	swift.init	public	init(value: Value, revision: Data)
+HistoryFieldSnapshot.revision	swift.property	public	let revision: Data
+HistoryFieldSnapshot.value	swift.property	public	let value: Value
+HistoryHost	conformsTo	Swift.Sendable
+HistoryHost	conformsTo	Swift.SendableMetatype
+HistoryHost	swift.protocol	public	protocol HistoryHost : AnyObject, Sendable
+HistoryHost.deliver(_:)	requirementOf	HistoryHost
+HistoryHost.deliver(_:)	swift.method	public	func deliver(_ delivery: HistoryDelivery) async -> HistoryHostOutcome
+HistoryHost.outcome(for:)	requirementOf	HistoryHost
+HistoryHost.outcome(for:)	swift.method	public	func outcome(for token: HistoryToken) async -> HistoryHostOutcome
+HistoryHostLease	swift.protocol	public	@MainActor protocol HistoryHostLease : AnyObject
+HistoryHostLease.close()	requirementOf	HistoryHostLease
+HistoryHostLease.close()	swift.method	public	@MainActor func close() async throws
+HistoryHostLease.open(_:)	requirementOf	HistoryHostLease
+HistoryHostLease.open(_:)	swift.method	public	@MainActor func open(_ mode: HistoryOpenMode) async throws
+HistoryHostOutcome	conformsTo	Swift.Equatable
+HistoryHostOutcome	conformsTo	Swift.Sendable
+HistoryHostOutcome	conformsTo	Swift.SendableMetatype
+HistoryHostOutcome	swift.enum	public	enum HistoryHostOutcome
+HistoryHostOutcome.accepted(_:)	swift.enum.case	public	case accepted([HistoryEffect])
+HistoryHostOutcome.failure(_:)	swift.enum.case	public	case failure(HistoryFailure)
+HistoryHostOutcome.rejected	swift.enum.case	public	case rejected
+HistoryHostOutcome.unresolved	swift.enum.case	public	case unresolved
+HistoryHostRegistry	conformsTo	HistoryHost
+HistoryHostRegistry	conformsTo	Swift.Sendable
+HistoryHostRegistry	conformsTo	Swift.SendableMetatype
+HistoryHostRegistry	swift.class	public	final class HistoryHostRegistry
+HistoryHostRegistry.AtomicGroupExecutor	swift.typealias	public	typealias AtomicGroupExecutor = @Sendable (HistoryDelivery) async -> HistoryHostOutcome
+HistoryHostRegistry.AtomicOutcomeLookup	swift.typealias	public	typealias AtomicOutcomeLookup = @Sendable (HistoryToken) async -> HistoryHostOutcome
+HistoryHostRegistry.deliver(_:)	swift.method	public	func deliver(_ delivery: HistoryDelivery) async -> HistoryHostOutcome
+HistoryHostRegistry.init(registrations:atomicGroupExecutor:atomicOutcomeLookup:)	swift.init	public	init(registrations: [(String, any HistoryHost)], atomicGroupExecutor: HistoryHostRegistry.AtomicGroupExecutor? = nil, atomicOutcomeLookup: HistoryHostRegistry.AtomicOutcomeLookup? = nil) throws
+HistoryHostRegistry.outcome(for:)	swift.method	public	func outcome(for token: HistoryToken) async -> HistoryHostOutcome
+HistoryLimits	conformsTo	Swift.Equatable
+HistoryLimits	conformsTo	Swift.Sendable
+HistoryLimits	conformsTo	Swift.SendableMetatype
+HistoryLimits	swift.struct	public	struct HistoryLimits
+HistoryLimits.init(maxPayloadBytes:maxMembers:maxQueueDepth:maxStoreBytes:maxUndoGroups:maxReadPage:maxRecoveryPlans:)	swift.init	public	init(maxPayloadBytes: Int = 8 * 1024 * 1024, maxMembers: Int = 100, maxQueueDepth: Int = 64, maxStoreBytes: Int64 = 2 * 1024 * 1024 * 1024, maxUndoGroups: Int = 1_000, maxReadPage: Int = 100, maxRecoveryPlans: Int = 32)
+HistoryLimits.maxMembers	swift.property	public	var maxMembers: Int
+HistoryLimits.maxPayloadBytes	swift.property	public	var maxPayloadBytes: Int
+HistoryLimits.maxQueueDepth	swift.property	public	var maxQueueDepth: Int
+HistoryLimits.maxReadPage	swift.property	public	var maxReadPage: Int
+HistoryLimits.maxRecoveryPlans	swift.property	public	var maxRecoveryPlans: Int
+HistoryLimits.maxStoreBytes	swift.property	public	var maxStoreBytes: Int64
+HistoryLimits.maxUndoGroups	swift.property	public	var maxUndoGroups: Int
+HistoryLocalCommands	conformsTo	Swift.Sendable
+HistoryLocalCommands	conformsTo	Swift.SendableMetatype
+HistoryLocalCommands	swift.struct	public	struct HistoryLocalCommands<Handler> where Handler : HistoryTypedOperationHandler
+HistoryLocalOperation	conformsTo	Swift.Sendable
+HistoryLocalOperation	conformsTo	Swift.SendableMetatype
+HistoryLocalOperation	swift.struct	public	struct HistoryLocalOperation<Handler> where Handler : HistoryTypedOperationHandler
+HistoryLocalOperation.erased	swift.property	public	let erased: AnyHistoryOperation
+HistoryLocalOperation.init(operation:commandVersion:effectVersion:commandCodec:effectCodec:handler:fingerprint:metadata:)	swift.init	public	init(operation: String, commandVersion: Int = 1, effectVersion: Int = 1, commandCodec: HistoryCodec<Handler.Command>, effectCodec: HistoryCodec<Handler.Effect>, handler: Handler, fingerprint: @escaping @Sendable ([Handler.Command]) throws -> Data, metadata: @escaping @Sendable ([Handler.Command]) throws -> HistoryOperationMetadata = { _ in\n            HistoryOperationMetadata()\n        }) throws	extension constraints: {"kind":"conformance","lhs":"Handler","rhs":"HistoryOperationHandler","rhsPrecise":"s:7UndoKit23HistoryOperationHandlerP"}
+HistoryLocalOperation.init(operation:commandVersion:effectVersion:commandCodec:effectCodec:handler:fingerprint:metadata:)	swift.init	public	init(operation: String, commandVersion: Int = 1, effectVersion: Int = 1, commandCodec: HistoryCodec<Handler.Command>, effectCodec: HistoryCodec<Handler.Effect>, handler: Handler, fingerprint: @escaping @Sendable ([Handler.Command]) throws -> Data, metadata: @escaping @Sendable ([Handler.Command]) throws -> HistoryOperationMetadata = { _ in\n            HistoryOperationMetadata()\n        }) throws	extension constraints: {"kind":"conformance","lhs":"Handler","rhs":"MainActorHistoryOperationHandler","rhsPrecise":"s:7UndoKit32MainActorHistoryOperationHandlerP"}
+HistoryMember	conformsTo	Swift.Equatable
+HistoryMember	conformsTo	Swift.Sendable
+HistoryMember	conformsTo	Swift.SendableMetatype
+HistoryMember	swift.struct	public	struct HistoryMember
+HistoryMember.id	swift.property	public	let id: UUID
+HistoryMember.init(id:payload:)	swift.init	public	init(id: UUID = UUID(), payload: HistoryPayload)
+HistoryMember.payload	swift.property	public	let payload: HistoryPayload
+HistoryNativeActionNames	conformsTo	Swift.Equatable
+HistoryNativeActionNames	conformsTo	Swift.Sendable
+HistoryNativeActionNames	conformsTo	Swift.SendableMetatype
+HistoryNativeActionNames	swift.struct	public	struct HistoryNativeActionNames
+HistoryNativeActionNames.redo	swift.property	public	let redo: String
+HistoryNativeActionNames.undo	swift.property	public	let undo: String
+HistoryObjectReference	conformsTo	Swift.Equatable
+HistoryObjectReference	conformsTo	Swift.Hashable
+HistoryObjectReference	conformsTo	Swift.Sendable
+HistoryObjectReference	conformsTo	Swift.SendableMetatype
+HistoryObjectReference	swift.struct	public	struct HistoryObjectReference
+HistoryObjectReference.init(storeID:objectKey:versionKey:)	swift.init	public	init(storeID: UUID, objectKey: String, versionKey: String? = nil)
+HistoryObjectReference.objectKey	swift.property	public	let objectKey: String
+HistoryObjectReference.storeID	swift.property	public	let storeID: UUID
+HistoryObjectReference.versionKey	swift.property	public	let versionKey: String?
+HistoryOpenMode	conformsTo	Swift.Equatable
+HistoryOpenMode	conformsTo	Swift.Sendable
+HistoryOpenMode	conformsTo	Swift.SendableMetatype
+HistoryOpenMode	swift.enum	public	enum HistoryOpenMode
+HistoryOpenMode.create	swift.enum.case	public	case create
+HistoryOpenMode.existing	swift.enum.case	public	case existing
+HistoryOpenMode.independentCopy(sourceWorkingIdentity:)	swift.enum.case	public	case independentCopy(sourceWorkingIdentity: UUID)
+HistoryOperation	conformsTo	Swift.Sendable
+HistoryOperation	conformsTo	Swift.SendableMetatype
+HistoryOperation	swift.struct	public	struct HistoryOperation<Command> where Command : Sendable
+HistoryOperation.erased	swift.property	public	let erased: AnyHistoryOperation
+HistoryOperation.init(operation:commandVersion:effectVersion:commandCodec:effectCodec:handler:fingerprint:metadata:capture:)	swift.init	public	init<Handler>(operation: String, commandVersion: Int = 1, effectVersion: Int = 1, commandCodec: HistoryCodec<Command>, effectCodec: HistoryCodec<Handler.Effect>, handler: Handler, fingerprint: @escaping @Sendable ([Command]) throws -> Data, metadata: @escaping @Sendable ([Command]) throws -> HistoryOperationMetadata = { _ in HistoryOperationMetadata()\n        }, capture: @escaping @Sendable (Command) throws -> Command = { $0 }) throws where Command == Handler.Command, Handler : HistoryOperationHandler
+HistoryOperation.init(operation:commandVersion:effectVersion:commandCodec:effectCodec:handler:fingerprint:metadata:capture:)	swift.init	public	init<Handler>(operation: String, commandVersion: Int = 1, effectVersion: Int = 1, commandCodec: HistoryCodec<Command>, effectCodec: HistoryCodec<Handler.Effect>, handler: Handler, fingerprint: @escaping @Sendable ([Command]) throws -> Data, metadata: @escaping @Sendable ([Command]) throws -> HistoryOperationMetadata = { _ in HistoryOperationMetadata()\n        }, capture: @escaping @Sendable (Command) throws -> Command = { $0 }) throws where Command == Handler.Command, Handler : MainActorHistoryOperationHandler
+HistoryOperationContext	conformsTo	Swift.Sendable
+HistoryOperationContext	conformsTo	Swift.SendableMetatype
+HistoryOperationContext	swift.struct	public	struct HistoryOperationContext
+HistoryOperationContext.init(token:restorationOrigin:)	swift.init	public	init(token: HistoryToken, restorationOrigin: UUID? = nil)
+HistoryOperationContext.restorationOrigin	swift.property	public	let restorationOrigin: UUID?
+HistoryOperationContext.token	swift.property	public	let token: HistoryToken
+HistoryOperationHandler	conformsTo	HistoryTypedOperationHandler
+HistoryOperationHandler	conformsTo	Swift.Sendable
+HistoryOperationHandler	conformsTo	Swift.SendableMetatype
+HistoryOperationHandler	conformsTo	_Concurrency.Actor
+HistoryOperationHandler	swift.protocol	public	protocol HistoryOperationHandler : HistoryTypedOperationHandler, Actor
+HistoryOperationHandler.apply(_:context:)	requirementOf	HistoryOperationHandler
+HistoryOperationHandler.apply(_:context:)	swift.method	public	func apply(_ commands: [(UUID, Self.Command)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Self.Effect>
+HistoryOperationHandler.outcome(for:)	requirementOf	HistoryOperationHandler
+HistoryOperationHandler.outcome(for:)	swift.method	public	func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<Self.Effect>
+HistoryOperationHandler.redo(_:context:)	requirementOf	HistoryOperationHandler
+HistoryOperationHandler.redo(_:context:)	swift.method	public	func redo(_ effects: [(UUID, Self.Effect)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Self.Effect>
+HistoryOperationHandler.submit(_:using:)	swift.method	public	func submit(_ command: Self.Command, using commands: HistoryLocalCommands<Self>) async -> HistorySubmissionResult
+HistoryOperationHandler.submitGroup(_:using:)	swift.method	public	func submitGroup(_ values: [Self.Command], using commands: HistoryLocalCommands<Self>) async -> HistorySubmissionResult
+HistoryOperationHandler.undo(_:context:)	requirementOf	HistoryOperationHandler
+HistoryOperationHandler.undo(_:context:)	swift.method	public	func undo(_ effects: [(UUID, Self.Effect)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Self.Effect>
+HistoryOperationMetadata	conformsTo	Swift.Sendable
+HistoryOperationMetadata	conformsTo	Swift.SendableMetatype
+HistoryOperationMetadata	swift.struct	public	struct HistoryOperationMetadata
+HistoryOperationMetadata.init(restorationOrigin:presentation:)	swift.init	public	init(restorationOrigin: UUID? = nil, presentation: HistoryPayload? = nil)
+HistoryOperationMetadata.presentation	swift.property	public	let presentation: HistoryPayload?
+HistoryOperationMetadata.restorationOrigin	swift.property	public	let restorationOrigin: UUID?
+HistoryPayload	conformsTo	Swift.Equatable
+HistoryPayload	conformsTo	Swift.Sendable
+HistoryPayload	conformsTo	Swift.SendableMetatype
+HistoryPayload	swift.struct	public	struct HistoryPayload
+HistoryPayload.data	swift.property	public	let data: Data
+HistoryPayload.family	swift.property	public	let family: String
+HistoryPayload.init(family:version:data:)	swift.init	public	init(family: String, version: Int = 1, data: Data)
+HistoryPayload.version	swift.property	public	let version: Int
+HistoryReadIdentity	conformsTo	Swift.Equatable
+HistoryReadIdentity	conformsTo	Swift.Sendable
+HistoryReadIdentity	conformsTo	Swift.SendableMetatype
+HistoryReadIdentity	swift.struct	public	struct HistoryReadIdentity
+HistoryReadIdentity.committedVersion	swift.property	public	let committedVersion: Int64
+HistoryReadIdentity.generation	swift.property	public	let generation: UUID
+HistoryReadIdentity.latestAcceptedSequence	swift.property	public	let latestAcceptedSequence: Int64
+HistoryReadIdentity.latestGroupID	swift.property	public	let latestGroupID: UUID?
+HistoryReadIdentity.scope	swift.property	public	let scope: UUID
+HistoryReading	conformsTo	Swift.Sendable
+HistoryReading	conformsTo	Swift.SendableMetatype
+HistoryReading	swift.protocol	public	@MainActor protocol HistoryReading : AnyObject, Sendable
+HistoryReading.beginRecoveryPlan(from:to:using:)	requirementOf	HistoryReading
+HistoryReading.beginRecoveryPlan(from:to:using:)	swift.method	public	@MainActor func beginRecoveryPlan(from source: HistoryRecoverySource, to target: HistoryRecoveryTarget, using evidence: HistoryReconstructionEvidence) throws -> HistoryRecoveryPlan
+HistoryReading.beginRecoveryPlan(to:using:)	swift.method	public	@MainActor func beginRecoveryPlan(to target: HistoryRecoveryTarget, using evidence: HistoryReconstructionEvidence) throws -> HistoryRecoveryPlan
+HistoryReading.cancelRecoveryPlan(_:)	requirementOf	HistoryReading
+HistoryReading.cancelRecoveryPlan(_:)	swift.method	public	@MainActor func cancelRecoveryPlan(_ plan: HistoryRecoveryPlan)
+HistoryReading.checkpoint(id:)	requirementOf	HistoryReading
+HistoryReading.checkpoint(id:)	swift.method	public	@MainActor func checkpoint(id: UUID) throws -> HistoryCheckpoint?
+HistoryReading.checkpoints(after:limit:)	requirementOf	HistoryReading
+HistoryReading.checkpoints(after:limit:)	swift.method	public	@MainActor func checkpoints(after sequence: Int64?, limit: Int) throws -> [HistoryCheckpointInfo]
+HistoryReading.checkpoints(limit:)	swift.method	public	@MainActor func checkpoints(limit: Int) throws -> [HistoryCheckpointInfo]
+HistoryReading.historyPage(after:limit:)	requirementOf	HistoryReading
+HistoryReading.historyPage(after:limit:)	swift.method	public	@MainActor func historyPage(after sequence: Int64?, limit: Int) throws -> [HistoryEntry]
+HistoryReading.historyPage(limit:)	swift.method	public	@MainActor func historyPage(limit: Int) throws -> [HistoryEntry]
+HistoryReading.nativeActionNames(resolve:)	requirementOf	HistoryReading
+HistoryReading.nativeActionNames(resolve:)	swift.method	public	@MainActor func nativeActionNames(resolve: (HistoryPayload) throws -> String?) throws -> (snapshot: HistorySnapshot, names: HistoryNativeActionNames)
+HistoryReading.presentation(forGroup:)	requirementOf	HistoryReading
+HistoryReading.presentation(forGroup:)	swift.method	public	@MainActor func presentation(forGroup id: UUID) throws -> HistoryPayload?
+HistoryReading.readIdentity()	requirementOf	HistoryReading
+HistoryReading.readIdentity()	swift.method	public	@MainActor func readIdentity() throws -> HistoryReadIdentity
+HistoryReading.recoveryCheckpoint(_:)	requirementOf	HistoryReading
+HistoryReading.recoveryCheckpoint(_:)	swift.method	public	@MainActor func recoveryCheckpoint(_ plan: HistoryRecoveryPlan) throws -> HistoryCheckpoint?
+HistoryReading.recoveryMaterial(_:groupID:ordinal:)	requirementOf	HistoryReading
+HistoryReading.recoveryMaterial(_:groupID:ordinal:)	swift.method	public	@MainActor func recoveryMaterial(_ plan: HistoryRecoveryPlan, groupID: UUID, ordinal: Int) throws -> HistoryRecoveryMaterial
+HistoryReading.recoveryPage(_:after:limit:)	requirementOf	HistoryReading
+HistoryReading.recoveryPage(_:after:limit:)	swift.method	public	@MainActor func recoveryPage(_ plan: HistoryRecoveryPlan, after cursor: Int64?, limit: Int) throws -> HistoryRecoveryPage
+HistoryReading.recoveryPage(_:limit:)	swift.method	public	@MainActor func recoveryPage(_ plan: HistoryRecoveryPlan, limit: Int) throws -> HistoryRecoveryPage
+HistoryReading.releaseRecoveryPlan(_:)	requirementOf	HistoryReading
+HistoryReading.releaseRecoveryPlan(_:)	swift.method	public	@MainActor func releaseRecoveryPlan(_ plan: HistoryRecoveryPlan)
+HistoryReceipt	conformsTo	Swift.Equatable
+HistoryReceipt	conformsTo	Swift.Sendable
+HistoryReceipt	conformsTo	Swift.SendableMetatype
+HistoryReceipt	swift.struct	public	struct HistoryReceipt
+HistoryReceipt.groupID	swift.property	public	let groupID: UUID
+HistoryReceipt.init(token:groupID:)	swift.init	public	init(token: HistoryToken, groupID: UUID)
+HistoryReceipt.token	swift.property	public	let token: HistoryToken
+HistoryReconstructionEvidence	conformsTo	Swift.Equatable
+HistoryReconstructionEvidence	conformsTo	Swift.Hashable
+HistoryReconstructionEvidence	conformsTo	Swift.Sendable
+HistoryReconstructionEvidence	conformsTo	Swift.SendableMetatype
+HistoryReconstructionEvidence	swift.enum	public	enum HistoryReconstructionEvidence
+HistoryReconstructionEvidence.acceptedEffects	swift.enum.case	public	case acceptedEffects
+HistoryRecordingMode	conformsTo	Swift.Equatable
+HistoryRecordingMode	conformsTo	Swift.Hashable
+HistoryRecordingMode	conformsTo	Swift.Sendable
+HistoryRecordingMode	conformsTo	Swift.SendableMetatype
+HistoryRecordingMode	swift.enum	public	enum HistoryRecordingMode
+HistoryRecordingMode.off	swift.enum.case	public	case off
+HistoryRecordingMode.on	swift.enum.case	public	case on
+HistoryRecoveryDirection	conformsTo	Swift.Equatable
+HistoryRecoveryDirection	conformsTo	Swift.Hashable
+HistoryRecoveryDirection	conformsTo	Swift.Sendable
+HistoryRecoveryDirection	conformsTo	Swift.SendableMetatype
+HistoryRecoveryDirection	swift.enum	public	enum HistoryRecoveryDirection
+HistoryRecoveryDirection.forward	swift.enum.case	public	case forward
+HistoryRecoveryDirection.reverse	swift.enum.case	public	case reverse
+HistoryRecoveryMaterial	conformsTo	Swift.Equatable
+HistoryRecoveryMaterial	conformsTo	Swift.Sendable
+HistoryRecoveryMaterial	conformsTo	Swift.SendableMetatype
+HistoryRecoveryMaterial	swift.struct	public	struct HistoryRecoveryMaterial
+HistoryRecoveryMaterial.memberID	swift.property	public	let memberID: UUID
+HistoryRecoveryMaterial.ordinal	swift.property	public	let ordinal: Int
+HistoryRecoveryMaterial.payload	swift.property	public	let payload: HistoryPayload
+HistoryRecoveryPage	conformsTo	Swift.Equatable
+HistoryRecoveryPage	conformsTo	Swift.Sendable
+HistoryRecoveryPage	conformsTo	Swift.SendableMetatype
+HistoryRecoveryPage	swift.struct	public	struct HistoryRecoveryPage
+HistoryRecoveryPage.nextCursor	swift.property	public	let nextCursor: Int64?
+HistoryRecoveryPage.steps	swift.property	public	let steps: [HistoryRecoveryStep]
+HistoryRecoveryPlan	conformsTo	Swift.Equatable
+HistoryRecoveryPlan	conformsTo	Swift.Sendable
+HistoryRecoveryPlan	conformsTo	Swift.SendableMetatype
+HistoryRecoveryPlan	swift.struct	public	struct HistoryRecoveryPlan
+HistoryRecoveryPlan.baselineSequence	swift.property	public	let baselineSequence: Int64
+HistoryRecoveryPlan.committedVersion	swift.property	public	let committedVersion: Int64
+HistoryRecoveryPlan.direction	swift.property	public	let direction: HistoryRecoveryDirection
+HistoryRecoveryPlan.generation	swift.property	public	let generation: UUID
+HistoryRecoveryPlan.id	swift.property	public	let id: UUID
+HistoryRecoveryPlan.scope	swift.property	public	let scope: UUID
+HistoryRecoveryPlan.source	swift.property	public	let source: HistoryRecoverySource
+HistoryRecoveryPlan.target	swift.property	public	let target: HistoryRecoveryTarget
+HistoryRecoveryPlan.targetSequence	swift.property	public	let targetSequence: Int64
+HistoryRecoverySource	conformsTo	Swift.Equatable
+HistoryRecoverySource	conformsTo	Swift.Sendable
+HistoryRecoverySource	conformsTo	Swift.SendableMetatype
+HistoryRecoverySource	swift.enum	public	enum HistoryRecoverySource
+HistoryRecoverySource.checkpoint(_:)	swift.enum.case	public	case checkpoint(UUID)
+HistoryRecoverySource.current	swift.enum.case	public	case current
+HistoryRecoveryStep	conformsTo	Swift.Equatable
+HistoryRecoveryStep	conformsTo	Swift.Sendable
+HistoryRecoveryStep	conformsTo	Swift.SendableMetatype
+HistoryRecoveryStep	swift.struct	public	struct HistoryRecoveryStep
+HistoryRecoveryStep.groupID	swift.property	public	let groupID: UUID
+HistoryRecoveryStep.kind	swift.property	public	let kind: HistoryEntryKind
+HistoryRecoveryStep.memberCount	swift.property	public	let memberCount: Int
+HistoryRecoveryStep.restorationOrigin	swift.property	public	let restorationOrigin: UUID?
+HistoryRecoveryStep.sequence	swift.property	public	let sequence: Int64
+HistoryRecoveryTarget	conformsTo	Swift.Equatable
+HistoryRecoveryTarget	conformsTo	Swift.Sendable
+HistoryRecoveryTarget	conformsTo	Swift.SendableMetatype
+HistoryRecoveryTarget	swift.enum	public	enum HistoryRecoveryTarget
+HistoryRecoveryTarget.checkpoint(_:)	swift.enum.case	public	case checkpoint(UUID)
+HistoryRecoveryTarget.group(_:)	swift.enum.case	public	case group(UUID)
+HistoryRequiredObject	conformsTo	Swift.Equatable
+HistoryRequiredObject	conformsTo	Swift.Sendable
+HistoryRequiredObject	conformsTo	Swift.SendableMetatype
+HistoryRequiredObject	swift.struct	public	struct HistoryRequiredObject
+HistoryRequiredObject.reference	swift.property	public	let reference: HistoryObjectReference
+HistoryRequiredObject.referenceCount	swift.property	public	let referenceCount: Int
+HistoryRequiredObjectPage	conformsTo	Swift.Equatable
+HistoryRequiredObjectPage	conformsTo	Swift.Sendable
+HistoryRequiredObjectPage	conformsTo	Swift.SendableMetatype
+HistoryRequiredObjectPage	swift.struct	public	struct HistoryRequiredObjectPage
+HistoryRequiredObjectPage.nextCursor	swift.property	public	let nextCursor: HistoryObjectReference?
+HistoryRequiredObjectPage.objects	swift.property	public	let objects: [HistoryRequiredObject]
+HistoryResult	conformsTo	Swift.Equatable
+HistoryResult	conformsTo	Swift.Sendable
+HistoryResult	conformsTo	Swift.SendableMetatype
+HistoryResult	swift.enum	public	enum HistoryResult
+HistoryResult.accepted(_:)	swift.enum.case	public	case accepted(HistoryReceipt)
+HistoryResult.failure(_:)	swift.enum.case	public	case failure(HistoryFailure)
+HistoryResult.noChange	swift.enum.case	public	case noChange
+HistoryResult.rejected	swift.enum.case	public	case rejected
+HistoryRetentionHold	conformsTo	Swift.Equatable
+HistoryRetentionHold	conformsTo	Swift.Sendable
+HistoryRetentionHold	conformsTo	Swift.SendableMetatype
+HistoryRetentionHold	swift.struct	public	struct HistoryRetentionHold
+HistoryRetentionHold.Kind	conformsTo	Swift.Equatable
+HistoryRetentionHold.Kind	conformsTo	Swift.Sendable
+HistoryRetentionHold.Kind	conformsTo	Swift.SendableMetatype
+HistoryRetentionHold.Kind	swift.enum	public	enum Kind
+HistoryRetentionHold.Kind.detail(firstSequence:lastSequence:)	swift.enum.case	public	case detail(firstSequence: Int64, lastSequence: Int64)
+HistoryRetentionHold.Kind.state(checkpointID:)	swift.enum.case	public	case state(checkpointID: UUID)
+HistoryRetentionHold.generation	swift.property	public	let generation: UUID
+HistoryRetentionHold.id	swift.property	public	let id: UUID
+HistoryRetentionHold.kind	swift.property	public	let kind: HistoryRetentionHold.Kind
+HistoryRetentionHold.scope	swift.property	public	let scope: UUID
+HistoryRetentionManaging	conformsTo	Swift.Sendable
+HistoryRetentionManaging	conformsTo	Swift.SendableMetatype
+HistoryRetentionManaging	swift.protocol	public	@MainActor protocol HistoryRetentionManaging : AnyObject, Sendable
+HistoryRetentionManaging.consolidateHistory(through:policy:)	requirementOf	HistoryRetentionManaging
+HistoryRetentionManaging.consolidateHistory(through:policy:)	swift.method	public	@MainActor func consolidateHistory(through checkpointID: UUID, policy: HistoryRetentionPolicy) throws -> HistoryConsolidationResult
+HistoryRetentionManaging.createCheckpoint(id:name:state:)	swift.method	public	@MainActor func createCheckpoint(id: UUID, name: String?, state: HistoryPayload) throws -> HistoryCheckpointInfo
+HistoryRetentionManaging.createCheckpoint(id:name:state:resources:)	requirementOf	HistoryRetentionManaging
+HistoryRetentionManaging.createCheckpoint(id:name:state:resources:)	swift.method	public	@MainActor func createCheckpoint(id: UUID, name: String?, state: HistoryPayload, resources: [HistoryObjectReference]) throws -> HistoryCheckpointInfo
+HistoryRetentionManaging.createCheckpoint(name:state:resources:)	swift.method	public	@MainActor func createCheckpoint(name: String?, state: HistoryPayload, resources: [HistoryObjectReference] = []) throws -> HistoryCheckpointInfo
+HistoryRetentionManaging.holdDetail(from:through:)	swift.method	public	@discardableResult @MainActor func holdDetail(from firstGroupID: UUID, through lastGroupID: UUID) throws -> HistoryRetentionHold
+HistoryRetentionManaging.holdDetail(from:through:id:)	requirementOf	HistoryRetentionManaging
+HistoryRetentionManaging.holdDetail(from:through:id:)	swift.method	public	@discardableResult @MainActor func holdDetail(from firstGroupID: UUID, through lastGroupID: UUID, id: UUID) throws -> HistoryRetentionHold
+HistoryRetentionManaging.holdState(_:)	swift.method	public	@discardableResult @MainActor func holdState(_ checkpointID: UUID) throws -> HistoryRetentionHold
+HistoryRetentionManaging.holdState(_:id:)	requirementOf	HistoryRetentionManaging
+HistoryRetentionManaging.holdState(_:id:)	swift.method	public	@discardableResult @MainActor func holdState(_ checkpointID: UUID, id: UUID) throws -> HistoryRetentionHold
+HistoryRetentionManaging.releaseHold(_:)	requirementOf	HistoryRetentionManaging
+HistoryRetentionManaging.releaseHold(_:)	swift.method	public	@MainActor func releaseHold(_ id: UUID) throws
+HistoryRetentionManaging.retentionHolds()	requirementOf	HistoryRetentionManaging
+HistoryRetentionManaging.retentionHolds()	swift.method	public	@MainActor func retentionHolds() throws -> [HistoryRetentionHold]
+HistoryRetentionPolicy	conformsTo	Swift.Sendable
+HistoryRetentionPolicy	conformsTo	Swift.SendableMetatype
+HistoryRetentionPolicy	swift.struct	public	struct HistoryRetentionPolicy
+HistoryRetentionPolicy.init(targetDetailedGroups:keptCheckpointIDs:)	swift.init	public	init(targetDetailedGroups: Int, keptCheckpointIDs: Set<UUID> = [])
+HistoryRetentionPolicy.keptCheckpointIDs	swift.property	public	let keptCheckpointIDs: Set<UUID>
+HistoryRetentionPolicy.targetDetailedGroups	swift.property	public	let targetDetailedGroups: Int
+HistoryScopeDisposition	conformsTo	Swift.Equatable
+HistoryScopeDisposition	conformsTo	Swift.Hashable
+HistoryScopeDisposition	conformsTo	Swift.RawRepresentable
+HistoryScopeDisposition	conformsTo	Swift.Sendable
+HistoryScopeDisposition	conformsTo	Swift.SendableMetatype
+HistoryScopeDisposition	swift.enum	public	enum HistoryScopeDisposition
+HistoryScopeDisposition.init(rawValue:)	swift.init	public	init?(rawValue: String)
+HistoryScopeDisposition.resetRequired	swift.enum.case	public	case resetRequired
+HistoryScopeDisposition.suspended	swift.enum.case	public	case suspended
+HistoryScopeDisposition.usable	swift.enum.case	public	case usable
+HistoryScopeInspection	conformsTo	Swift.Equatable
+HistoryScopeInspection	conformsTo	Swift.Sendable
+HistoryScopeInspection	conformsTo	Swift.SendableMetatype
+HistoryScopeInspection	swift.struct	public	struct HistoryScopeInspection
+HistoryScopeInspection.generation	swift.property	public	let generation: UUID
+HistoryScopeInspection.isSuspended	swift.property	public	let isSuspended: Bool
+HistoryScopeInspection.pendingRecoveryCount	swift.property	public	let pendingRecoveryCount: Int
+HistoryScopeInspection.scope	swift.property	public	let scope: UUID
+HistoryScopeOpenMode	conformsTo	Swift.Equatable
+HistoryScopeOpenMode	conformsTo	Swift.Hashable
+HistoryScopeOpenMode	conformsTo	Swift.Sendable
+HistoryScopeOpenMode	conformsTo	Swift.SendableMetatype
+HistoryScopeOpenMode	swift.enum	public	enum HistoryScopeOpenMode
+HistoryScopeOpenMode.create	swift.enum.case	public	case create
+HistoryScopeOpenMode.existing	swift.enum.case	public	case existing
+HistorySession	conformsTo	Swift.Sendable
+HistorySession	conformsTo	Swift.SendableMetatype
+HistorySession	swift.class	public	@MainActor final class HistorySession
+HistorySession.advanced	swift.property	public	@MainActor lazy var advanced: HistorySessionAdvanced { get set }
+HistorySession.attach(owner:statusDidChange:)	swift.method	public	@MainActor func attach<Owner>(owner: Owner, statusDidChange: (@MainActor @Sendable (Owner, HistorySessionStatus) -> Void)? = nil) throws -> HistoryAttachment where Owner : AnyObject
+HistorySession.attachmentCount	swift.property	public	@MainActor var attachmentCount: Int { get }
+HistorySession.close()	swift.method	public	@MainActor func close() async
+HistorySession.commands(for:)	swift.method	public	@MainActor func commands<C>(for operation: HistoryOperation<C>) throws -> HistoryCommands<C> where C : Sendable
+HistorySession.configuration	swift.property	public	@MainActor var configuration: HistorySessionConfiguration? { get }
+HistorySession.discardDraft()	swift.method	public	@MainActor func discardDraft() async -> HistorySubmissionResult
+HistorySession.documentURL	swift.property	public	@MainActor let documentURL: URL
+HistorySession.localCommands(for:)	swift.method	public	@MainActor func localCommands<Handler>(for operation: HistoryLocalOperation<Handler>) throws -> HistoryLocalCommands<Handler> where Handler : HistoryTypedOperationHandler
+HistorySession.reconcile()	swift.method	public	@MainActor func reconcile() async -> HistorySubmissionResult?
+HistorySession.reconcileNativeRegistrations()	swift.method	public	@MainActor func reconcileNativeRegistrations() async throws
+HistorySession.redo()	swift.method	public	@MainActor func redo() async -> HistorySubmissionResult
+HistorySession.retryDraft()	swift.method	public	@MainActor func retryDraft() async -> HistorySubmissionResult
+HistorySession.setNativeActionNameResolver(_:)	swift.method	public	@MainActor func setNativeActionNameResolver(_ resolve: (@MainActor @Sendable (HistoryPayload) throws -> String?)?)
+HistorySession.settleEditing()	swift.method	public	@MainActor func settleEditing() async -> HistorySubmissionResult
+HistorySession.snapshot	swift.property	public	@MainActor var snapshot: HistorySnapshot { get }
+HistorySession.status	swift.property	public	@MainActor var status: HistorySessionStatus { get }
+HistorySession.undo()	swift.method	public	@MainActor func undo() async -> HistorySubmissionResult
+HistorySession.waitForNativeOperations()	swift.method	public	@MainActor func waitForNativeOperations() async
+HistorySessionAdvanced	conformsTo	HistoryReading
+HistorySessionAdvanced	conformsTo	HistoryRetentionManaging
+HistorySessionAdvanced	conformsTo	Swift.Sendable
+HistorySessionAdvanced	conformsTo	Swift.SendableMetatype
+HistorySessionAdvanced	swift.class	public	@MainActor final class HistorySessionAdvanced
+HistorySessionAdvanced.beginRecoveryPlan(from:to:using:)	swift.method	public	@MainActor func beginRecoveryPlan(from source: HistoryRecoverySource, to target: HistoryRecoveryTarget, using evidence: HistoryReconstructionEvidence) throws -> HistoryRecoveryPlan
+HistorySessionAdvanced.cancelRecoveryPlan(_:)	swift.method	public	@MainActor func cancelRecoveryPlan(_ plan: HistoryRecoveryPlan)
+HistorySessionAdvanced.checkpoint(id:)	swift.method	public	@MainActor func checkpoint(id: UUID) throws -> HistoryCheckpoint?
+HistorySessionAdvanced.checkpoints(after:limit:)	swift.method	public	@MainActor func checkpoints(after sequence: Int64? = nil, limit: Int) throws -> [HistoryCheckpointInfo]
+HistorySessionAdvanced.clearHistory(adopting:resources:)	swift.method	public	@discardableResult @MainActor func clearHistory(adopting baseline: HistoryPayload, resources: [HistoryObjectReference] = []) throws -> UUID
+HistorySessionAdvanced.consolidateHistory(through:policy:)	swift.method	public	@MainActor func consolidateHistory(through checkpointID: UUID, policy: HistoryRetentionPolicy) throws -> HistoryConsolidationResult
+HistorySessionAdvanced.createCheckpoint(id:name:state:resources:)	swift.method	public	@MainActor func createCheckpoint(id: UUID, name: String?, state: HistoryPayload, resources: [HistoryObjectReference]) throws -> HistoryCheckpointInfo
+HistorySessionAdvanced.historyPage(after:limit:)	swift.method	public	@MainActor func historyPage(after sequence: Int64? = nil, limit: Int) throws -> [HistoryEntry]
+HistorySessionAdvanced.holdDetail(from:through:id:)	swift.method	public	@MainActor func holdDetail(from firstGroupID: UUID, through lastGroupID: UUID, id: UUID) throws -> HistoryRetentionHold
+HistorySessionAdvanced.holdState(_:id:)	swift.method	public	@MainActor func holdState(_ checkpointID: UUID, id: UUID) throws -> HistoryRetentionHold
+HistorySessionAdvanced.nativeActionNames(resolve:)	swift.method	public	@MainActor func nativeActionNames(resolve: (HistoryPayload) throws -> String?) throws -> (snapshot: HistorySnapshot, names: HistoryNativeActionNames)
+HistorySessionAdvanced.presentation(forGroup:)	swift.method	public	@MainActor func presentation(forGroup id: UUID) throws -> HistoryPayload?
+HistorySessionAdvanced.readIdentity()	swift.method	public	@MainActor func readIdentity() throws -> HistoryReadIdentity
+HistorySessionAdvanced.recordingMode()	swift.method	public	@MainActor func recordingMode() throws -> HistoryRecordingMode
+HistorySessionAdvanced.recoveryCheckpoint(_:)	swift.method	public	@MainActor func recoveryCheckpoint(_ plan: HistoryRecoveryPlan) throws -> HistoryCheckpoint?
+HistorySessionAdvanced.recoveryMaterial(_:groupID:ordinal:)	swift.method	public	@MainActor func recoveryMaterial(_ plan: HistoryRecoveryPlan, groupID: UUID, ordinal: Int) throws -> HistoryRecoveryMaterial
+HistorySessionAdvanced.recoveryPage(_:after:limit:)	swift.method	public	@MainActor func recoveryPage(_ plan: HistoryRecoveryPlan, after cursor: Int64? = nil, limit: Int) throws -> HistoryRecoveryPage
+HistorySessionAdvanced.releaseHold(_:)	swift.method	public	@MainActor func releaseHold(_ id: UUID) throws
+HistorySessionAdvanced.releaseRecoveryPlan(_:)	swift.method	public	@MainActor func releaseRecoveryPlan(_ plan: HistoryRecoveryPlan)
+HistorySessionAdvanced.requiredObjects(in:after:limit:)	swift.method	public	@MainActor func requiredObjects(in retentionStore: UUID, after cursor: HistoryObjectReference? = nil, limit: Int) throws -> HistoryRequiredObjectPage
+HistorySessionAdvanced.resetUnresolvedHistory(adopting:resources:quarantineAt:)	swift.method	public	@discardableResult @MainActor func resetUnresolvedHistory(adopting baseline: HistoryPayload, resources: [HistoryObjectReference] = [], quarantineAt destination: URL) throws -> UUID
+HistorySessionAdvanced.retentionHolds()	swift.method	public	@MainActor func retentionHolds() throws -> [HistoryRetentionHold]
+HistorySessionAdvanced.setRecording(_:baseline:resources:)	swift.method	public	@discardableResult @MainActor func setRecording(_ mode: HistoryRecordingMode, baseline: HistoryPayload? = nil, resources: [HistoryObjectReference] = []) throws -> UUID?
+HistorySessionAdvanced.submit(_:)	swift.method	public	@MainActor func submit(_ command: HistoryCommand) async -> HistorySubmissionResult
+HistorySessionAdvanced.withCoordinatedCopy(to:capture:)	swift.method	public	@MainActor func withCoordinatedCopy(to destination: URL, capture: @MainActor @Sendable (URL) async throws -> Void) async throws
+HistorySessionAdvanced.withRequiredObjects(in:cleanup:)	swift.method	public	@MainActor func withRequiredObjects(in retentionStore: UUID, cleanup: @MainActor @Sendable (HistorySessionAdvanced) async throws -> Void) async throws
+HistorySessionConfiguration	conformsTo	Swift.Sendable
+HistorySessionConfiguration	conformsTo	Swift.SendableMetatype
+HistorySessionConfiguration	swift.struct	public	struct HistorySessionConfiguration
+HistorySessionConfiguration.historyURL	swift.property	public	let historyURL: URL
+HistorySessionConfiguration.init(historyURL:scope:workingIdentity:mode:scopeMode:limits:journalDirectory:)	swift.init	public	init(historyURL: URL, scope: UUID, workingIdentity: UUID, mode: HistoryOpenMode, scopeMode: HistoryScopeOpenMode? = nil, limits: HistoryLimits = HistoryLimits(), journalDirectory: URL? = nil)
+HistorySessionConfiguration.journalDirectory	swift.property	public	let journalDirectory: URL
+HistorySessionConfiguration.limits	swift.property	public	let limits: HistoryLimits
+HistorySessionConfiguration.mode	swift.property	public	let mode: HistoryOpenMode
+HistorySessionConfiguration.scope	swift.property	public	let scope: UUID
+HistorySessionConfiguration.scopeMode	swift.property	public	let scopeMode: HistoryScopeOpenMode
+HistorySessionConfiguration.workingIdentity	swift.property	public	let workingIdentity: UUID
+HistorySessionEntry	conformsTo	Swift.Sendable
+HistorySessionEntry	conformsTo	Swift.SendableMetatype
+HistorySessionEntry	swift.struct	public	struct HistorySessionEntry
+HistorySessionEntry.attachmentCount	swift.property	public	let attachmentCount: Int
+HistorySessionEntry.documentURL	swift.property	public	let documentURL: URL
+HistorySessionEntry.status	swift.property	public	let status: HistorySessionStatus
+HistorySessionPhase	conformsTo	Swift.Equatable
+HistorySessionPhase	conformsTo	Swift.Hashable
+HistorySessionPhase	conformsTo	Swift.Sendable
+HistorySessionPhase	conformsTo	Swift.SendableMetatype
+HistorySessionPhase	swift.enum	public	enum HistorySessionPhase
+HistorySessionPhase.blocked	swift.enum.case	public	case blocked
+HistorySessionPhase.busy	swift.enum.case	public	case busy
+HistorySessionPhase.closed	swift.enum.case	public	case closed
+HistorySessionPhase.closing	swift.enum.case	public	case closing
+HistorySessionPhase.opening	swift.enum.case	public	case opening
+HistorySessionPhase.ready	swift.enum.case	public	case ready
+HistorySessionPhase.suspended	swift.enum.case	public	case suspended
+HistorySessionSetup	conformsTo	Swift.Sendable
+HistorySessionSetup	conformsTo	Swift.SendableMetatype
+HistorySessionSetup	swift.struct	public	struct HistorySessionSetup
+HistorySessionSetup.acceptedTokens	swift.property	public	let acceptedTokens: (@Sendable (UUID) throws -> Set<HistoryToken>?)?
+HistorySessionSetup.atomicGroupExecutor	swift.property	public	let atomicGroupExecutor: HistoryHostRegistry.AtomicGroupExecutor?
+HistorySessionSetup.atomicOutcomeLookup	swift.property	public	let atomicOutcomeLookup: HistoryHostRegistry.AtomicOutcomeLookup?
+HistorySessionSetup.configuration	swift.property	public	let configuration: HistorySessionConfiguration
+HistorySessionSetup.init(configuration:operations:atomicGroupExecutor:atomicOutcomeLookup:acceptedTokens:)	swift.init	public	init(configuration: HistorySessionConfiguration, operations: [AnyHistoryOperation], atomicGroupExecutor: HistoryHostRegistry.AtomicGroupExecutor? = nil, atomicOutcomeLookup: HistoryHostRegistry.AtomicOutcomeLookup? = nil, acceptedTokens: (@Sendable (UUID) throws -> Set<HistoryToken>?)? = nil)
+HistorySessionSetup.operations	swift.property	public	let operations: [AnyHistoryOperation]
+HistorySessionStatus	conformsTo	Swift.Equatable
+HistorySessionStatus	conformsTo	Swift.Sendable
+HistorySessionStatus	conformsTo	Swift.SendableMetatype
+HistorySessionStatus	swift.struct	public	struct HistorySessionStatus
+HistorySessionStatus.canRedo	swift.property	public	let canRedo: Bool
+HistorySessionStatus.canUndo	swift.property	public	let canUndo: Bool
+HistorySessionStatus.init(phase:canUndo:canRedo:issue:requiresDraftDecision:)	swift.init	public	init(phase: HistorySessionPhase, canUndo: Bool, canRedo: Bool, issue: HistoryFailure?, requiresDraftDecision: Bool)
+HistorySessionStatus.isEditingBlocked	swift.property	public	var isEditingBlocked: Bool { get }
+HistorySessionStatus.issue	swift.property	public	let issue: HistoryFailure?
+HistorySessionStatus.phase	swift.property	public	let phase: HistorySessionPhase
+HistorySessionStatus.requiresDraftDecision	swift.property	public	let requiresDraftDecision: Bool
+HistorySessions	conformsTo	Swift.Sendable
+HistorySessions	conformsTo	Swift.SendableMetatype
+HistorySessions	swift.class	public	@MainActor final class HistorySessions
+HistorySessions.closeAll()	swift.method	public	@MainActor func closeAll() async
+HistorySessions.entries	swift.property	public	@MainActor var entries: [HistorySessionEntry] { get }
+HistorySessions.entriesDidChange	swift.property	public	@MainActor var entriesDidChange: (@MainActor @Sendable () -> Void)?
+HistorySessions.init()	swift.init	public	@MainActor init()
+HistorySessions.open(configuration:lease:operations:)	swift.method	public	@MainActor func open(configuration: HistorySessionConfiguration, lease: any HistoryHostLease, operations: [AnyHistoryOperation]) async -> HistorySession
+HistorySessions.open(documentURL:mode:lease:configure:)	swift.method	public	@MainActor func open(documentURL: URL, mode: HistoryOpenMode, lease: any HistoryHostLease, configure: @escaping @MainActor @Sendable () async throws -> HistorySessionSetup) async -> HistorySession
+HistorySessions.session(for:)	swift.method	public	@MainActor func session(for documentURL: URL) -> HistorySession?
+HistorySessions.session(scope:workingIdentity:)	swift.method	public	@MainActor func session(scope: UUID, workingIdentity: UUID) -> HistorySession?
+HistorySnapshot	conformsTo	Swift.Equatable
+HistorySnapshot	conformsTo	Swift.Sendable
+HistorySnapshot	conformsTo	Swift.SendableMetatype
+HistorySnapshot	swift.struct	public	struct HistorySnapshot
+HistorySnapshot.canRedo	swift.property	public	let canRedo: Bool
+HistorySnapshot.canUndo	swift.property	public	let canUndo: Bool
+HistorySnapshot.generation	swift.property	public	let generation: UUID?
+HistorySnapshot.hasPending	swift.property	public	let hasPending: Bool
+HistorySnapshot.init(canUndo:canRedo:isSuspended:hasPending:scope:generation:version:)	swift.init	public	init(canUndo: Bool, canRedo: Bool, isSuspended: Bool, hasPending: Bool, scope: UUID? = nil, generation: UUID? = nil, version: Int64 = 0)
+HistorySnapshot.isSuspended	swift.property	public	let isSuspended: Bool
+HistorySnapshot.scope	swift.property	public	let scope: UUID?
+HistorySnapshot.version	swift.property	public	let version: Int64
+HistoryStore	conformsTo	Swift.Sendable
+HistoryStore	conformsTo	Swift.SendableMetatype
+HistoryStore	swift.class	public	@MainActor final class HistoryStore
+HistoryStore.access	swift.property	public	@MainActor let access: HistoryStoreAccess
+HistoryStore.applicationSupportURL(storeName:namespace:)	swift.type.method	public	@MainActor static func applicationSupportURL(storeName: String, namespace: String? = nil) throws -> URL
+HistoryStore.cleanupPending(for:)	swift.method	public	@MainActor func cleanupPending(for retentionStore: UUID) throws -> Bool
+HistoryStore.close()	swift.method	public	@MainActor func close() async throws
+HistoryStore.copy(to:)	swift.method	public	@MainActor func copy(to destination: URL) async throws
+HistoryStore.historyPage(scope:after:limit:)	swift.method	public	@MainActor func historyPage(scope: UUID, after sequence: Int64? = nil, limit: Int) throws -> [HistoryEntry]
+HistoryStore.inspectScope(_:)	swift.method	public	@MainActor func inspectScope(_ scope: UUID) throws -> HistoryScopeInspection
+HistoryStore.migrate(from:to:workingIdentity:)	swift.type.method	public	@MainActor static func migrate(from source: URL, to destination: URL, workingIdentity: UUID) async throws
+HistoryStore.open(at:workingIdentity:mode:access:limits:)	swift.type.method	public	@MainActor static func open(at requestedURL: URL, workingIdentity: UUID, mode: HistoryOpenMode, access: HistoryStoreAccess = .readWrite, limits: HistoryLimits = HistoryLimits()) async throws -> HistoryStore
+HistoryStore.openScope(_:mode:host:)	swift.method	public	@MainActor func openScope(_ scope: UUID, mode: HistoryScopeOpenMode, host: any HistoryHost) async throws -> HistoryEngine
+HistoryStore.physicalFootprint()	swift.method	public	@MainActor func physicalFootprint() -> HistoryStoreFootprint
+HistoryStore.requiredObjects(in:after:limit:)	swift.method	public	@MainActor func requiredObjects(in retentionStore: UUID, after cursor: HistoryObjectReference? = nil, limit: Int) throws -> HistoryRequiredObjectPage
+HistoryStore.storeIdentity	swift.property	public	@MainActor var storeIdentity: UUID { get }
+HistoryStore.url	swift.property	public	@MainActor let url: URL
+HistoryStore.withCoordinatedCopy(to:capture:)	swift.method	public	@MainActor func withCoordinatedCopy(to destination: URL, capture: @MainActor @Sendable (URL) async throws -> Void) async throws
+HistoryStore.withRequiredObjects(in:cleanup:)	swift.method	public	@MainActor func withRequiredObjects(in retentionStore: UUID, cleanup: @MainActor @Sendable (HistoryStore) async throws -> Void) async throws
+HistoryStore.workingIdentity	swift.property	public	@MainActor let workingIdentity: UUID
+HistoryStoreAccess	conformsTo	Swift.Equatable
+HistoryStoreAccess	conformsTo	Swift.Hashable
+HistoryStoreAccess	conformsTo	Swift.Sendable
+HistoryStoreAccess	conformsTo	Swift.SendableMetatype
+HistoryStoreAccess	swift.enum	public	enum HistoryStoreAccess
+HistoryStoreAccess.readOnly	swift.enum.case	public	case readOnly
+HistoryStoreAccess.readWrite	swift.enum.case	public	case readWrite
+HistoryStoreFootprint	conformsTo	Swift.Equatable
+HistoryStoreFootprint	conformsTo	Swift.Sendable
+HistoryStoreFootprint	conformsTo	Swift.SendableMetatype
+HistoryStoreFootprint	swift.struct	public	struct HistoryStoreFootprint
+HistoryStoreFootprint.databaseBytes	swift.property	public	let databaseBytes: Int64
+HistoryStoreFootprint.estimatedWorkingHeadroomBytes	swift.property	public	let estimatedWorkingHeadroomBytes: Int64
+HistoryStoreFootprint.journalBytes	swift.property	public	let journalBytes: Int64
+HistoryStoreFootprint.sharedMemoryBytes	swift.property	public	let sharedMemoryBytes: Int64
+HistoryStoreFootprint.temporaryMaintenanceBytes	swift.property	public	let temporaryMaintenanceBytes: Int64
+HistoryStoreFootprint.totalBytes	swift.property	public	var totalBytes: Int64 { get }
+HistorySubmissionResult	conformsTo	Swift.Equatable
+HistorySubmissionResult	conformsTo	Swift.Sendable
+HistorySubmissionResult	conformsTo	Swift.SendableMetatype
+HistorySubmissionResult	swift.enum	public	enum HistorySubmissionResult
+HistorySubmissionResult.accepted(_:)	swift.enum.case	public	case accepted(HistoryReceipt)
+HistorySubmissionResult.failed(_:)	swift.enum.case	public	case failed(HistoryFailure)
+HistorySubmissionResult.noChange	swift.enum.case	public	case noChange
+HistorySubmissionResult.rejected	swift.enum.case	public	case rejected
+HistorySubmissionResult.unexecuted(_:)	swift.enum.case	public	case unexecuted(HistoryFailure)
+HistorySubmissionResult.unresolved(_:)	swift.enum.case	public	case unresolved(HistoryFailure)
+HistoryToken	conformsTo	Swift.Equatable
+HistoryToken	conformsTo	Swift.Hashable
+HistoryToken	conformsTo	Swift.Sendable
+HistoryToken	conformsTo	Swift.SendableMetatype
+HistoryToken	swift.struct	public	struct HistoryToken
+HistoryToken.command	swift.property	public	let command: UUID
+HistoryToken.generation	swift.property	public	let generation: UUID
+HistoryToken.init(scope:generation:sequence:command:)	swift.init	public	init(scope: UUID, generation: UUID, sequence: Int64, command: UUID)
+HistoryToken.scope	swift.property	public	let scope: UUID
+HistoryToken.sequence	swift.property	public	let sequence: Int64
+HistoryTransactions	conformsTo	Swift.Sendable
+HistoryTransactions	conformsTo	Swift.SendableMetatype
+HistoryTransactions	swift.protocol	public	@MainActor protocol HistoryTransactions : AnyObject, Sendable
+HistoryTransactions.reconcile()	requirementOf	HistoryTransactions
+HistoryTransactions.reconcile()	swift.method	public	@MainActor func reconcile() async -> HistoryResult?
+HistoryTransactions.redo(expectedGeneration:)	requirementOf	HistoryTransactions
+HistoryTransactions.redo(expectedGeneration:)	swift.method	public	@MainActor func redo(expectedGeneration: UUID?) async -> HistoryResult
+HistoryTransactions.snapshot	requirementOf	HistoryTransactions
+HistoryTransactions.snapshot	swift.property	public	@MainActor var snapshot: HistorySnapshot { get }
+HistoryTransactions.snapshotDidChange	requirementOf	HistoryTransactions
+HistoryTransactions.snapshotDidChange	swift.property	public	@MainActor var snapshotDidChange: (@MainActor @Sendable (HistorySnapshot) -> Void)? { get set }
+HistoryTransactions.submit(_:)	requirementOf	HistoryTransactions
+HistoryTransactions.submit(_:)	swift.method	public	@MainActor func submit(_ command: HistoryCommand) async -> HistoryResult
+HistoryTransactions.undo(expectedGeneration:)	requirementOf	HistoryTransactions
+HistoryTransactions.undo(expectedGeneration:)	swift.method	public	@MainActor func undo(expectedGeneration: UUID?) async -> HistoryResult
+HistoryTypedEffect	swift.struct	public	struct HistoryTypedEffect<Effect>
+HistoryTypedEffect.init(memberID:undo:redo:resources:)	swift.init	public	init(memberID: UUID, undo: Effect, redo: Effect, resources: [HistoryObjectReference] = [])
+HistoryTypedEffect.memberID	swift.property	public	let memberID: UUID
+HistoryTypedEffect.redo	swift.property	public	let redo: Effect
+HistoryTypedEffect.resources	swift.property	public	let resources: [HistoryObjectReference]
+HistoryTypedEffect.undo	swift.property	public	let undo: Effect
+HistoryTypedOperationHandler	conformsTo	Swift.Sendable
+HistoryTypedOperationHandler	conformsTo	Swift.SendableMetatype
+HistoryTypedOperationHandler	swift.protocol	public	protocol HistoryTypedOperationHandler : AnyObject, Sendable
+HistoryTypedOperationHandler.Command	requirementOf	HistoryTypedOperationHandler
+HistoryTypedOperationHandler.Command	swift.associatedtype	public	associatedtype Command
+HistoryTypedOperationHandler.Effect	requirementOf	HistoryTypedOperationHandler
+HistoryTypedOperationHandler.Effect	swift.associatedtype	public	associatedtype Effect
+HistoryTypedOutcome	swift.enum	public	enum HistoryTypedOutcome<Effect>
+HistoryTypedOutcome.accepted(_:)	swift.enum.case	public	case accepted([HistoryTypedEffect<Effect>])
+HistoryTypedOutcome.rejected	swift.enum.case	public	case rejected
+HistoryTypedOutcome.unresolved	swift.enum.case	public	case unresolved
+MainActorHistoryOperationHandler	conformsTo	HistoryTypedOperationHandler
+MainActorHistoryOperationHandler	conformsTo	Swift.Sendable
+MainActorHistoryOperationHandler	conformsTo	Swift.SendableMetatype
+MainActorHistoryOperationHandler	swift.protocol	public	@MainActor protocol MainActorHistoryOperationHandler : HistoryTypedOperationHandler
+MainActorHistoryOperationHandler.apply(_:context:)	requirementOf	MainActorHistoryOperationHandler
+MainActorHistoryOperationHandler.apply(_:context:)	swift.method	public	@MainActor func apply(_ commands: [(UUID, Self.Command)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Self.Effect>
+MainActorHistoryOperationHandler.outcome(for:)	requirementOf	MainActorHistoryOperationHandler
+MainActorHistoryOperationHandler.outcome(for:)	swift.method	public	@MainActor func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<Self.Effect>
+MainActorHistoryOperationHandler.redo(_:context:)	requirementOf	MainActorHistoryOperationHandler
+MainActorHistoryOperationHandler.redo(_:context:)	swift.method	public	@MainActor func redo(_ effects: [(UUID, Self.Effect)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Self.Effect>
+MainActorHistoryOperationHandler.submit(_:using:)	swift.method	public	@MainActor func submit(_ command: Self.Command, using commands: HistoryLocalCommands<Self>) async -> HistorySubmissionResult
+MainActorHistoryOperationHandler.submitGroup(_:using:)	swift.method	public	@MainActor func submitGroup(_ values: [Self.Command], using commands: HistoryLocalCommands<Self>) async -> HistorySubmissionResult
+MainActorHistoryOperationHandler.undo(_:context:)	requirementOf	MainActorHistoryOperationHandler
+MainActorHistoryOperationHandler.undo(_:context:)	swift.method	public	@MainActor func undo(_ effects: [(UUID, Self.Effect)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Self.Effect>
+NativeHistoryAppKitBinding	conformsTo	Swift.Sendable
+NativeHistoryAppKitBinding	conformsTo	Swift.SendableMetatype
+NativeHistoryAppKitBinding	swift.class	public	@MainActor final class NativeHistoryAppKitBinding
+NativeHistoryAppKitBinding.close()	swift.method	public	@MainActor func close() async
+NativeHistoryAppKitBinding.commit()	swift.method	public	@MainActor func commit() async -> HistorySubmissionResult
+NativeHistoryAppKitBinding.discardDraft()	swift.method	public	@MainActor func discardDraft() async -> HistorySubmissionResult
+NativeHistoryAppKitBinding.disconnect()	swift.method	public	@MainActor func disconnect()
+NativeHistoryAppKitBinding.hasLiveTransaction	swift.property	public	@MainActor var hasLiveTransaction: Bool { get }
+NativeHistoryAppKitBinding.isAvailable	swift.property	public	@MainActor var isAvailable: Bool { get set }
+NativeHistoryAppKitBinding.lastResult	swift.property	public	@MainActor var lastResult: HistorySubmissionResult? { get }
+NativeHistoryAppKitBinding.permitsEditing	swift.property	public	@MainActor var permitsEditing: Bool { get }
+NativeHistoryAppKitBinding.redoDocument()	swift.method	public	@MainActor func redoDocument() async -> HistorySubmissionResult
+NativeHistoryAppKitBinding.requestCommit()	swift.method	public	@discardableResult @MainActor func requestCommit() -> Bool
+NativeHistoryAppKitBinding.retryDraft()	swift.method	public	@MainActor func retryDraft() async -> HistorySubmissionResult
+NativeHistoryAppKitBinding.settleEditing()	swift.method	public	@discardableResult @MainActor func settleEditing() -> Bool
+NativeHistoryAppKitBinding.status	swift.property	public	@MainActor var status: HistorySessionStatus { get }
+NativeHistoryAppKitBinding.undoDocument()	swift.method	public	@MainActor func undoDocument() async -> HistorySubmissionResult
+NativeHistoryAppKitBinding.undoManager	swift.property	public	@MainActor var undoManager: UndoManager { get }
+NativeHistoryAppKitBinding.waitForOperations()	swift.method	public	@MainActor func waitForOperations() async
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSAccessibilityElementProtocol
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSAccessibilityNavigableStaticText
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSAccessibilityProtocol
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSAccessibilityStaticText
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSAnimatablePropertyContainer
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSAppearanceCustomization
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSCandidateListTouchBarItemDelegate
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSChangeSpelling
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSColorChanging
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSDraggingDestination
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSDraggingSource
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSIgnoreMisspelledWords
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSMenuItemValidation
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSStandardKeyBindingResponding
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSTextContent
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSTextInput
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSTextInputClient
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSTextLayoutOrientationProvider
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSTextViewportLayoutControllerDelegate
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSTouchBarDelegate
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSTouchBarProvider
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSUserActivityRestoring
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSUserInterfaceItemIdentification
+NativeHistoryAppKitTextView	conformsTo	AppKit.NSUserInterfaceValidations
+NativeHistoryAppKitTextView	conformsTo	Foundation.NSCoding
+NativeHistoryAppKitTextView	conformsTo	ObjectiveC.NSObjectProtocol
+NativeHistoryAppKitTextView	conformsTo	Swift.CVarArg
+NativeHistoryAppKitTextView	conformsTo	Swift.CustomDebugStringConvertible
+NativeHistoryAppKitTextView	conformsTo	Swift.CustomStringConvertible
+NativeHistoryAppKitTextView	conformsTo	Swift.Equatable
+NativeHistoryAppKitTextView	conformsTo	Swift.Hashable
+NativeHistoryAppKitTextView	inheritsFrom	AppKit.NSTextView
+NativeHistoryAppKitTextView	swift.class	public	@MainActor final class NativeHistoryAppKitTextView
+NativeHistoryAppKitTextView.redo(_:)	swift.method	public	@MainActor @objc func redo(_ sender: Any?)
+NativeHistoryAppKitTextView.shouldChangeText(in:replacementString:)	overrides	AppKit.NSTextView.shouldChangeText(in:replacementString:)
+NativeHistoryAppKitTextView.shouldChangeText(in:replacementString:)	swift.method	public	@MainActor override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool
+NativeHistoryAppKitTextView.shouldChangeText(inRanges:replacementStrings:)	overrides	AppKit.NSTextView.shouldChangeText(inRanges:replacementStrings:)
+NativeHistoryAppKitTextView.shouldChangeText(inRanges:replacementStrings:)	swift.method	public	@MainActor override func shouldChangeText(inRanges affectedRanges: [NSValue], replacementStrings: [String]?) -> Bool
+NativeHistoryAppKitTextView.undo(_:)	swift.method	public	@MainActor @objc func undo(_ sender: Any?)
+NativeHistoryAppKitTextView.undoManager	overrides	AppKit.NSResponder.undoManager
+NativeHistoryAppKitTextView.undoManager	swift.property	public	@MainActor override var undoManager: UndoManager? { get }
+NativeHistoryAppKitTextView.validateUserInterfaceItem(_:)	overrides	AppKit.NSTextView.validateUserInterfaceItem(_:)
+NativeHistoryAppKitTextView.validateUserInterfaceItem(_:)	swift.method	public	@MainActor override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool
+NativeHistorySwiftUIEditor	conformsTo	Swift.Sendable
+NativeHistorySwiftUIEditor	conformsTo	Swift.SendableMetatype
+NativeHistorySwiftUIEditor	conformsTo	SwiftUI.NSViewRepresentable
+NativeHistorySwiftUIEditor	conformsTo	SwiftUICore.View
+NativeHistorySwiftUIEditor	swift.struct	public	@MainActor struct NativeHistorySwiftUIEditor
+NativeHistorySwiftUIEditor.NSViewType	swift.typealias	public	typealias NSViewType = NSView
+NativeHistorySwiftUIEditor.dismantleNSView(_:coordinator:)	swift.type.method	public	@MainActor static func dismantleNSView(_ view: NSView, coordinator: ())
+NativeHistorySwiftUIEditor.init(textView:)	swift.init	public	@MainActor init(textView: NativeHistoryAppKitTextView)
+NativeHistorySwiftUIEditor.makeNSView(context:)	swift.method	public	@MainActor func makeNSView(context: NativeHistorySwiftUIEditor.Context) -> NSView
+NativeHistorySwiftUIEditor.updateNSView(_:context:)	swift.method	public	@MainActor func updateNSView(_ view: NSView, context: NativeHistorySwiftUIEditor.Context)
+SwiftUICore.EnvironmentValues.nativeHistoryUndoManager	swift.property	public	var nativeHistoryUndoManager: UndoManager? { get set }
+SwiftUICore.View.nativeHistory(_:)	swift.method	public	@MainActor func nativeHistory(_ binding: NativeHistoryAppKitBinding) -> some View

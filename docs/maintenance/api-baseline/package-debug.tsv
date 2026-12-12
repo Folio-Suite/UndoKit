@@ -1,0 +1,3 @@
+HistoryCommands.submitGroupWithInjectedFinalizationFailure(_:)	swift.method	public	@MainActor func submitGroupWithInjectedFinalizationFailure(_ commands: [Command]) async -> HistorySubmissionResult
+HistoryCommands.submitWithInjectedFinalizationFailure(_:)	swift.method	public	@MainActor func submitWithInjectedFinalizationFailure(_ command: Command) async -> HistorySubmissionResult
+HistoryEngine.submitWithInjectedFinalizationFailure(_:)	swift.method	public	@MainActor func submitWithInjectedFinalizationFailure(_ command: HistoryCommand) async -> HistoryResult

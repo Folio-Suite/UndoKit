@@ -3,17 +3,31 @@
 
 require "fileutils"
 require "json"
+require "optparse"
 require "open3"
 require "tmpdir"
+require_relative "public-api-inventory"
 
-platform, search_flag, products, architecture, interface_option = ARGV
+platform, search_flag, products, architecture = ARGV.shift(4)
 platforms = {"macos" => %w[macosx macosx14.0], "ios-device" => %w[iphoneos ios17.0],
              "ios-simulator" => %w[iphonesimulator ios17.0-simulator]}
-require_interface = interface_option == "--require-interface"
+require_interface = false
+write_inventory = check_inventory = nil
+options = OptionParser.new do |parser|
+  parser.banner = "Usage: ruby scripts/consumer/check-public-surface.rb <macos|ios-device|ios-simulator> <-I|-F> <products> <arm64|x86_64> [options]"
+  parser.on("--require-interface", "Require the distributed public Swift interface (-F only)") { require_interface = true }
+  parser.on("--write-api-inventory PATH", "Write the current public declaration inventory") { |path| write_inventory = path }
+  parser.on("--check-api-inventory PATH", "Compare the current public declaration inventory with PATH") { |path| check_inventory = path }
+end
+begin
+  options.parse!
+rescue OptionParser::ParseError => error
+  abort "#{error.message}\n#{options}"
+end
 unless platforms.key?(platform) && %w[-I -F].include?(search_flag) &&
-       products && %w[arm64 x86_64].include?(architecture) && ARGV.length <= 5 &&
-       (!interface_option || (require_interface && search_flag == "-F"))
-  abort "Usage: ruby scripts/consumer/check-public-surface.rb <macos|ios-device|ios-simulator> <-I|-F> <products> <arm64|x86_64> [--require-interface]"
+       products && %w[arm64 x86_64].include?(architecture) && ARGV.empty? &&
+       (!require_interface || search_flag == "-F") && !(write_inventory && check_inventory)
+  abort options.to_s
 end
 
 sdk_name, platform_triple = platforms.fetch(platform)
@@ -109,9 +123,10 @@ Dir.mktmpdir("undokit-public-surface-") do |directory|
     "-module-cache-path", module_cache, "-output-dir", directory)
   abort output unless status.success?
 
-  symbols = Dir.glob(File.join(directory, "UndoKit*.symbols.json")).flat_map do |graph|
-    JSON.parse(File.read(graph)).fetch("symbols")
+  graphs = Dir.glob(File.join(directory, "UndoKit*.symbols.json")).map do |graph|
+    JSON.parse(File.read(graph))
   end
+  symbols = graphs.flat_map { |graph| graph.fetch("symbols") }
   abort "UndoKit public symbol graph is empty" if symbols.empty?
   public_aliases = symbols.map do |symbol|
     next unless symbol.fetch("kind").fetch("identifier") == "swift.typealias"
@@ -130,6 +145,15 @@ Dir.mktmpdir("undokit-public-surface-") do |directory|
     name if persistence_types.include?(name) || (fragments & persistence_types).any?
   end.compact
   abort "UndoKit exports persistence declarations: #{public_persistence.uniq.sort.join(', ')}" unless public_persistence.empty?
+
+  if check_inventory || write_inventory
+    inventory = PublicAPIInventory.render(graphs)
+    File.write(write_inventory, inventory) if write_inventory
+    if check_inventory
+      PublicAPIInventory.check!(check_inventory, inventory)
+      puts "UndoKit public API matches #{check_inventory}."
+    end
+  end
 
   direct_result = directly_visible ? "denies access to persistence types" : "is unavailable"
   puts "UndoKit public symbols and clients hide persistence. Direct import of UndoKitPersistence #{direct_result}."

@@ -19,9 +19,9 @@ class ScaleSimulatorCLITest < Minitest::Test
       end
       write_tool.call('swift', <<~SH)
         if [ "$UNDOKIT_FIXTURE_WRONG_SWIFT" = 1 ]; then
-          echo 'Apple Swift version 6.4 (swiftlang-other clang-other)'
+          echo 'Apple Swift version 6.4.2 (swiftlang-other clang-other)'
         else
-          echo 'Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)'
+          echo 'Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)'
         fi
       SH
       write_tool.call('git', 'if [ \"$1\" = \"rev-parse\" ]; then echo test-head; else exit 0; fi')
@@ -30,7 +30,7 @@ class ScaleSimulatorCLITest < Minitest::Test
         exec /usr/bin/ruby \"$@\"
       SH
       write_tool.call('xcodebuild', <<~'SH')
-        if [ "$1" = "-version" ]; then echo 'Xcode 27.1'; echo 'Build version 27A9275'; exit 0; fi
+        if [ "$1" = "-version" ]; then echo 'Xcode 27.2'; echo 'Build version 27B52'; exit 0; fi
         while [ "$#" -gt 0 ]; do
           if [ "$1" = "-derivedDataPath" ]; then root="$2"; shift 2; else shift; fi
         done
@@ -224,7 +224,7 @@ class ScaleSimulatorCLITest < Minitest::Test
     build_path = File.join(root, 'build.json')
     artifact = {'ScaleDevice' => 'abc'}
     identity = {sourceHead: 'head', sourceDirtyPaths: [], sourceSHA256: {'source.swift' => 'hash'},
-      toolchain: 'Xcode 27.1\nBuild version 27A9275', swift: 'Apple Swift version 6.4', configuration: 'Release', sdk: 'iphonesimulator'}
+      toolchain: 'Xcode 27.2\nBuild version 27B52', swift: 'Apple Swift version 6.4.2', configuration: 'Release', sdk: 'iphonesimulator'}
     build = identity.merge(buildSucceeded: true, profile: 'simulator-full', artifactSHA256: artifact)
     File.write(build_path, JSON.generate(build))
     evidence_path = File.join(root, 'evidence'); Dir.mkdir(evidence_path)

@@ -22,7 +22,7 @@ extension V1Conversion {
             _ = try old.v1ID(field)
         }
         try validateFailure(on: old, stage: stage)
-        let operation = history.insert(HistoryOperationRecord.self)
+        let operation = history.records.insert(HistoryOperationRecord.self)
         try copyAttributes(from: old, to: operation, excluding: [
             "key", "groupID", "presentationFamily", "presentationVersion", "presentationPayload", "presentationDigest",
         ])
@@ -71,7 +71,9 @@ extension V1Conversion {
             }
         }
         // V1 left the prepared inputs on a terminal cancellation. V2 retries return its recorded failure.
-        if operation.stage != "cancelled" {
+        if operation.stage == "cancelled" {
+            operation.discardExecutionMaterial()
+        } else {
             try history.prepareManifest(inputs, on: operation)
             dirtyBytes += inputBytes
         }
@@ -153,7 +155,7 @@ extension V1Conversion {
 
     private func convertEffects(_ old: NSManagedObject, binding: MemberBinding, operation: HistoryOperationRecord,
                                 history: HistoryScopeStorage, totalBytes: inout Int) throws {
-        let action = history.insert(HistoryActionRecord.self)
+        let action = history.records.insert(HistoryActionRecord.self)
         action.group = operation
         action.transactionKey = binding.transactionKey
         action.kind = operation.kind

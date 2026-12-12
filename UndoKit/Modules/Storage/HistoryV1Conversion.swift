@@ -11,26 +11,7 @@ extension HistoryStore {
         guard storeArtifactURLs(at: destinationURL).allSatisfy({ !FileManager.default.fileExists(atPath: $0.path) })
         else { throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable) }
 
-        // Core Data caches compiled models. A subsequent load can return a model already in use.
-        guard let model = try legacyModel().copy() as? NSManagedObjectModel else {
-            throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
-        }
-        // The names of some V1 classes survive in V2, but their attribute types changed.
-        // Give this coordinator plain managed objects so it never uses a V2 accessor on V1 data.
-        for entity in model.entities { entity.managedObjectClassName = "NSManagedObject" }
-        let reader = NSPersistentStoreCoordinator(managedObjectModel: model)
-        let old: NSPersistentStore
-        do {
-            old = try reader.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil,
-                at: snapshotURL, options: [
-                    NSReadOnlyPersistentStoreOption: true,
-                    NSMigratePersistentStoresAutomaticallyOption: false,
-                    NSInferMappingModelAutomaticallyOption: false,
-                ])
-        } catch {
-            throw HistoryFailure(openCause(for: error), stage: .admission, disposition: .usable,
-                                 underlyingDescription: String(describing: error))
-        }
+        let (reader, old) = try withDatabaseErrors { try HistoryDatabase.openLegacySnapshot(snapshotURL) }
         defer { if reader.persistentStores.contains(old) { try? reader.remove(old) } }
         let source = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
         source.persistentStoreCoordinator = reader
@@ -42,22 +23,16 @@ extension HistoryStore {
         guard try primary.v1ID("workingID") == workingIdentity else {
             throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
         }
-        let container = try makeContainer(at: destinationURL, readOnly: false, standalone: true)
-        let writer = container.persistentStoreCoordinator
-        defer { for store in writer.persistentStores { try? writer.remove(store) } }
+        let database = try openDatabase(at: destinationURL, readOnly: false, standalone: true)
+        defer { try? database.close() }
         let store = HistoryStore(url: destinationURL, workingIdentity: workingIdentity, storeIdentity: storeID,
-            access: .readWrite, limits: HistoryLimits(), container: container, lockDescriptor: -1)
-        guard writer.persistentStores.count == 1, let staged = writer.persistentStores.first else {
-            throw V1Conversion.invalid("destination store")
-        }
-        var metadata = writer.metadata(for: staged)
-        metadata[HistoryMigrationProvenance.metadataKey] = provenance
-        writer.setMetadata(metadata, for: staged)
+            access: .readWrite, limits: HistoryLimits(), database: database, lockDescriptor: -1)
+        try withDatabaseErrors { try database.setMigrationProvenance(provenance) }
         let conversion = V1Conversion(source: source, store: store)
         try conversion.run(duringConversion: duringConversion)
         source.reset()
         try reader.remove(old)
-        for store in writer.persistentStores { try writer.remove(store) }
+        try database.close()
     }
 }
 
@@ -274,7 +249,7 @@ extension HistoryStore {
     func reserveCommand(on row: NSManagedObject, in history: HistoryScopeStorage) throws -> String {
         try reserveSequence(on: row, in: history)
         let id = try row.v1ID("commandID")
-        let key = history.transactionKey(id)
+        let key = history.records.transactionKey(id)
         guard row.v1String("groupID") == id.uuidString, row.v1String("key") == key,
               commandKeys.insert(key).inserted, let fingerprint = row.value(forKey: "fingerprint") as? Data,
               (1...4096).contains(fingerprint.count) else { throw Self.invalid("command receipt") }

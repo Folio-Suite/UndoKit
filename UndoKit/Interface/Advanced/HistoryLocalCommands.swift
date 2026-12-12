@@ -25,7 +25,7 @@ extension HistoryLocalOperation where Handler: HistoryOperationHandler {
         self.definition = definition
         erased = AnyHistoryOperation(
             operation: operation, identity: definition.identity,
-            host: HistorySessionActorHost(definition: definition))
+            host: HistorySessionActorHost(definition: definition), acceptsEffect: definition.acceptsEffect)
     }
 }
 
@@ -45,7 +45,7 @@ extension HistoryLocalOperation where Handler: MainActorHistoryOperationHandler 
         self.definition = definition
         erased = AnyHistoryOperation(
             operation: operation, identity: definition.identity,
-            host: HistorySessionMainActorHost(definition: definition))
+            host: HistorySessionMainActorHost(definition: definition), acceptsEffect: definition.acceptsEffect)
     }
 }
 

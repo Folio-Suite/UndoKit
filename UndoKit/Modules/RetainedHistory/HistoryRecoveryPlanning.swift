@@ -97,7 +97,7 @@ extension RetainedHistory {
                           ordinal: Int) throws -> HistoryRecoveryMaterial {
         try requirePlan(plan)
         try checkRecoveryCancellation(plan)
-        guard let group = try history.groupRecord(key: groupID.uuidString),
+        guard let group = try history.records.groupRecord(key: groupID.uuidString),
               group.scopeKey == scope.uuidString,
               ordinal >= 0, Int64(ordinal) < group.memberCount else {
             throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
@@ -120,7 +120,8 @@ extension RetainedHistory {
             throw HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended)
         }
         let role: HistoryScopeStorage.CompensationPayloadRole = plan.direction == .reverse ? .undo : .redo
-        let member = try history.retainedMember(on: row, in: group, transactionKey: history.transactionKey(groupID),
+        let member = try history.retainedMember(on: row, in: group,
+                                                transactionKey: history.records.transactionKey(groupID),
                                                 ordinal: ordinal, role: role)
         return HistoryRecoveryMaterial(memberID: member.id, ordinal: ordinal, payload: member.payload)
     }
@@ -142,7 +143,7 @@ extension RetainedHistory {
     private func recoveryTargetSequence(_ target: HistoryRecoveryTarget) throws -> Int64 {
         switch target {
         case .group(let id):
-            guard let row = try history.groupRecord(key: id.uuidString) else {
+            guard let row = try history.records.groupRecord(key: id.uuidString) else {
                 throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
             }
             return row.sequence
@@ -201,7 +202,7 @@ extension RetainedHistory {
         _ type: Record.Type, scopePath: KeyPath<Record, String?>,
         keyPath: KeyPath<Record, String?>, id: UUID
     ) throws -> Record? {
-        try history.fetch(type, predicate: NSPredicate(format: "%K == %@ AND %K == %@",
+        try history.records.fetch(type, predicate: NSPredicate(format: "%K == %@ AND %K == %@",
             NSExpression(forKeyPath: scopePath).keyPath, scope.uuidString,
             NSExpression(forKeyPath: keyPath).keyPath, id.uuidString)).first
     }

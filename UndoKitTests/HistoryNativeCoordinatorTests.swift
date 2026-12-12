@@ -165,7 +165,7 @@ import XCTest
         let (attachment, adapter) = try await fixture.adapter()
         try adapter.change("")
         let result = await attachment.commit()
-        XCTAssertEqual(result, .rejected)
+        XCTAssertEqual(result, .noChange)
         XCTAssertEqual(fixture.host.state.revision, 0)
         XCTAssertEqual(adapter.retirements.count, 1)
         attachment.disconnect()

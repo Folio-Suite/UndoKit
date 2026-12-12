@@ -18,7 +18,7 @@ extension V1Conversion {
     func convertCheckpoint(_ old: NSManagedObject) throws {
         let history = try scope(for: old)
         try reserveSequence(on: old, in: history)
-        let key = try history.transactionKey(old.v1ID("key"))
+        let key = try history.records.transactionKey(old.v1ID("key"))
         let seq = try old.v1Integer("sequence")
         let previous = try old.v1Integer("latestAcceptedSequence")
         guard checkpoints.insert(key).inserted, (0..<seq).contains(previous)
@@ -48,7 +48,7 @@ extension V1Conversion {
         _ = try row.v1ID("key")
         switch row.v1String("kind") {
         case "state":
-            guard try checkpoints.contains(history.transactionKey(row.v1ID("checkpointID"))),
+            guard try checkpoints.contains(history.records.transactionKey(row.v1ID("checkpointID"))),
                   row.value(forKey: "lowerSequence") == nil, row.value(forKey: "upperSequence") == nil
             else { throw Self.invalid("state hold") }
         case "detail":
@@ -130,7 +130,7 @@ extension V1Conversion {
             let batch = ids[start..<min(start + 128, ids.count)]
             let predicate = NSPredicate(format: "scopeKey == %@ AND commandID IN %@", history.scope.uuidString,
                                         Array(batch))
-            let operations = try history.fetch(HistoryOperationRecord.self,
+            let operations = try history.records.fetch(HistoryOperationRecord.self,
                 predicate: predicate, sort: [NSSortDescriptor(key: "sequence", ascending: true)])
             guard operations.count == batch.count else { throw Self.invalid("position links") }
             for (index, operation) in zip(batch.indices, operations) {

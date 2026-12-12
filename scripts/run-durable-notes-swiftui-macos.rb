@@ -63,7 +63,7 @@ File.open(File.join(cache, '.runner.lock'), 'w') do |lock|
   FileUtils.cp(File.join(binary_path, 'DurableNotesSwiftUIApp'), executable)
   library = File.join(frameworks, 'libUndoKit.dylib')
   FileUtils.cp(File.join(binary_path, 'libUndoKit.dylib'), library)
-  FileUtils.cp_r(File.join(binary_path, 'UndoKit_UndoKit.bundle'), resources)
+  FileUtils.cp_r(File.join(binary_path, 'UndoKit_UndoKitPersistence.bundle'), resources)
   File.write(File.join(app, 'Contents', 'Info.plist'), <<~PLIST)
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -8,6 +8,7 @@ public struct AnyHistoryOperation: Sendable {
     public let operation: String
     let identity: UUID
     let host: any HistoryHost
+    let acceptsEffect: @Sendable (HistoryPayload) -> Bool
 }
 
 /// Define the family, codecs, canonical intent and handler once during session setup.
@@ -32,7 +33,7 @@ public struct HistoryOperation<Command: Sendable>: Sendable {
             fingerprint: fingerprint, metadata: metadata)
         erased = AnyHistoryOperation(
             operation: operation, identity: definition.identity,
-            host: HistorySessionActorHost(definition: definition))
+            host: HistorySessionActorHost(definition: definition), acceptsEffect: definition.acceptsEffect)
         self.capture = capture
         encodeValues = { values, generation in
             try await handler.encodeSessionCommands(values, definition: definition, generation: generation)
@@ -54,7 +55,7 @@ public struct HistoryOperation<Command: Sendable>: Sendable {
             fingerprint: fingerprint, metadata: metadata)
         erased = AnyHistoryOperation(
             operation: operation, identity: definition.identity,
-            host: HistorySessionMainActorHost(definition: definition))
+            host: HistorySessionMainActorHost(definition: definition), acceptsEffect: definition.acceptsEffect)
         self.capture = capture
         encodeValues = { values, generation in
             try await handler.encodeSessionCommands(values, definition: definition, generation: generation)

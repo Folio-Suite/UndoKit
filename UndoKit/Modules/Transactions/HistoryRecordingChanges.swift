@@ -9,7 +9,7 @@ extension HistoryTransactionCoordinator {
     /// safe close or a settled reopening. Unresolved outcomes keep evidence.
     func releaseSessionReferences(save: Bool = true) throws {
         guard !snapshot.isSuspended else { return }
-        let rows = try history.fetch(HistoryResourceRecord.self, predicate: NSPredicate(
+        let rows = try history.records.fetch(HistoryResourceRecord.self, predicate: NSPredicate(
             format: "\(#keyPath(HistoryResourceRecord.ownerType)) == %@ AND " +
                 "\(#keyPath(HistoryResourceRecord.ownerKey)) BEGINSWITH %@", "session", scope.uuidString + ":"))
         try history.removeResourceReferences(rows)
@@ -46,7 +46,7 @@ extension HistoryTransactionCoordinator {
             }
             let id = UUID()
             let sequence = row.nextSequence
-            let checkpoint = history.insert(HistoryCheckpointRecord.self)
+            let checkpoint = history.records.insert(HistoryCheckpointRecord.self)
             checkpoint.key = id.uuidString
             checkpoint.scopeKey = scope.uuidString
             checkpoint.name = nil
@@ -57,7 +57,8 @@ extension HistoryTransactionCoordinator {
             checkpoint.version = Int64(baseline.version)
             checkpoint.state = baseline.data
             checkpoint.stateDigest = history.digest(baseline)
-            try history.addResourceReferences(resources, ownerType: "checkpoint", ownerKey: history.transactionKey(id))
+            try history.addResourceReferences(resources, ownerType: "checkpoint",
+                                              ownerKey: history.records.transactionKey(id))
             row.nextSequence = sequence + 1
             if hadOffAction { row.currentBaselineSequence = sequence }
             baselineID = id

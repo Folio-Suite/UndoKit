@@ -35,6 +35,16 @@ final class HistoryFamilyRouter: Sendable {
         self.atomicOutcomeLookup = atomicOutcomeLookup
     }
 
+    static func effectReader(
+        operations: [String: AnyHistoryOperation], supportsMixed: Bool
+    ) -> ([HistoryMember]) -> Bool {
+        { members in
+            // The atomic host owns decoding when individual family handlers are bypassed.
+            if Set(members.map { $0.payload.family }).count > 1 { return supportsMixed }
+            return members.allSatisfy { operations[$0.payload.family]?.acceptsEffect($0.payload) == true }
+        }
+    }
+
     func deliver(_ delivery: HistoryDelivery) async -> HistoryHostOutcome {
         let memberFamilies = Set(delivery.members.map(\.payload.family))
         guard !memberFamilies.isEmpty else {

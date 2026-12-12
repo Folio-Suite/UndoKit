@@ -59,7 +59,7 @@ module UndoKit
           puts "Using shared build intermediates: #{build_root}"
           archives = build_archives!(options, candidate_root, archive_root, logs_root, build_root)
           assembled = assemble!(candidate_root, archives, logs_root)
-          variants = Assembly.verify_xcframework!(assembled, File.join(repo_root, "UndoKit", "Resources", "PrivacyInfo.xcprivacy"))
+          variants = Assembly.verify_xcframework!(assembled, File.join(repo_root, "UndoKitPersistence", "Resources", "PrivacyInfo.xcprivacy"))
           ensure_source_unchanged!(source, source_tree)
           archive_evidence = archives.to_h do |target_name, paths|
             [target_name, {
@@ -129,7 +129,7 @@ module UndoKit
         settings = {
           "ARCHS" => target.fetch(:architectures).join(" "),
           "ONLY_ACTIVE_ARCH" => "NO",
-          "SKIP_INSTALL" => "NO",
+          # Leave SKIP_INSTALL to each target. Only the dynamic framework is installed.
           "BUILD_LIBRARY_FOR_DISTRIBUTION" => "YES",
           "DEBUG_INFORMATION_FORMAT" => "dwarf-with-dsym",
           "CODE_SIGNING_ALLOWED" => "NO",
@@ -158,7 +158,15 @@ module UndoKit
         validate_archive_versions!(framework, options)
         evidence = Assembly.verify_framework!(framework, symbols, target)
         raise Assembly::VerificationError, "archive privacy resource differs from source" unless
-          evidence.fetch("privacyManifestSHA256") == Digest::SHA256.file(File.join(File.expand_path("..", __dir__), "UndoKit", "Resources", "PrivacyInfo.xcprivacy")).hexdigest
+          evidence.fetch("privacyManifestSHA256") == Digest::SHA256.file(File.join(File.expand_path("..", __dir__), "UndoKitPersistence", "Resources", "PrivacyInfo.xcprivacy")).hexdigest
+
+        public_surface = File.join(__dir__, "consumer", "check-public-surface.rb")
+        target.fetch(:architectures).each do |architecture|
+          probe = [RbConfig.ruby, public_surface, target.fetch(:name), "-F", File.dirname(framework),
+                   architecture, "--require-interface"]
+          probe_log = File.join(logs_root, "public-surface-#{target.fetch(:name)}-#{architecture}.log")
+          run_command!(probe, probe_log, {"CLANG_MODULE_CACHE_PATH" => File.join(build_root, "ModuleCache")})
+        end
         [target.fetch(:name), {archive: archive, framework: framework, symbols: symbols, log: log,
                                command: command, settings: settings, verification: evidence}]
       end
@@ -191,11 +199,11 @@ module UndoKit
     end
 
     def check_toolchain!(xcode, swift)
-      unless xcode.match?(/\AXcode 27\.1\nBuild version 27A9275\s*\z/)
-        raise Assembly::VerificationError, "expected Xcode 27.1 (27A9275); found:\n#{xcode}"
+      unless xcode.match?(/\AXcode 27\.2\nBuild version 27B52\s*\z/)
+        raise Assembly::VerificationError, "expected Xcode 27.2 (27B52); found:\n#{xcode}"
       end
-      unless swift.match?(/Apple Swift version 6\.4 \(swiftlang-6\.4\.0\.34\.1 clang-2100\.3\.34\.1\)/)
-        raise Assembly::VerificationError, "expected Apple Swift 6.4 swiftlang-6.4.0.34.1 / clang 2100.3.34.1; found:\n#{swift}"
+      unless swift.match?(/Apple Swift version 6\.4\.2 \(swiftlang-6\.4\.2\.1\.9 clang-2100\.4\.1\.1\)/)
+        raise Assembly::VerificationError, "expected Apple Swift 6.4.2 swiftlang-6.4.2.1.9 / clang 2100.4.1.1; found:\n#{swift}"
       end
     end
 
@@ -233,9 +241,9 @@ module UndoKit
       end
     end
 
-    def run_command!(command, log)
+    def run_command!(command, log, environment = {})
       puts "Running: #{command.join(' ')}"
-      output, status = Open3.capture2e(*command)
+      output, status = Open3.capture2e(environment, *command)
       File.write(log, "$ #{command.join(' ')}\n#{output}")
       return output if status.success?
 

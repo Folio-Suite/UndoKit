@@ -27,7 +27,7 @@ extension HistoryTransactionCoordinator {
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
         case "prepared":
             transaction.stage = "cancelled"
-            transaction.preparedManifest = nil
+            transaction.discardExecutionMaterial()
             do { try history.saveContext() } catch { context.rollback() }
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
         case "acceptancePending":
@@ -64,18 +64,8 @@ extension HistoryTransactionCoordinator {
 
     func reconcileOnOpen() async {
         do {
-            let request = HistoryOperationRecord.fetchRequest()
-            request.predicate = NSPredicate(
-                format: "\(#keyPath(HistoryOperationRecord.scopeKey)) == %@ AND "
-                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND "
-                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND "
-                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@",
-                scope.uuidString, "accepted", "rejected", "cancelled")
-            request.sortDescriptors = [
-                NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: true)
-            ]
-            for row in try context.fetch(request) { _ = await reconcile(row) }
-            let remaining = try context.fetch(request)
+            for row in try history.records.pendingOperations() { _ = await reconcile(row) }
+            let remaining = try history.records.pendingOperations()
             if remaining.isEmpty { try unsuspend() }
         } catch { suspend() }
     }
@@ -102,24 +92,14 @@ extension HistoryTransactionCoordinator {
 
     private func reconcileIdle() async -> HistoryResult? {
         do {
-            let request = HistoryOperationRecord.fetchRequest()
-            request.predicate = NSPredicate(
-                format: "\(#keyPath(HistoryOperationRecord.scopeKey)) == %@ AND "
-                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND "
-                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND "
-                    + "\(#keyPath(HistoryOperationRecord.stage)) != %@",
-                scope.uuidString, "accepted", "rejected", "cancelled")
-            request.sortDescriptors = [
-                NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: true)
-            ]
-            guard let row = try context.fetch(request).first else {
+            guard let row = try history.records.pendingOperations().first else {
                 try unsuspend()
                 if positionPolicy.sessionGroups.isEmpty { try releaseSessionReferences() }
                 return nil
             }
             let result = await reconcile(row)
-            if case .accepted = result, try context.fetch(request).isEmpty { try unsuspend() }
-            if case .rejected = result, try context.fetch(request).isEmpty { try unsuspend() }
+            if case .accepted = result, try history.records.pendingOperations().isEmpty { try unsuspend() }
+            if case .rejected = result, try history.records.pendingOperations().isEmpty { try unsuspend() }
             if !snapshot.isSuspended && positionPolicy.sessionGroups.isEmpty { try releaseSessionReferences() }
             return result
         } catch let failure as HistoryFailure {

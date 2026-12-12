@@ -15,7 +15,7 @@ extension RetainedHistory {
               history.valid(resources), history.hasCapacity(bytes: state.data.count) else {
             throw HistoryFailure(.capacity, stage: .admission, disposition: .usable)
         }
-        guard try history.fetch(HistoryCheckpointRecord.self, predicate: NSPredicate(
+        guard try history.records.fetch(HistoryCheckpointRecord.self, predicate: NSPredicate(
             format: "\(#keyPath(HistoryCheckpointRecord.scopeKey)) == %@ AND " +
                 "\(#keyPath(HistoryCheckpointRecord.key)) == %@", scope.uuidString, id.uuidString
         )).isEmpty else {
@@ -24,7 +24,7 @@ extension RetainedHistory {
         let scopeRow = try history.scopeRecord()
         let date = Date()
         let sequence = scopeRow.nextSequence
-        let row = history.insert(HistoryCheckpointRecord.self)
+        let row = history.records.insert(HistoryCheckpointRecord.self)
         row.key = id.uuidString
         row.scopeKey = scope.uuidString
         row.name = name
@@ -36,7 +36,7 @@ extension RetainedHistory {
         row.state = state.data
         row.stateDigest = history.digest(state)
         try history.addResourceReferences(resources, ownerType: "checkpoint",
-                                  ownerKey: history.transactionKey(id))
+                                  ownerKey: history.records.transactionKey(id))
         scopeRow.nextSequence = sequence + 1
         scopeRow.committedVersion += 1
         do {
@@ -50,7 +50,7 @@ extension RetainedHistory {
 
     func checkpoint(id: UUID) throws -> HistoryCheckpoint? {
         guard !activity.closed else { throw HistoryFailure(.busy, stage: .admission, disposition: .usable) }
-        guard let row = try history.fetch(HistoryCheckpointRecord.self, predicate: NSPredicate(
+        guard let row = try history.records.fetch(HistoryCheckpointRecord.self, predicate: NSPredicate(
             format: "\(#keyPath(HistoryCheckpointRecord.scopeKey)) == %@ AND " +
                 "\(#keyPath(HistoryCheckpointRecord.key)) == %@", scope.uuidString, id.uuidString
         )).first else { return nil }
@@ -82,18 +82,6 @@ extension RetainedHistory {
         guard limit > 0, limit <= limits.maxReadPage else {
             throw HistoryFailure(.capacity, stage: .admission, disposition: .usable)
         }
-        let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
-            NSPredicate(format: "%K > %@", #keyPath(HistoryOperationRecord.sequence), NSNumber(value: sequence ?? 0)))
-        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: true)]
-        request.fetchLimit = limit
-        return try context.fetch(request).map { row in
-            HistoryEntry(groupID: try row.uuid(row.commandID), sequence: row.sequence,
-                         kind: HistoryEntryKind(rawValue: row.kind ?? "") ?? .command,
-                         sourceGroupID: row.targetGroupID.flatMap(UUID.init(uuidString:)),
-                         compensationGroupID: row.compensationGroupID.flatMap(UUID.init(uuidString:)),
-                         restorationOrigin: row.restorationOrigin.flatMap(UUID.init(uuidString:)),
-                         memberCount: Int(row.memberCount),
-                         recordedAt: row.recordedAt ?? .distantPast)
-        }
+        return try history.records.page(after: sequence, limit: limit).map(HistoryEntry.init)
     }
 }

@@ -123,9 +123,49 @@ extension HistoryPersistenceFailureTests {
             }
             XCTAssertEqual(failure.cause, .corruptHistory, damage)
             XCTAssertEqual(failure.disposition, .suspended, damage)
+            _ = await engine.reconcile()
+            XCTAssertTrue(engine.snapshot.isSuspended, damage)
+            XCTAssertFalse(engine.snapshot.canUndo, damage)
             XCTAssertEqual(try Data(contentsOf: host.url), before, damage)
             try await store.close()
         }
+    }
+
+    func testIncompleteRedoRemainsSuspendedAfterRecordingBoundaryAndReopen() async throws {
+        let fixture = try await makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let group = HistoryCommand(fingerprint: Data([4, 7]), members: [
+            HistoryMember(payload: PersistenceEvidenceHost.payload(4)),
+            HistoryMember(payload: PersistenceEvidenceHost.payload(7)),
+        ])
+        guard case .accepted = await fixture.engine.submit(group),
+              case .accepted = await fixture.engine.undo() else {
+            XCTFail("Expected a reversible group")
+            return
+        }
+        try fixture.engine.setRecording(.off)
+        try fixture.engine.setRecording(.on, baseline: PersistenceEvidenceHost.payload(0))
+        XCTAssertTrue(fixture.engine.snapshot.canRedo)
+        let actions = try fixture.store.context.fetch(HistoryActionRecord.fetchRequest())
+        let member = try XCTUnwrap(actions.first { $0.group?.commandID == group.id.uuidString })
+        fixture.store.context.delete(member)
+        try fixture.store.context.save()
+        let deliveries = fixture.host.deliveryCount
+        guard case .failure(let failure) = await fixture.engine.redo() else {
+            XCTFail("Incomplete Redo reached delivery")
+            return
+        }
+        XCTAssertEqual(failure.cause, .corruptHistory)
+        _ = await fixture.engine.reconcile()
+        XCTAssertTrue(fixture.engine.snapshot.isSuspended)
+        try await fixture.store.close()
+        let reopened = try await HistoryStore.open(
+            at: fixture.store.url, workingIdentity: fixture.identity, mode: .existing)
+        let engine = try await reopened.openScope(fixture.scope, mode: .existing, host: fixture.host)
+        XCTAssertTrue(engine.snapshot.isSuspended)
+        XCTAssertFalse(engine.snapshot.canRedo)
+        XCTAssertEqual(fixture.host.deliveryCount, deliveries)
+        try await reopened.close()
     }
 
     func testRecoveryMaterialValidatesTheRequestedMemberInBothDirections() async throws {

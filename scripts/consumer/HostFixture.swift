@@ -34,12 +34,15 @@ private actor DurableHost: HistoryOperationHandler {
     private let url: URL
     private var state: HostState
 
-    init(url: URL) throws {
+    init(url: URL, mode: HistoryOpenMode) throws {
         self.url = url
-        if FileManager.default.fileExists(atPath: url.path) {
-            state = try JSONDecoder().decode(HostState.self, from: Data(contentsOf: url))
-        } else {
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        if mode == .create {
+            guard !exists else { throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable) }
             state = HostState()
+        } else {
+            guard exists else { throw HistoryFailure(.missingHistory, stage: .admission, disposition: .suspended) }
+            state = try JSONDecoder().decode(HostState.self, from: Data(contentsOf: url))
         }
     }
 
@@ -104,7 +107,7 @@ private actor DurableHost: HistoryOperationHandler {
     let url: URL
     var host: DurableHost?
     init(url: URL) { self.url = url }
-    func open(_ mode: HistoryOpenMode) async throws { host = try DurableHost(url: url) }
+    func open(_ mode: HistoryOpenMode) async throws { host = try DurableHost(url: url, mode: mode) }
     func close() async throws { host = nil }
 }
 
@@ -158,14 +161,15 @@ private func runConsumerFixture(route: String) async throws -> ConsumerReport {
     let owners = HistorySessions()
     let lease = ConsumerHostLease(url: root.appendingPathComponent("HostState.json"))
     var operation: HistoryOperation<String>!
-    var session = await owners.open(documentURL: root, mode: .create, lease: lease) {
+    let createMode = HistoryOpenMode.create
+    var session = await owners.open(documentURL: root, mode: createMode, lease: lease) {
         operation = try HistoryOperation(operation: "consumer-state", commandCodec: .json(), effectCodec: .json(),
             handler: lease.host!, fingerprint: { values in
                 let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
                 return try encoder.encode(values)
             })
         return HistorySessionSetup(configuration: HistorySessionConfiguration(historyURL: storeURL,
-            scope: scope, workingIdentity: workingIdentity, mode: .create), operations: [operation.erased])
+            scope: scope, workingIdentity: workingIdentity, mode: createMode), operations: [operation.erased])
     }
     guard session.status.phase == .ready else { throw FixtureError.assertion("Session did not open") }
     let commands = try session.commands(for: operation)
@@ -185,11 +189,12 @@ private func runConsumerFixture(route: String) async throws -> ConsumerReport {
     guard session.status.phase == .closed else { throw FixtureError.assertion("Session did not close") }
 
     let reopenedLease = ConsumerHostLease(url: root.appendingPathComponent("HostState.json"))
-    session = await owners.open(documentURL: root, mode: .existing, lease: reopenedLease) {
+    let reopenMode = HistoryOpenMode.existing
+    session = await owners.open(documentURL: root, mode: reopenMode, lease: reopenedLease) {
         let reopenedOperation = try HistoryOperation(operation: "consumer-state", commandCodec: HistoryCodec<String>.json(),
             effectCodec: .json(), handler: reopenedLease.host!, fingerprint: { try JSONEncoder().encode($0) })
         return HistorySessionSetup(configuration: HistorySessionConfiguration(historyURL: storeURL,
-            scope: scope, workingIdentity: workingIdentity, mode: .existing), operations: [reopenedOperation.erased])
+            scope: scope, workingIdentity: workingIdentity, mode: reopenMode), operations: [reopenedOperation.erased])
     }
     guard session.status.phase == .ready, let reopenedHost = reopenedLease.host else {
         throw FixtureError.assertion("Existing session did not reopen")

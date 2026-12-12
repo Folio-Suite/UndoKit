@@ -27,13 +27,12 @@ The accepted contracts are [binary installation](https://github.com/Folio-Suite/
 [public onboarding](https://github.com/Folio-Suite/UndoKit/issues/10#issuecomment-6104631432).
 Qualification remains governed by [the acceptance gates](https://github.com/Folio-Suite/UndoKit/issues/8).
 
-On 2026-10-17, the maintainer moved the release producer from Xcode 27.0
-(27A266a) to Xcode 27.1 (27A9275). The installed Swift compiler remains Apple
-Swift 6.4 (`swiftlang-6.4.0.34.1`, embedded clang `2100.3.34.1`); standalone
-clang remains `2100.3.34.2`. This supersedes the producer pin in ADR 0005 for
-new candidates. Historical reports and the retained October 15 candidate keep
-their original identities. The subsequent framework refactor and revised
-documentation require a new candidate and applicable requalification.
+On 2026-12-11, the maintainer advanced the producer to Xcode 27.2
+(27B52) with Apple Swift 6.4.2 (`swiftlang-6.4.2.1.9`). The embedded
+and standalone clang builds are both `2100.4.1.1`. This supersedes the
+October Xcode 27.1 pin for new candidates. Historical reports and retained
+candidates keep their original toolchain identities. Changes to the producer,
+framework and documentation require a fresh candidate and requalification.
 
 ## Inputs and authority
 
@@ -44,7 +43,7 @@ does not establish those results. If revised release documentation affects
 qualification, prepare a new candidate rather than changing retained bytes.
 
 Select an exact clean source commit containing the intended release changes.
-Use the pinned Xcode 27.1 (27A9275), Apple Swift 6.4 producer. Marketing version
+Use the pinned Xcode 27.2 (27B52), Apple Swift 6.4.2 producer. Marketing version
 is `0.2.2`; planned framework build is `4`. Refresh the published identity inventory
 before preparation and require a build larger than every published framework build.
 Published releases `0.1.0`, `0.2.0` and `0.2.1` reserve builds `1`, `2` and `3`,
@@ -62,8 +61,8 @@ Prepare these inputs outside the source checkout:
   and base path `/UndoKit/versions/0.2.2/`. Both original DocC archive and staged
   output are retained exactly; preparation performs no documentation build.
   Retain full standalone clang output independently: this Xcode reports
-  `Apple clang version 21.0.0 (clang-2100.3.34.2)`, while the pinned Swift compiler
-  identifies its embedded clang as `2100.3.34.1`. These are distinct evidence.
+  `Apple clang version 21.0.0 (clang-2100.4.1.1)`, while the pinned Swift compiler
+  identifies its embedded clang as `2100.4.1.1`. These are distinct evidence.
 - A maintainer-approved publisher record. This is an explicit local input,
   supplied through the maintainer's trusted process; repository signing settings
   are not substituted for approval. The record contains no private key.

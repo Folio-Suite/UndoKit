@@ -16,7 +16,7 @@ extension HistoryTransactionCoordinator {
             }
             try validateGeneration(for: request, scopeRow: scopeRow)
             switch request {
-            case .settle: return .rejected
+            case .settle: return .noChange
             case .command(let command):
                 return await execute(command: command, kind: .command, targetGroup: nil)
             case .undo: return try await executeAvailableInverse(kind: .undo, scopeRow: scopeRow)
@@ -38,14 +38,14 @@ extension HistoryTransactionCoordinator {
         if history.tracksHeads(scopeRow) {
             let key = kind == .undo ? history.undoHead(scopeRow) : scopeRow.redoHeadKey
             guard let group = try history.headGroup(key: key, state: kind == .undo ? "applied" : "undone") else {
-                return .rejected
+                return .noChange
             }
             return await executeInverse(target: group, kind: kind)
         }
         switch try positionPolicy.eligibleInverse(for: kind, retained: history.positionGroups()) {
         case .session(let group): return await executeSessionInverse(group, kind: kind)
         case .retained(let group): return await executeInverse(target: group, kind: kind)
-        case nil: return .rejected
+        case nil: return .noChange
         }
     }
 
@@ -79,27 +79,32 @@ extension HistoryTransactionCoordinator {
         return await execute(command: command, kind: kind, targetGroup: group.id)
     }
 
+    func inverseMembers(for target: HistoryOperationRecord, kind: HistoryDeliveryKind) throws -> [HistoryMember] {
+        let groupID = try target.uuid(target.commandID)
+        let actions = try history.records.actions(in: target, ascending: kind == .redo)
+        let transactionKey = history.records.transactionKey(groupID)
+        guard !actions.isEmpty, Int64(actions.count) == target.memberCount else {
+            throw HistoryFailure(.corruptHistory, stage: .admission, disposition: .suspended)
+        }
+        var identities = Set<UUID>()
+        return try actions.enumerated().map { offset, action -> HistoryMember in
+            let ordinal = kind == .undo ? actions.count - 1 - offset : offset
+            let role: HistoryScopeStorage.CompensationPayloadRole = kind == .undo ? .undo : .redo
+            let member = try history.retainedMember(on: action, in: target, transactionKey: transactionKey,
+                                                    ordinal: ordinal, role: role)
+            guard identities.insert(member.id).inserted else {
+                throw HistoryFailure(.corruptHistory, stage: .admission, disposition: .suspended)
+            }
+            return member
+        }
+    }
+
     func executeInverse(target: HistoryOperationRecord, kind: HistoryDeliveryKind) async -> HistoryResult {
         do {
             let groupID = try target.uuid(target.commandID)
-            let actions = try history.fetch(
-                HistoryActionRecord.self,
-                predicate: NSPredicate(format: "\(#keyPath(HistoryActionRecord.group)) == %@", target),
-                sort: [NSSortDescriptor(key: #keyPath(HistoryActionRecord.ordinal), ascending: kind == .redo)])
-            let transactionKey = history.transactionKey(groupID)
-            guard !actions.isEmpty, Int64(actions.count) == target.memberCount else {
-                throw HistoryFailure(.corruptHistory, stage: .admission, disposition: .suspended)
-            }
-            var identities = Set<UUID>()
-            let members = try actions.enumerated().map { offset, action -> HistoryMember in
-                let ordinal = kind == .undo ? actions.count - 1 - offset : offset
-                let role: HistoryScopeStorage.CompensationPayloadRole = kind == .undo ? .undo : .redo
-                let member = try history.retainedMember(on: action, in: target, transactionKey: transactionKey,
-                                                        ordinal: ordinal, role: role)
-                guard identities.insert(member.id).inserted else {
-                    throw HistoryFailure(.corruptHistory, stage: .admission, disposition: .suspended)
-                }
-                return member
+            let members = try inverseMembers(for: target, kind: kind)
+            guard effectReader?(members) != false else {
+                return .failure(HistoryFailure(.compatibility, stage: .admission, disposition: .usable))
             }
             let commandID = UUID()
             let fingerprint = Data("\(kind.rawValue):\(groupID.uuidString):\(commandID.uuidString)".utf8)
@@ -116,9 +121,9 @@ extension HistoryTransactionCoordinator {
         command: HistoryCommand, kind: HistoryDeliveryKind,
         targetGroup: UUID?
     ) async -> HistoryResult {
-        let key = history.transactionKey(command.id)
+        let key = history.records.transactionKey(command.id)
         do {
-            if let prior = try history.operation(commandID: command.id.uuidString) {
+            if let prior = try history.records.operation(commandID: command.id.uuidString) {
                 guard prior.fingerprint == command.fingerprint else {
                     return .failure(HistoryFailure(.identityConflict, stage: .admission, disposition: .usable))
                 }
@@ -162,7 +167,7 @@ extension HistoryTransactionCoordinator {
 
     private func recoverDeliveryFailure(_ error: Error, commandID: UUID) -> HistoryResult {
         context.rollback()
-        let durableStage = (try? history.operation(commandID: commandID.uuidString))?.stage
+        let durableStage = (try? history.records.operation(commandID: commandID.uuidString))?.stage
         if store.writeFailed {
             let stage: HistoryFailureStage =
                 durableStage == nil || durableStage == "prepared"
@@ -174,9 +179,9 @@ extension HistoryTransactionCoordinator {
         }
         if durableStage == "prepared" {
             do {
-                let prepared = try history.operation(commandID: commandID.uuidString)
+                let prepared = try history.records.operation(commandID: commandID.uuidString)
                 prepared?.stage = "cancelled"
-                prepared?.preparedManifest = nil
+                prepared?.discardExecutionMaterial()
                 try history.saveContext()
                 return .failure(
                     HistoryFailure(
@@ -231,7 +236,7 @@ extension HistoryTransactionCoordinator {
         scopeRow: HistoryScopeRecord
     ) throws -> HistoryDelivery {
         let sequence = token.sequence
-        let transaction = history.insert(HistoryOperationRecord.self)
+        let transaction = history.records.insert(HistoryOperationRecord.self)
         transaction.scopeKey = scope.uuidString
         transaction.commandID = command.id.uuidString
         transaction.fingerprint = command.fingerprint

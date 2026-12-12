@@ -19,7 +19,7 @@ extension HistoryScopeStorage {
     func addResourceReferences(_ resources: [HistoryObjectReference],
                                ownerType: String, ownerKey: String) throws {
         for reference in resources {
-            let row = insert(HistoryResourceRecord.self)
+            let row = records.insert(HistoryResourceRecord.self)
             row.storeID = reference.storeID.uuidString
             row.objectKey = reference.objectKey
             row.versionKey = reference.versionKey ?? ""
@@ -32,7 +32,7 @@ extension HistoryScopeStorage {
         // Bound SQL parameters even when a retained page contains many multi-member groups.
         for start in stride(from: 0, to: ownerKeys.count, by: 256) {
             let keys = Array(ownerKeys[start..<min(start + 256, ownerKeys.count)])
-            let rows = try fetch(HistoryResourceRecord.self, predicate: NSPredicate(
+            let rows = try records.fetch(HistoryResourceRecord.self, predicate: NSPredicate(
                 format: "%K == %@ AND %K IN %@", #keyPath(HistoryResourceRecord.ownerType),
                 ownerType, #keyPath(HistoryResourceRecord.ownerKey), keys))
             try removeResourceReferences(rows)
@@ -41,14 +41,15 @@ extension HistoryScopeStorage {
 
     func removeResourceReferences(_ rows: [HistoryResourceRecord]) throws {
         for storeID in Set(rows.compactMap(\.storeID))
-        where try fetchOne(HistoryCleanupRecord.self, keyPath: \.key, key: storeID) == nil {
-            insert(HistoryCleanupRecord.self).key = storeID
+        where try records.fetchOne(HistoryCleanupRecord.self, keyPath: \.key, key: storeID) == nil {
+            records.insert(HistoryCleanupRecord.self).key = storeID
         }
         for row in rows { context.delete(row) }
     }
 
     func retiredCommandReceipt(key: String, fingerprint: Data) throws -> HistoryReceipt? {
-        guard let row = try fetchOne(HistoryRetiredCommandRecord.self, keyPath: \.key, key: key) else { return nil }
+        guard let row = try records.fetchOne(HistoryRetiredCommandRecord.self, keyPath: \.key, key: key)
+        else { return nil }
         guard row.fingerprint == fingerprint else {
             throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
         }

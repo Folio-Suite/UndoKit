@@ -7,16 +7,14 @@ import Foundation
 
 /// Written once into the converted store's metadata. A retry recognizes its own output
 /// even if the process died before it could retire a single original file.
-struct HistoryMigrationProvenance: Codable, Equatable {
-    static let metadataKey = "org.foliosuite.undokit.migration.v1"
-    private static let suffixes = ["", "-wal", "-shm", "-journal"]
+struct MigrationProvenance: Codable, Equatable {
     private let identifier: UUID
     private let sourceName: String
     private let relativeDestination: [String]
     private let hashes: [String: Data]
 
     var isValid: Bool {
-        hashes[""] != nil && Set(hashes.keys).isSubset(of: Self.suffixes)
+        hashes[""] != nil && Set(hashes.keys).isSubset(of: StoreFiles.artifactSuffixes)
             && hashes.values.allSatisfy { $0.count == SHA256.byteCount }
     }
 
@@ -25,7 +23,7 @@ struct HistoryMigrationProvenance: Codable, Equatable {
         sourceName = source.lastPathComponent
         relativeDestination = Self.route(from: source, to: destination)
         hashes = try Self.fingerprints(of: source)
-        guard isValid else { throw HistoryStore.migrationConflict() }
+        guard isValid else { throw StoreMigration.Failure.conflict }
     }
 
     func matches(source: URL, destination: URL) -> Bool {
@@ -39,38 +37,38 @@ struct HistoryMigrationProvenance: Codable, Equatable {
         return Array(repeating: "..", count: parent.count - shared) + target.dropFirst(shared)
     }
 
-    @MainActor func retire(source: URL, archive: URL, checkpoint: (HistoryMigrationCheckpoint) throws -> Void) throws {
+    @MainActor func retire(source: URL, archive: URL, afterUnlinkingDatabase: () throws -> Void) throws {
         let pendingName = ".undokit-retiring-" + identifier.uuidString
         let finished = archive.appendingPathComponent(".undokit-retired-" + identifier.uuidString)
         let pending = archive.appendingPathComponent(pendingName)
-        if try HistoryStore.migrationItemType(at: archive) == nil {
+        if try StoreMigration.itemType(at: archive) == nil {
             try createArchive(for: source, at: archive, pendingName: pendingName)
-        } else if try HistoryStore.migrationItemType(at: archive) != S_IFDIR
+        } else if try StoreMigration.itemType(at: archive) != S_IFDIR
                     || Self.fingerprints(of: archive.appendingPathComponent(sourceName)) != hashes {
-            throw HistoryStore.migrationConflict()
+            throw StoreMigration.Failure.conflict
         }
         let active = try Self.fingerprints(of: source)
-        if try HistoryStore.migrationItemType(at: finished) == S_IFREG {
-            guard active.isEmpty else { throw HistoryStore.migrationConflict() }
+        if try StoreMigration.itemType(at: finished) == S_IFREG {
+            guard active.isEmpty else { throw StoreMigration.Failure.conflict }
             return
         }
-        guard try HistoryStore.migrationItemType(at: pending) == S_IFREG,
+        guard try StoreMigration.itemType(at: pending) == S_IFREG,
               active.allSatisfy({ hashes[$0.key] == $0.value }),
-              active[""] == nil || active == hashes else { throw HistoryStore.migrationConflict() }
+              active[""] == nil || active == hashes else { throw StoreMigration.Failure.conflict }
 
         // The complete byte-verified archive is durable before unlinking any active name.
         // The main file goes first so no reader can open a half-retired SQLite family.
-        for suffix in Self.suffixes where active[suffix] != nil {
-            guard unlink(source.path + suffix) == 0 else { throw HistoryStore.migrationFileError() }
+        for suffix in StoreFiles.artifactSuffixes where active[suffix] != nil {
+            guard unlink(source.path + suffix) == 0 else { throw StoreMigration.fileError() }
             if suffix.isEmpty {
-                try checkpoint(.retiring)
+                try afterUnlinkingDatabase()
                 guard try Self.fingerprints(of: source) == active.filter({ !$0.key.isEmpty }) else {
-                    throw HistoryStore.migrationConflict()
+                    throw StoreMigration.Failure.conflict
                 }
             }
         }
-        try HistoryStore.syncMigrationItem(source.deletingLastPathComponent())
-        try HistoryStore.publishMigrationItem(pending, to: finished)
+        try StoreMigration.sync(source.deletingLastPathComponent())
+        try StoreMigration.publish(pending, to: finished)
     }
 
     @MainActor private func createArchive(for source: URL, at archive: URL, pendingName: String) throws {
@@ -82,29 +80,29 @@ struct HistoryMigrationProvenance: Codable, Equatable {
         try manager.createDirectory(at: folder, withIntermediateDirectories: false)
         for suffix in hashes.keys {
             let original = URL(fileURLWithPath: source.path + suffix)
-            guard try HistoryStore.migrationItemType(at: original) == S_IFREG else {
-                throw HistoryStore.migrationConflict()
+            guard try StoreMigration.itemType(at: original) == S_IFREG else {
+                throw StoreMigration.Failure.conflict
             }
             let copy = folder.appendingPathComponent(sourceName + suffix)
             try manager.copyItem(at: original, to: copy)
-            try HistoryStore.syncMigrationItem(copy)
+            try StoreMigration.sync(copy)
         }
         guard try Self.fingerprints(of: folder.appendingPathComponent(sourceName)) == hashes else {
-            throw HistoryStore.migrationConflict()
+            throw StoreMigration.Failure.conflict
         }
         let marker = folder.appendingPathComponent(pendingName)
         try Data().write(to: marker, options: .withoutOverwriting)
-        try HistoryStore.syncMigrationItem(marker)
-        try HistoryStore.syncMigrationItem(folder)
-        try HistoryStore.publishMigrationItem(folder, to: archive)
+        try StoreMigration.sync(marker)
+        try StoreMigration.sync(folder)
+        try StoreMigration.publish(folder, to: archive)
     }
 
     @MainActor private static func fingerprints(of url: URL) throws -> [String: Data] {
         var hashes: [String: Data] = [:]
-        for suffix in suffixes {
+        for suffix in StoreFiles.artifactSuffixes {
             let file = URL(fileURLWithPath: url.path + suffix)
-            guard let kind = try HistoryStore.migrationItemType(at: file) else { continue }
-            guard kind == S_IFREG else { throw HistoryStore.migrationConflict() }
+            guard let kind = try StoreMigration.itemType(at: file) else { continue }
+            guard kind == S_IFREG else { throw StoreMigration.Failure.conflict }
             let handle = try FileHandle(forReadingFrom: file)
             defer { try? handle.close() }
             var hash = SHA256()

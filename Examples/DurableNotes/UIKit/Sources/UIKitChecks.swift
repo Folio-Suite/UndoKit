@@ -232,7 +232,7 @@ import MachO
             return path.hasSuffix("/UndoKit.framework/UndoKit") ? path : nil
         }
         try require(images.count == 1 && images[0].hasPrefix(Bundle.main.bundlePath + "/Frameworks/"), "Installed runtime closure failed")
-        let resources = Bundle.main.bundleURL.appendingPathComponent("UndoKit_UndoKit.bundle")
+        let resources = Bundle.main.bundleURL.appendingPathComponent("UndoKit_UndoKitPersistence.bundle")
         try require(FileManager.default.fileExists(atPath: resources.appendingPathComponent("History.momd").path)
             && FileManager.default.fileExists(atPath: resources.appendingPathComponent("PrivacyInfo.xcprivacy").path), "Installed resources missing")
         guard let controller = first.controller, var binding = controller.binding, var session = first.session,

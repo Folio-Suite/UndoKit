@@ -6,6 +6,76 @@ import UndoKit
 import XCTest
 
 extension HistoryOpeningCompatibilityTests {
+    func testExistingDocumentRejectsHistoryCreationInSetup() async throws {
+        let directory = try sessionTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owners = HistorySessions()
+        let lease = SessionTestLease()
+        let configuration = applicationConfig(directory.appendingPathComponent("MissingHistory"))
+        let operation = try sessionTestOperation(SessionTestHost())
+
+        let session = await owners.open(documentURL: directory, mode: .existing, lease: lease) {
+            HistorySessionSetup(configuration: configuration, operations: [operation.erased])
+        }
+
+        XCTAssertEqual(session.status.phase, .blocked)
+        XCTAssertEqual(session.status.issue?.cause, .invalidInput)
+        let parent = configuration.historyURL.deletingLastPathComponent()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: parent.path))
+        XCTAssertEqual(lease.opens, 1)
+        XCTAssertEqual(lease.closes, 0)
+        await session.close()
+        XCTAssertEqual(lease.closes, 1)
+    }
+
+    func testLiveOwnerDoesNotMaskIncompleteAtomicCallbacks() async throws {
+        let directory = try sessionTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owners = HistorySessions()
+        let lease = SessionTestLease()
+        let config = applicationConfig(directory)
+        let operations = [try sessionTestOperation(SessionTestHost()).erased]
+        let session = await owners.open(documentURL: directory, mode: .create, lease: lease) {
+            HistorySessionSetup(configuration: config, operations: operations)
+        }
+        let conflict = await owners.open(documentURL: directory, mode: .create, lease: lease) {
+            HistorySessionSetup(configuration: config, operations: operations,
+                                atomicOutcomeLookup: { _ in .unresolved })
+        }
+        XCTAssertEqual(conflict.status.issue?.cause, .invalidInput)
+        XCTAssertEqual(session.status.phase, .ready)
+        await session.close()
+    }
+
+    func testIncompleteMixedFamilyCallbacksNeverCreateHistory() async throws {
+        let directory = try sessionTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owners = HistorySessions()
+        let operations = try [
+            sessionTestOperation(SessionTestHost(), family: "opening.first").erased,
+            sessionTestOperation(SessionTestHost(), family: "opening.second").erased,
+        ]
+        let executor: HistoryHostRegistry.AtomicGroupExecutor = { _ in .rejected }
+        let lookup: HistoryHostRegistry.AtomicOutcomeLookup = { _ in .unresolved }
+
+        for missingLookup in [true, false] {
+            let document = directory.appendingPathComponent(UUID().uuidString)
+            let configuration = applicationConfig(document.appendingPathComponent("History"))
+            let lease = SessionTestLease()
+            let session = await owners.open(documentURL: document, mode: .create, lease: lease) {
+                HistorySessionSetup(configuration: configuration, operations: operations,
+                    atomicGroupExecutor: missingLookup ? executor : nil,
+                    atomicOutcomeLookup: missingLookup ? nil : lookup)
+            }
+
+            XCTAssertEqual(session.status.phase, .blocked)
+            XCTAssertEqual(session.status.issue?.cause, .invalidInput)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: document.path))
+            await session.close()
+            XCTAssertEqual(lease.closes, 1)
+        }
+    }
+
     func testReceiptMismatchPreservesIndependentCopyForRetry() async throws {
         let directory = try sessionTestDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -41,7 +111,18 @@ extension HistoryOpeningCompatibilityTests {
         XCTAssertEqual(try artifacts(at: copy.historyURL), before)
         let accepted = await adopt(with: [receipt.token])
         XCTAssertEqual(accepted.status.phase, .ready)
+        XCTAssertTrue(accepted.status.canUndo)
         await accepted.close()
+
+        let reopen = HistorySessionConfiguration(historyURL: copy.historyURL, scope: copy.scope,
+            workingIdentity: copy.workingIdentity, mode: .existing)
+        let reopened = await owners.open(documentURL: copy.historyURL, mode: .existing, lease: SessionTestLease()) {
+            HistorySessionSetup(configuration: reopen, operations: [operation.erased],
+                                acceptedTokens: { _ in [receipt.token] })
+        }
+        XCTAssertEqual(reopened.status.phase, .ready)
+        XCTAssertTrue(reopened.status.canUndo)
+        await reopened.close()
     }
 
     func testAlreadyOpenStoreValidatesEachReopenedScope() async throws {

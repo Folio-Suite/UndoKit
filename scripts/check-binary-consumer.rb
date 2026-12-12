@@ -24,7 +24,7 @@ module UndoKit
       xcframework = File.expand_path(xcframework)
       raise Assembly::VerificationError, "XCFramework directory is missing: #{xcframework}" unless File.directory?(xcframework)
       producer_identity = selected_provenance!(xcframework)
-      variants = Assembly.verify_xcframework!(xcframework, File.expand_path("../UndoKit/Resources/PrivacyInfo.xcprivacy", __dir__))
+      variants = Assembly.verify_xcframework!(xcframework, File.expand_path("../UndoKitPersistence/Resources/PrivacyInfo.xcprivacy", __dir__))
       toolchain = pinned_toolchain!
       mac_framework = File.join(xcframework, variants.fetch("macos").fetch("frameworkPath"))
       shared_root = UndoKitBuild.root
@@ -183,7 +183,7 @@ module UndoKit
       raise Assembly::VerificationError, "binary consumer app was not produced at #{built_app}" unless File.directory?(built_app)
       raise Assembly::VerificationError, "binary consumer did not embed the selected UndoKit runtime" unless File.file?(File.join(embedded_framework, "UndoKit"))
 
-      source_privacy = File.expand_path("../UndoKit/Resources/PrivacyInfo.xcprivacy", __dir__)
+      source_privacy = File.expand_path("../UndoKitPersistence/Resources/PrivacyInfo.xcprivacy", __dir__)
       installations.each do |installation|
       installed_root = File.join(evidence_root, "Installations", platform, installation)
       FileUtils.mkdir_p(installed_root)
@@ -394,11 +394,11 @@ module UndoKit
     def pinned_toolchain!
       xcode = Assembly.capture!("xcodebuild", "-version")
       swift = Assembly.capture!("xcrun", "swift", "--version")
-      unless xcode.match?(/\AXcode 27\.1\nBuild version 27A9275\s*\z/)
-        raise Assembly::VerificationError, "binary consumer requires Xcode 27.1 (27A9275); found:\n#{xcode}"
+      unless xcode.match?(/\AXcode 27\.2\nBuild version 27B52\s*\z/)
+        raise Assembly::VerificationError, "binary consumer requires Xcode 27.2 (27B52); found:\n#{xcode}"
       end
-      unless swift.match?(/Apple Swift version 6\.4 \(swiftlang-6\.4\.0\.34\.1 clang-2100\.3\.34\.1\)/)
-        raise Assembly::VerificationError, "binary consumer requires Apple Swift 6.4; found:\n#{swift}"
+      unless swift.match?(/Apple Swift version 6\.4\.2 \(swiftlang-6\.4\.2\.1\.9 clang-2100\.4\.1\.1\)/)
+        raise Assembly::VerificationError, "binary consumer requires Apple Swift 6.4.2; found:\n#{swift}"
       end
       {xcode: xcode, swift: swift}
     end

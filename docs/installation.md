@@ -12,7 +12,7 @@ runtime identity. The independent consumers compare Swift type metadata across
 the app/domain-framework boundary and count loaded UndoKit images.
 
 The beta platform contract declares macOS 14 arm64/x86_64, iOS/iPadOS 17 device arm64,
-and separate Simulator arm64/x86_64. Use Xcode 27.1 (27A9275)/Apple Swift 6.4,
+and separate Simulator arm64/x86_64. Use Xcode 27.2 (27B52)/Apple Swift 6.4.2,
 Swift 6 and complete concurrency checking. These declarations do not qualify an
 untested runtime or compiler combination. Published `0.2.0` and `0.2.1`
 artifacts are available; `0.2.2` is a candidate and is not yet a published
@@ -30,7 +30,7 @@ engineering pins an exact version; stage transitions are explicit.
 
 An app and its source-built domain framework must refer to the same package
 resolution/product. Do not also embed an independently built UndoKit.framework.
-SwiftPM supplies `UndoKit_UndoKit.bundle`; preserve the built product's resource
+SwiftPM supplies `UndoKit_UndoKitPersistence.bundle`; preserve the built product's resource
 bundle alongside its runtime in the installed app. UndoKit locates its package
 resources; clients should not open model-source files from the checkout.
 

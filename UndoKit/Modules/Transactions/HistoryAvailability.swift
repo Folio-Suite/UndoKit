@@ -27,18 +27,40 @@ extension HistoryTransactionCoordinator {
         let available = !suspended && !store.writeFailed && !closing && !closed && !store.closing
         let canUndo: Bool
         let canRedo: Bool
-        if history.tracksHeads(row) {
+        if !available {
+            canUndo = false
+            canRedo = false
+        } else if history.tracksHeads(row) && effectReader == nil && sessionStartSequence == 1 {
             canUndo = history.undoHead(row) != nil
             canRedo = row.redoHeadKey != nil
         } else {
             let retained = try history.positionGroups()
-            canUndo = positionPolicy.eligibleInverse(for: .undo, retained: retained) != nil
-            canRedo = positionPolicy.eligibleInverse(for: .redo, retained: retained) != nil
+            func eligible(_ kind: HistoryDeliveryKind) throws -> Bool {
+                guard let target = positionPolicy.eligibleInverse(for: kind, retained: retained) else { return false }
+                guard case .retained(let group) = target else { return true }
+                if group.sequence < sessionStartSequence && !fitsInverseBudget(group, kind: kind) { return false }
+                guard let effectReader else { return true }
+                return try effectReader(inverseMembers(for: group, kind: kind))
+            }
+            canUndo = try eligible(.undo)
+            canRedo = try eligible(.redo)
         }
-        publishSnapshot(canUndo: available && canUndo, canRedo: available && canRedo,
+        publishSnapshot(canUndo: canUndo, canRedo: canRedo,
                         isSuspended: suspended || store.writeFailed,
                         hasPending: hasPending,
                         generation: try row.uuid(row.generationID))
+    }
+
+    // Older writers allowed asymmetric groups. Respect today's Command limits
+    // without rewriting that evidence or skipping past an ineligible group.
+    private func fitsInverseBudget(_ group: HistoryOperationRecord, kind: HistoryDeliveryKind) -> Bool {
+        guard group.memberCount <= limits.maxMembers else { return false }
+        var remaining = limits.maxPayloadBytes
+        for case let action as HistoryActionRecord in group.actions ?? [] {
+            remaining -= (kind == .undo ? action.undoPayload : action.redoPayload)?.count ?? 0
+            if remaining < 0 { return false }
+        }
+        return true
     }
 
     func suspend() {
@@ -52,14 +74,28 @@ extension HistoryTransactionCoordinator {
                         generation: (try? history.scopeRecord().generationUUID()) ?? snapshot.generation)
     }
 
+    func checkAvailableInverses(_ check: ([HistoryMember]) throws -> Void) throws {
+        let retained = try history.positionGroups()
+        for kind in [HistoryDeliveryKind.undo, .redo] {
+            if case .retained(let group) = positionPolicy.eligibleInverse(for: kind, retained: retained) {
+                try check(inverseMembers(for: group, kind: kind))
+            }
+        }
+    }
+
     func unsuspend() throws {
         let row = try history.scopeRecord()
         if row.suspended {
             if row.positionTracked {
                 // A settled transaction queue alone cannot resolve a damaged position.
-                _ = try history.headGroup(key: row.undoHeadKey, state: "applied")
-                _ = try history.headGroup(key: row.redoHeadKey, state: "undone")
+                if let undo = try history.headGroup(key: row.undoHeadKey, state: "applied") {
+                    _ = try inverseMembers(for: undo, kind: .undo)
+                }
+                if let redo = try history.headGroup(key: row.redoHeadKey, state: "undone") {
+                    _ = try inverseMembers(for: redo, kind: .redo)
+                }
             }
+            if !history.tracksHeads(row) { try checkAvailableInverses { _ in } }
             row.suspended = false
             try history.saveContext()
         }

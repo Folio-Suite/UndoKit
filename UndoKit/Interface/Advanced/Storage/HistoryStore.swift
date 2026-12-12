@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 the Folio Project
 // SPDX-License-Identifier: MIT
 
-import CoreData
 import Darwin
 import Foundation
 
@@ -69,7 +68,7 @@ public struct HistoryScopeInspection: Equatable, Sendable {
     /// Session access selected at opening and fixed until closure.
     public let access: HistoryStoreAccess
     let limits: HistoryLimits
-    let container: NSPersistentContainer
+    let database: HistoryDatabase
     var lockDescriptor: Int32
     var engines: [UUID: HistoryEngine] = [:]
     var closing = false
@@ -79,21 +78,15 @@ public struct HistoryScopeInspection: Equatable, Sendable {
     var activeMaintenanceURL: URL?
     var writeFailed = false
     var inspectionDirectory: URL?
-    // NSPersistentContainer owns a main-queue viewContext. All store/scoped helpers stay
-    // on MainActor, so managed records are accessed here without crossing a context queue.
-    // Host actors exchange immutable encoded values, never these NSManagedObject instances.
-    // Apple: https://developer.apple.com/documentation/coredata/nspersistentcontainer/viewcontext
-    var context: NSManagedObjectContext { container.viewContext }
-
     init(url: URL, workingIdentity: UUID, storeIdentity: UUID,
          access: HistoryStoreAccess, limits: HistoryLimits,
-         container: NSPersistentContainer, lockDescriptor: Int32) {
+         database: HistoryDatabase, lockDescriptor: Int32) {
         self.url = url
         self.workingIdentity = workingIdentity
         self.storeIdentity = storeIdentity
         self.access = access
         self.limits = limits
-        self.container = container
+        self.database = database
         self.lockDescriptor = lockDescriptor
     }
 
@@ -177,10 +170,10 @@ public struct HistoryScopeInspection: Equatable, Sendable {
                     }
                 }
             }
-            let container = try makeContainer(at: url, readOnly: false)
+            let database = try openDatabase(at: url, readOnly: false)
             let store = HistoryStore(url: url, workingIdentity: opening.workingIdentity,
                                      storeIdentity: UUID(), access: access, limits: opening.limits,
-                                     container: container, lockDescriptor: descriptor)
+                                     database: database, lockDescriptor: descriptor)
             openedStore = store
             owned = false
             try store.register(mode: opening.mode)
@@ -234,7 +227,7 @@ extension HistoryStore {
             try await engine.transaction.open(mode: mode)
             return engine
         } catch {
-            context.rollback()
+            database.context.rollback()
             engines.removeValue(forKey: scope)
             throw error
         }
@@ -250,41 +243,14 @@ extension HistoryStore {
             throw HistoryFailure(.capacity, stage: .admission, disposition: .usable)
         }
         _ = try inspectScope(scope)
-        let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
-            NSPredicate(format: "%K > %@", #keyPath(HistoryOperationRecord.sequence), NSNumber(value: sequence ?? 0)))
-        request.sortDescriptors = [NSSortDescriptor(key: #keyPath(HistoryOperationRecord.sequence), ascending: true)]
-        request.fetchLimit = limit
-        return try context.fetch(request).map { row in
-            HistoryEntry(groupID: try row.uuid(row.commandID), sequence: row.sequence,
-                         kind: HistoryEntryKind(rawValue: row.kind ?? "") ?? .command,
-                         sourceGroupID: row.targetGroupID.flatMap(UUID.init(uuidString:)),
-                         compensationGroupID: row.compensationGroupID.flatMap(UUID.init(uuidString:)),
-                         restorationOrigin: row.restorationOrigin.flatMap(UUID.init(uuidString:)),
-                         memberCount: Int(row.memberCount),
-                         recordedAt: row.recordedAt ?? .distantPast)
-        }
+        let records = HistoryRecords(context: database.context, scope: scope)
+        return try records.page(after: sequence, limit: limit).map(HistoryEntry.init)
     }
 
     /// Inspects a scope even when its unresolved transaction prevents mutation.
     public func inspectScope(_ scope: UUID) throws -> HistoryScopeInspection {
         guard !closed else { throw HistoryFailure(.busy, stage: .admission, disposition: .usable) }
-        if access == .readOnly { context.refreshAllObjects() }
-        let scopeRequest = HistoryScopeRecord.fetchRequest()
-        scopeRequest.predicate = NSPredicate(format: "\(#keyPath(HistoryScopeRecord.key)) == %@", scope.uuidString)
-        scopeRequest.fetchLimit = 1
-        guard let row = try context.fetch(scopeRequest).first else {
-            throw HistoryFailure(.missingHistory, stage: .admission, disposition: .usable)
-        }
-        let pending = HistoryOperationRecord.fetchRequest()
-        pending.predicate = NSPredicate(format: "\(#keyPath(HistoryOperationRecord.scopeKey)) == %@ AND " +
-            "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
-            "\(#keyPath(HistoryOperationRecord.stage)) != %@ AND " +
-            "\(#keyPath(HistoryOperationRecord.stage)) != %@",
-            scope.uuidString, "accepted", "rejected", "cancelled")
-        let generation = try row.uuid(row.generationID)
-        return HistoryScopeInspection(scope: scope, generation: generation,
-                                      isSuspended: row.suspended,
-                                      pendingRecoveryCount: try context.count(for: pending))
+        return try inspectRecords(in: scope)
     }
 
     /// Measures SQLite's database and live sidecars. Payloads and recovery rows
@@ -347,11 +313,10 @@ extension HistoryStore {
         for engine in activeEngines { engine.beginClosing() }
         for engine in activeEngines { try await engine.close() }
         do {
-            if access == .readWrite { try context.save() }
-            let coordinator = container.persistentStoreCoordinator
-            for persistentStore in coordinator.persistentStores { try coordinator.remove(persistentStore) }
+            if access == .readWrite { try database.context.save() }
+            try database.close()
         } catch {
-            if access == .readWrite { context.rollback(); noteWriteFailure() }
+            if access == .readWrite { database.context.rollback(); noteWriteFailure() }
             throw HistoryFailure(.storage, stage: .finalization, disposition: .suspended,
                                  underlyingDescription: String(describing: error))
         }

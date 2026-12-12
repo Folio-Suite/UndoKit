@@ -119,7 +119,7 @@ return }
         let (attachment, adapter) = try await fixture.adapter()
         try adapter.change("unaccepted")
         let result = await attachment.discardDraft()
-        XCTAssertEqual(result, .rejected)
+        XCTAssertEqual(result, .noChange)
         XCTAssertEqual(adapter.value, "")
         XCTAssertEqual(fixture.host.state.revision, 0)
         XCTAssertEqual(adapter.retirements.count, 1)

@@ -173,7 +173,7 @@ extension HistoryNativeCoordinator {
             if let transaction { retire(transaction) }
             issue = nil
             refreshAvailability()
-            return .rejected
+            return .noChange
         } catch {
             block(error)
             return .unexecuted(issue!)

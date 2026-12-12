@@ -165,7 +165,8 @@ import XCTest
     private func currentModel(in directory: URL) async throws -> NSManagedObjectModel {
         let store = try await HistoryStore.open(at: directory.appendingPathComponent("Model.sqlite"),
                                                 workingIdentity: UUID(), mode: .create)
-        let model = try XCTUnwrap(store.container.managedObjectModel.copy() as? NSManagedObjectModel)
+        let coordinator = try XCTUnwrap(store.context.persistentStoreCoordinator)
+        let model = try XCTUnwrap(coordinator.managedObjectModel.copy() as? NSManagedObjectModel)
         try await store.close()
         return model
     }

@@ -139,8 +139,8 @@ public struct HistoryDelivery: Sendable {
 
 /// Host evidence for one accepted member, including future inverse and reapplication inputs.
 /// The host must be able to reconstruct this value from its durable receipt after interruption.
-/// Each inverse payload obeys ``HistoryLimits/maxPayloadBytes``; the group's
-/// combined Undo/Redo bytes cannot exceed twice that limit. Resource references
+/// The group's Undo bytes and Redo bytes must each independently fit
+/// ``HistoryLimits/maxPayloadBytes``. Resource references
 /// are limited to 1,000 distinct values per effect and 10,000 per delivery, with
 /// aggregate key storage also bounded by the payload budget. Validate the host's
 /// evidence before effect acceptance: malformed accepted evidence suspends the
@@ -211,7 +211,9 @@ public struct HistoryReceipt: Equatable, Sendable {
 public enum HistoryResult: Equatable, Sendable {
     /// Host effect and history finalization completed; Recording Off retains only session Undo.
     case accepted(HistoryReceipt)
-    /// Authoritative no-effect, including an unavailable inverse; no accepted Action is created.
+    /// No eligible inverse or pending edit required delivery.
+    case noChange
+    /// The host authoritatively refused the Command without an effect.
     case rejected
     /// Completion failed. Inspect disposition; failure after delivery does not prove no-effect.
     case failure(HistoryFailure)

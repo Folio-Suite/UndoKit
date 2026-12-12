@@ -206,7 +206,7 @@ enum HistoryNativeOperation { case settle, undo, redo }
                     if let result { await self.nativeCoordinator.admissionCompleted(result) }
                     await self.nativeCoordinator.reconcilePresentation()
                 }
-            case .rejected, .failure: break
+            case .noChange, .rejected, .failure: break
             }
         }
         refreshStatus()

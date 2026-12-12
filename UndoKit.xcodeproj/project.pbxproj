@@ -7,12 +7,22 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9641218B300BA892723AA6A7 /* libUndoKitPersistence.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 9641218B300BA892723AA6A8 /* libUndoKitPersistence.a */; };
+		9641218B300BA892723AA6A9 /* UndoKitPersistenceResources/History.momd in Resources */ = {isa = PBXBuildFile; fileRef = 9641218B300BA892723AA6AA /* UndoKitPersistenceResources/History.momd */; };
+		9641218B300BA892723AA6AB /* UndoKitPersistence/Resources/PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9641218B300BA892723AA6AC /* UndoKitPersistence/Resources/PrivacyInfo.xcprivacy */; };
 		A181938E306767B700D3F601 /* UndoKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1819382306767B600D3F601 /* UndoKit.framework */; };
 		A18193A63067681900D3F601 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = A18193A43067681900D3F601 /* LICENSE */; };
 		A18193A73067681900D3F601 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = A18193A53067681900D3F601 /* README.md */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		9641218B300BA892723AA6AD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1819379306767B600D3F601 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9641218B300BA892723AA6AE;
+			remoteInfo = UndoKitPersistence;
+		};
 		A181938F306767B700D3F601 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A1819379306767B600D3F601 /* Project object */;
@@ -23,6 +33,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		9641218B300BA892723AA6A8 /* libUndoKitPersistence.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libUndoKitPersistence.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		9641218B300BA892723AA6AA /* UndoKitPersistenceResources/History.momd */ = {isa = PBXFileReference; explicitFileType = wrapper.momd; includeInIndex = 0; path = UndoKitPersistenceResources/History.momd; sourceTree = UNDOKIT_PERSISTENCE_PRODUCTS_DIR; };
+		9641218B300BA892723AA6AC /* UndoKitPersistence/Resources/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = UndoKitPersistence/Resources/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
 		A120CDE9306A0D9F0097A0D5 /* Project.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Project.xcconfig; sourceTree = "<group>"; };
 		A12B7A8A308192AF0022B56F /* 0001-transaction-module-ownership.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "0001-transaction-module-ownership.md"; sourceTree = "<group>"; };
 		A12B7A8B308192AF0022B56F /* 0002-retained-history-module-ownership.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "0002-retained-history-module-ownership.md"; sourceTree = "<group>"; };
@@ -115,7 +128,25 @@
 		A1F223FE306C28A400633C65 /* UPSTREAM.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = UPSTREAM.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		9641218B300BA892723AA6AF /* Exceptions for "UndoKitPersistence" folder in "UndoKitPersistence" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Resources/PrivacyInfo.xcprivacy,
+			);
+			target = 9641218B300BA892723AA6AE /* UndoKitPersistence */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		9641218B300BA892723AA6B0 /* UndoKitPersistence */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				9641218B300BA892723AA6AF /* Exceptions for "UndoKitPersistence" folder in "UndoKitPersistence" target */,
+			);
+			path = UndoKitPersistence;
+			sourceTree = "<group>";
+		};
 		A1819384306767B600D3F601 /* UndoKit */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = UndoKit;
@@ -132,6 +163,7 @@
 		A181937F306767B600D3F601 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				9641218B300BA892723AA6A7 /* libUndoKitPersistence.a in Frameworks */,
 			);
 		};
 		A181938A306767B700D3F601 /* Frameworks */ = {
@@ -341,7 +373,9 @@
 			isa = PBXGroup;
 			children = (
 				A1819384306767B600D3F601 /* UndoKit */,
+				9641218B300BA892723AA6B0 /* UndoKitPersistence */,
 				A1819391306767B700D3F601 /* UndoKitTests */,
+				A1AF9C1630CCCF0200143378 /* Framework Resources */,
 				A1809C83308145D400F40853 /* Examples */,
 				A12B7AC2308192AF0022B56F /* docs */,
 				A1809C88308145D400F40853 /* prototypes */,
@@ -364,9 +398,19 @@
 			isa = PBXGroup;
 			children = (
 				A1819382306767B600D3F601 /* UndoKit.framework */,
+				9641218B300BA892723AA6A8 /* libUndoKitPersistence.a */,
 				A181938D306767B700D3F601 /* UndoKitTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		A1AF9C1630CCCF0200143378 /* Framework Resources */ = {
+			isa = PBXGroup;
+			children = (
+				9641218B300BA892723AA6AA /* UndoKitPersistenceResources/History.momd */,
+				9641218B300BA892723AA6AC /* UndoKitPersistence/Resources/PrivacyInfo.xcprivacy */,
+			);
+			name = "Framework Resources";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -380,6 +424,23 @@
 /* End PBXHeadersBuildPhase section */
 
 /* Begin PBXNativeTarget section */
+		9641218B300BA892723AA6AE /* UndoKitPersistence */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9641218B300BA892723AA6B1 /* Build configuration list for PBXNativeTarget "UndoKitPersistence" */;
+			buildPhases = (
+				9641218B300BA892723AA6B2 /* Sources */,
+				9641218B300BA892723AA6B3 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				9641218B300BA892723AA6B0 /* UndoKitPersistence */,
+			);
+			name = UndoKitPersistence;
+			productName = UndoKitPersistence;
+			productReference = 9641218B300BA892723AA6A8 /* libUndoKitPersistence.a */;
+			productType = "com.apple.product-type.library.static";
+		};
 		A1819381306767B600D3F601 /* UndoKit */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A1819395306767B700D3F601 /* Build configuration list for PBXNativeTarget "UndoKit" */;
@@ -393,6 +454,7 @@
 			);
 			dependencies = (
 				1B341B6B400C16817E4D0B30 /* PBXTargetDependency */,
+				9641218B300BA892723AA6B4 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A1819384306767B600D3F601 /* UndoKit */,
@@ -460,15 +522,23 @@
 			projectRoot = "";
 			targets = (
 				A1819381306767B600D3F601 /* UndoKit */,
+				9641218B300BA892723AA6AE /* UndoKitPersistence */,
 				A181938C306767B700D3F601 /* UndoKitTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		9641218B300BA892723AA6B3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
 		A1819380306767B600D3F601 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
+				9641218B300BA892723AA6A9 /* UndoKitPersistenceResources/History.momd in Resources */,
+				9641218B300BA892723AA6AB /* UndoKitPersistence/Resources/PrivacyInfo.xcprivacy in Resources */,
 				A18193A63067681900D3F601 /* LICENSE in Resources */,
 				A18193A73067681900D3F601 /* README.md in Resources */,
 			);
@@ -481,6 +551,11 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		9641218B300BA892723AA6B2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 		A181937E306767B600D3F601 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
@@ -502,6 +577,11 @@
 			isa = PBXTargetDependency;
 			productRef = B712686F35EFD8226F0EF515 /* SwiftLintBuildToolPlugin */;
 		};
+		9641218B300BA892723AA6B4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9641218B300BA892723AA6AE /* UndoKitPersistence */;
+			targetProxy = 9641218B300BA892723AA6AD /* PBXContainerItemProxy */;
+		};
 		A1819390306767B700D3F601 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A1819381306767B600D3F601 /* UndoKit */;
@@ -510,9 +590,32 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		9641218B300BA892723AA6B5 /* Debug configuration for PBXNativeTarget "UndoKitPersistence" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ONLY_ACTIVE_ARCH = NO;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+				UNLOCALIZED_RESOURCES_FOLDER_PATH = UndoKitPersistenceResources;
+			};
+			name = Debug;
+		};
+		9641218B300BA892723AA6B6 /* Release configuration for PBXNativeTarget "UndoKitPersistence" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ONLY_ACTIVE_ARCH = NO;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+				UNLOCALIZED_RESOURCES_FOLDER_PATH = UndoKitPersistenceResources;
+			};
+			name = Release;
+		};
 		A1819396306767B700D3F601 /* Debug configuration for PBXNativeTarget "UndoKit" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				BUILD_LIBRARY_FOR_DISTRIBUTION = YES;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -549,6 +652,7 @@
 		A1819397306767B700D3F601 /* Release configuration for PBXNativeTarget "UndoKit" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				BUILD_LIBRARY_FOR_DISTRIBUTION = YES;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -738,6 +842,14 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		9641218B300BA892723AA6B1 /* Build configuration list for PBXNativeTarget "UndoKitPersistence" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9641218B300BA892723AA6B5 /* Debug configuration for PBXNativeTarget "UndoKitPersistence" */,
+				9641218B300BA892723AA6B6 /* Release configuration for PBXNativeTarget "UndoKitPersistence" */,
+			);
+			defaultConfigurationName = Release;
+		};
 		A181937C306767B600D3F601 /* Build configuration list for PBXProject "UndoKit" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

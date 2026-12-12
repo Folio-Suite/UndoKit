@@ -129,7 +129,7 @@ module UndoKit
         settings = {
           "ARCHS" => target.fetch(:architectures).join(" "),
           "ONLY_ACTIVE_ARCH" => "NO",
-          "SKIP_INSTALL" => "NO",
+          # Leave SKIP_INSTALL to each target. Only the dynamic framework is installed.
           "BUILD_LIBRARY_FOR_DISTRIBUTION" => "YES",
           "DEBUG_INFORMATION_FORMAT" => "dwarf-with-dsym",
           "CODE_SIGNING_ALLOWED" => "NO",

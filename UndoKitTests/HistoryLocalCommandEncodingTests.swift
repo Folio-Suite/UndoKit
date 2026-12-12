@@ -6,6 +6,10 @@ import UndoKit
 import XCTest
 
 @MainActor final class HistoryLocalCommandEncodingTests: XCTestCase {
+    private nonisolated static func fingerprint(_ values: [DomainBox]) -> Data {
+        Data(values.map { String($0.value) }.joined(separator: ",").utf8)
+    }
+
     private func failingCommandCodec() -> HistoryCodec<DomainBox> {
         HistoryCodec(
             identifier: "domain.integer.fails-on-two", configuration: Data("test-v1".utf8),
@@ -24,7 +28,7 @@ import XCTest
     private func operation(_ host: TypedCounter) throws -> HistoryLocalOperation<TypedCounter> {
         try HistoryLocalOperation(
             operation: "local.encode.actor", commandCodec: failingCommandCodec(), effectCodec: versionedCodec(1),
-            handler: host, fingerprint: { Data($0.map { String($0.value) }.joined(separator: ",").utf8) })
+            handler: host, fingerprint: Self.fingerprint)
     }
 
     private func open(_ directory: URL, operations: [AnyHistoryOperation]) async -> (HistorySessions, HistorySession) {
@@ -74,7 +78,7 @@ import XCTest
         let host = MainActorTypedCounter()
         let operation = try HistoryLocalOperation(
             operation: "local.encode.main", commandCodec: failingCommandCodec(), effectCodec: versionedCodec(1),
-            handler: host, fingerprint: { Data($0.map { String($0.value) }.joined(separator: ",").utf8) })
+            handler: host, fingerprint: Self.fingerprint)
         let (owners, session) = await open(directory, operations: [operation.erased])
         let commands = try session.localCommands(for: operation)
 

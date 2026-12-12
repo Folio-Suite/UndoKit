@@ -60,6 +60,9 @@ import XCTest
             }
             XCTFail("Copy swallowed a failed handoff")
         } catch Interrupted.handoff {}
+        // At this layer the failed attempt is still staged. HistoryStore owns its cleanup.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: attempt.path))
+        XCTAssertEqual(try readProvenance(at: source), Data("first".utf8))
         let latest = Data("second".utf8)
         try writer.setMigrationProvenance(latest)
         try writer.context.save()

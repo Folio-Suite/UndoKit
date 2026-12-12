@@ -17,10 +17,13 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = "8d3ab774379413e9f330ce198aa27cb91eb4b74b"
-PROFILES = (
-    "settled", "prepared", "cancelled", "deliveryStarted", "unresolved",
-    "acceptancePending", "rejectionPending", "offPending", "offSettled",
-)
+# Preserve the original interrupted archives independently of the closed linear history.
+# A writer exits with 75 at a deliberate interruption, or zero after a clean close.
+PUBLISHED = ("Published020Writer.swift", "provenance.json", {
+    "settled": 75, "prepared": 75, "cancelled": 75, "deliveryStarted": 75, "unresolved": 75,
+    "acceptancePending": 75, "rejectionPending": 75, "offPending": 75, "offSettled": 0,
+})
+LINEAR = ("Linear020Writer.swift", "linear-provenance.json", {"linear": 0})
 
 
 def sha(data):
@@ -60,11 +63,11 @@ def build_writer(scratch, writer):
     return runner, provenance
 
 
-def capture(name, runner, scratch, directory):
+def capture(name, expected_exit, runner, scratch, directory):
     root = scratch / name
     phase = "prepared" if name == "cancelled" else name
     status = subprocess.run([runner, phase, root]).returncode
-    if status != (0 if name in ("offSettled", "linear") else 75):
+    if status != expected_exit:
         raise RuntimeError(f"Published writer failed for {name}, status {status}")
     if name == "cancelled":
         subprocess.run([runner, "finish-prepared", root], check=True)
@@ -103,13 +106,10 @@ def generate(directory, linear):
         raise ValueError("The local 0.2.0 tag does not resolve to the pinned release")
     with tempfile.TemporaryDirectory(prefix="undokit-published-writer-") as temporary:
         scratch = Path(temporary)
-        # Keep the new writer and seal independent of the original interruption fixtures.
-        writer = "Linear020Writer.swift" if linear else "Published020Writer.swift"
-        manifest = "linear-provenance.json" if linear else "provenance.json"
+        writer, manifest, profiles = LINEAR if linear else PUBLISHED
         runner, provenance = build_writer(scratch, writer)
-        profiles = ("linear",) if linear else PROFILES
-        for name in profiles:
-            provenance["profiles"][name] = capture(name, runner, scratch, directory)
+        for name, expected_exit in profiles.items():
+            provenance["profiles"][name] = capture(name, expected_exit, runner, scratch, directory)
         (directory / manifest).write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n")
 
 

@@ -49,6 +49,7 @@ import XCTest
         } catch StoreMigration.Failure.fileOperation {}
         XCTAssertEqual(try Data(contentsOf: obstacle), bytes)
         XCTAssertEqual(try Data(contentsOf: source), original)
+        XCTAssertEqual(try readProvenance(at: source), bytes)
     }
 
     func testMigrationRefusesBusySourceOwnerAndPreservesSource() async throws {
@@ -56,7 +57,8 @@ import XCTest
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = directory.appendingPathComponent("Original.sqlite")
         let destination = directory.appendingPathComponent("Migrated.sqlite")
-        try writeDatabase(at: source, provenance: Data("original".utf8))
+        let provenance = Data("original".utf8)
+        try writeDatabase(at: source, provenance: provenance)
         let original = try Data(contentsOf: source)
         let owner = try StoreFiles.acquireOwner(at: source, writable: true, creatingStore: false)
         defer { _ = close(owner) }
@@ -71,6 +73,7 @@ import XCTest
         } catch StoreMigration.Failure.sourceOwnerBusy {}
 
         XCTAssertEqual(try Data(contentsOf: source), original)
+        XCTAssertEqual(try readProvenance(at: source), provenance)
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.appendingPathExtension("owner").path))
     }

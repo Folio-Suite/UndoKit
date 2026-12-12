@@ -5,16 +5,6 @@ import Foundation
 import UndoKit
 import XCTest
 
-private extension SessionTestHost {
-    func acceptedValuesByMember() -> [UUID: Int] {
-        var values: [UUID: Int] = [:]
-        for case .accepted(let effects) in receipts.values {
-            for effect in effects { values[effect.memberID] = effect.redo }
-        }
-        return values
-    }
-}
-
 @MainActor final class HistoryAdvancedSessionTests: XCTestCase {
     private struct Fixture {
         let directory: URL
@@ -33,12 +23,7 @@ private extension SessionTestHost {
             try? FileManager.default.removeItem(at: directory)
         }
         let host = SessionTestHost()
-        let operation = try HistoryOperation<Int>(
-            operation: "test.add", commandCodec: .json(), effectCodec: .json(), handler: host,
-            fingerprint: { try JSONEncoder().encode($0) },
-            metadata: { values in
-                HistoryOperationMetadata(presentation: payload(values.reduce(0, +)))
-            })
+        let operation = try sessionTestOperation(host)
         let configuration = HistorySessionConfiguration(
             historyURL: directory.appendingPathComponent("History.sqlite"),
             scope: UUID(), workingIdentity: UUID(), mode: .create, limits: limits)
@@ -46,58 +31,6 @@ private extension SessionTestHost {
             configuration: configuration, lease: SessionTestLease(), operations: [operation.erased])
         return try Fixture(directory: directory, configuration: configuration, host: host,
             session: session, operation: operation, commands: session.commands(for: operation))
-    }
-
-    // Match the opaque evidence to host receipts without delivering another live edit.
-    func testPagedReconstructionAndActionNamesReferToTheSameAcceptedGroups() async throws {
-        let fixture = try await openSession()
-        let reader: any HistoryReading = fixture.session.advanced
-        let retention: any HistoryRetentionManaging = fixture.session.advanced
-        let start = try retention.createCheckpoint(id: UUID(), name: "Start", state: payload(0))
-        assertAccepted(await fixture.commands.submit(3))
-        assertAccepted(await fixture.commands.submitGroup([4, 5]))
-
-        let entries = try reader.historyPage(limit: 2)
-        let first = try XCTUnwrap(entries.first)
-        let last = try XCTUnwrap(entries.last)
-        let identity = try reader.readIdentity()
-        XCTAssertEqual(identity.latestGroupID, last.groupID)
-        XCTAssertEqual(try reader.presentation(forGroup: first.groupID), payload(3))
-        let labels = try reader.nativeActionNames { label in
-            String(bytes: label.data, encoding: .utf8).map { "Add " + $0 }
-        }
-        XCTAssertEqual(labels.names.undo, "Add 9")
-        XCTAssertEqual(labels.snapshot, fixture.session.snapshot)
-
-        let plan = try reader.beginRecoveryPlan(
-            from: .checkpoint(start.id), to: .group(last.groupID), using: .acceptedEffects)
-        XCTAssertEqual(try reader.recoveryCheckpoint(plan)?.state, payload(0))
-        let page = try reader.recoveryPage(plan, limit: 1)
-        XCTAssertEqual(page.steps.map(\.groupID), [first.groupID])
-        let next = try reader.recoveryPage(plan, after: XCTUnwrap(page.nextCursor), limit: 1)
-        XCTAssertEqual(next.steps.map(\.groupID), [last.groupID])
-        XCTAssertNil(next.nextCursor)
-        let receipts = await fixture.host.acceptedValuesByMember()
-        var effects: [Int] = []
-        for step in page.steps + next.steps {
-            for ordinal in 0..<step.memberCount {
-                let member = try reader.recoveryMaterial(plan, groupID: step.groupID, ordinal: ordinal)
-                XCTAssertEqual(member.ordinal, ordinal)
-                XCTAssertFalse(member.payload.data.isEmpty)
-                effects.append(try XCTUnwrap(receipts[member.memberID]))
-            }
-        }
-        XCTAssertEqual(effects, [3, 4, 5])
-        reader.releaseRecoveryPlan(plan)
-        XCTAssertThrowsError(try reader.recoveryPage(plan, limit: 1))
-
-        let reverse = try reader.beginRecoveryPlan(to: .group(first.groupID), using: .acceptedEffects)
-        XCTAssertEqual(reverse.direction, .reverse)
-        reader.cancelRecoveryPlan(reverse)
-        XCTAssertThrowsError(try reader.recoveryPage(reverse, limit: 1))
-        XCTAssertEqual(try reader.readIdentity(), identity)
-        let delivered = await fixture.host.delivered()
-        XCTAssertEqual(delivered, [3, 4, 5])
     }
 
     // Detail can be pruned independently of a checkpoint that still has a state hold.
@@ -158,6 +91,9 @@ private extension SessionTestHost {
         var captured: [Int] = []
         try await advanced.withCoordinatedCopy(to: destination) { url in
             XCTAssertEqual(url.standardizedFileURL, destination.standardizedFileURL.resolvingSymlinksInPath())
+            XCTAssertThrowsError(try advanced.setRecording(.off)) { error in
+                XCTAssertEqual((error as? HistoryFailure)?.cause, .busy)
+            }
             captured = await fixture.host.delivered()
         }
         XCTAssertEqual(captured, [2, 3])

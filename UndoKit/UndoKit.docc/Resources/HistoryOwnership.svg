@@ -5,7 +5,7 @@
   <title id="title">One document session, several presentations</title>
   <desc id="description">Two window attachments share one application-owned History Session. Typed commands reach the domain host, which commits data and receipts together. UndoKit keeps history and draft journals separately.</desc>
   <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="#45546b"/></marker></defs>
-  <rect width="480" height="570" rx="16" fill="#f5f7fb"/>
+  <!-- Match the geometry in HistoryOwnership~dark.svg. Both canvases are transparent. -->
   <g font-family="-apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" fill="#18263b">
     <text x="240" y="42" font-size="25" font-weight="600">One shared document session</text>
     <g stroke="#b3bfce" fill="#fff" stroke-width="1.5">

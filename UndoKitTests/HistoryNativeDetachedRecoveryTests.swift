@@ -75,6 +75,7 @@ import XCTest
 
     func testDetachCannotReplacePreparedIntentWithAnUnexplainedControlValue() async throws {
         let fixture = try await NativeFieldTestFixture.open()
+        addTeardownBlock { await fixture.close() }
         var pair: (HistoryAttachment, NativeFieldTestAdapter)? = try await fixture.adapter()
         weak let adapter = pair?.1
         try pair!.1.change("accepted once")
@@ -107,6 +108,5 @@ import XCTest
         }
         XCTAssertNil(adapter)
         XCTAssertEqual(fixture.host.state.revision, 1)
-        await fixture.close()
     }
 }

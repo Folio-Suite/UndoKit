@@ -42,6 +42,7 @@ import XCTest
     // The field commit has already reached the host. Only the command waiting behind it can be withdrawn.
     func testCancelledDependentDoesNotCancelAlreadyDeliveredNativePrerequisite() async throws {
         let fixture = try await NativeFieldTestFixture.open()
+        addTeardownBlock { await fixture.close() }
         let (attachment, adapter) = try await fixture.adapter()
         try adapter.change("native effect")
         let paused = fixture.host.pauseDelivery()
@@ -68,11 +69,11 @@ import XCTest
         XCTAssertFalse(delivered.contains("cancelled semantic"))
         XCTAssertTrue(delivered.contains("native effect"))
         attachment.disconnect()
-        await fixture.close()
     }
 
     func testCancellationAfterOwnDeliveryKeepsAuthoritativeAcceptedReceipt() async throws {
         let fixture = try await NativeFieldTestFixture.open()
+        addTeardownBlock { await fixture.close() }
         let paused = fixture.host.pauseDelivery()
         defer { fixture.host.resume() }
         let completed = expectation(description: "Prepared request must await its authoritative outcome")
@@ -92,7 +93,6 @@ import XCTest
         }
         XCTAssertEqual(fixture.host.state.value, "delivered semantic")
         XCTAssertEqual(fixture.host.state.revision, 1)
-        await fixture.close()
     }
 
     func testCloseAfterCancelledCompositionPreservesDraftAndReleasesTheWriter() async throws {

@@ -28,6 +28,7 @@ import AppKit
     }
     func testUnknownRegistrationArrivingWhileDeliveryDrainsBlocksClosureAndPreservesGraph() async throws {
         let fixture = try await NativeFieldTestFixture.open()
+        addTeardownBlock { await fixture.close() }
         let (attachment, adapter) = try await fixture.adapter()
         try adapter.change("once")
         let paused = fixture.host.pauseDelivery()
@@ -52,7 +53,6 @@ import AppKit
         XCTAssertTrue(fixture.host.closed)
         XCTAssertNil(graph)
         attachment.disconnect()
-        await fixture.close()
     }
     func testUnknownRegistrationArrivingDuringHostCloseCannotCertifyCompleteClosure() async throws {
         let fixture = try await NativeFieldTestFixture.open()

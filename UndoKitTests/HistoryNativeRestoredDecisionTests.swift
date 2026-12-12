@@ -101,6 +101,7 @@ import XCTest
 
     func testLateRejectionCannotGrantEditingToAReplacementPresentation() async throws {
         let fixture = try await NativeFieldTestFixture.open()
+        addTeardownBlock { await fixture.close() }
         let (original, editor) = try await fixture.adapter()
         try editor.change("rejected after detach")
         fixture.host.rejectNext = true
@@ -126,7 +127,6 @@ import XCTest
         XCTAssertEqual(fixture.host.state.revision, 1)
         XCTAssertEqual(fixture.host.state.receipts.count, 2)
         replacement.disconnect()
-        await fixture.close()
     }
 
     private func assertUnexecuted(

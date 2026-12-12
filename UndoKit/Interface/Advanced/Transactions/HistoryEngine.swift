@@ -21,6 +21,33 @@ public enum HistoryOpenMode: Equatable, Sendable {
 /// Pass `HistoryReading` to browsers and `HistoryRetentionManaging` to retention
 /// policy code. Keep the concrete session for recording, generation and closure.
 /// Host outcomes remain authoritative on the host's actor.
+///
+/// ## Topics
+///
+/// ### Open and observe a scope
+///
+/// - ``open(at:scope:workingIdentity:mode:host:limits:)``
+/// - ``snapshot``
+/// - ``snapshotDidChange``
+///
+/// ### Deliver and reconcile commands
+///
+/// - ``submit(_:)``
+/// - ``undo(expectedGeneration:)``
+/// - ``redo(expectedGeneration:)``
+/// - ``reconcile()``
+///
+/// ### Control recording and replace history
+///
+/// - ``recordingMode()``
+/// - ``setRecording(_:baseline:resources:)``
+/// - ``clearHistory(adopting:resources:)``
+/// - ``resetUnresolvedHistory(adopting:resources:quarantineAt:)``
+///
+/// ### Copy or close history
+///
+/// - ``copyStore(to:)``
+/// - ``close()``
 @MainActor public final class HistoryEngine: HistoryTransactions, HistoryReading, HistoryRetentionManaging {
     let history: HistoryScopeStorage
     let transaction: HistoryTransactionCoordinator

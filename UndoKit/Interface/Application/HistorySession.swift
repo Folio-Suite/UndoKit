@@ -15,6 +15,45 @@ enum HistoryNativeOperation { case settle, undo, redo }
 /// Obtain a session from ``HistorySessions`` and share it across the document's
 /// presentations. Get typed command handles once, then attach each native window
 /// or scene separately. See <doc:FirstUndoGroup>.
+///
+/// ## Topics
+///
+/// ### Check document identity and readiness
+///
+/// - ``documentURL``
+/// - ``configuration``
+/// - ``status``
+/// - ``snapshot``
+///
+/// ### Connect a window or scene
+///
+/// - ``attach(owner:statusDidChange:)``
+/// - ``attachmentCount``
+/// - ``setNativeActionNameResolver(_:)``
+///
+/// ### Submit edits and navigate history
+///
+/// - ``commands(for:)``
+/// - ``localCommands(for:)``
+/// - ``undo()``
+/// - ``redo()``
+/// - ``advanced``
+///
+/// ### Finish native editing
+///
+/// - ``settleEditing()``
+/// - ``waitForNativeOperations()``
+///
+/// ### Resolve interrupted work
+///
+/// - ``reconcile()``
+/// - ``retryDraft()``
+/// - ``discardDraft()``
+/// - ``reconcileNativeRegistrations()``
+///
+/// ### Close the document
+///
+/// - ``close()``
 @MainActor public final class HistorySession {
     // MARK: - Document identity and readiness
 

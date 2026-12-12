@@ -161,10 +161,19 @@ session lifecycle itself.
 
 ## Topics
 
+### Register and deliver operations
+
 - ``HistoryOperation``
 - ``HistoryOperationHandler``
 - ``MainActorHistoryOperationHandler``
+- ``HistoryCodec``
+
+### Connect the domain to a document
+
 - ``HistoryHostLease``
 - ``HistorySessionSetup``
 - ``HistoryField``
+
+### Recover after an interruption
+
 - <doc:RecoveryAndStorage>

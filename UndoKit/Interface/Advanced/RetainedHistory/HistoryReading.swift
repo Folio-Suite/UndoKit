@@ -9,6 +9,39 @@ import Foundation
 /// material until release, cancellation or scope closure; this capability does
 /// not imply a read-only physical store. Hosts interpret all payloads and own
 /// reconstruction. Reading never delivers a command or moves the Undo position.
+///
+/// ## Topics
+///
+/// ### Browse groups
+///
+/// - ``readIdentity()``
+/// - ``historyPage(limit:)``
+/// - ``historyPage(after:limit:)``
+/// - ``presentation(forGroup:)``
+/// - ``nativeActionNames(resolve:)``
+///
+/// ### Find a checkpoint
+///
+/// - ``checkpoints(limit:)``
+/// - ``checkpoints(after:limit:)``
+/// - ``checkpoint(id:)``
+///
+/// ### Plan reconstruction
+///
+/// - ``beginRecoveryPlan(to:using:)``
+/// - ``beginRecoveryPlan(from:to:using:)``
+/// - ``recoveryCheckpoint(_:)``
+///
+/// ### Retrieve the steps and effects
+///
+/// - ``recoveryPage(_:limit:)``
+/// - ``recoveryPage(_:after:limit:)``
+/// - ``recoveryMaterial(_:groupID:ordinal:)``
+///
+/// ### End a recovery plan
+///
+/// - ``releaseRecoveryPlan(_:)``
+/// - ``cancelRecoveryPlan(_:)``
 @MainActor public protocol HistoryReading: AnyObject, Sendable {
     // MARK: - Checkpoints and history
 

@@ -227,6 +227,21 @@ public enum HistoryResult: Equatable, Sendable {
 
 /// Coherent ordinary availability after the latest completed engine transition.
 /// Version increments when these values change within an open engine session.
+///
+/// ## Topics
+///
+/// ### Identify the transaction state
+///
+/// - ``scope``
+/// - ``generation``
+/// - ``version``
+///
+/// ### Inspect availability
+///
+/// - ``canUndo``
+/// - ``canRedo``
+/// - ``hasPending``
+/// - ``isSuspended``
 public struct HistorySnapshot: Equatable, Sendable {
     /// Attached host scope, or nil for an unbound presentation snapshot.
     public let scope: UUID?
@@ -260,6 +275,24 @@ public struct HistorySnapshot: Equatable, Sendable {
 /// Safety limits for Commands, inverse effects, history reads and physical storage.
 /// Choose values that cover the largest whole group the host must replay.
 /// Capacity admission reserves room for worst-case bounded inverse and Redo evidence.
+///
+/// ## Topics
+///
+/// ### Bound a pending command
+///
+/// - ``maxPayloadBytes``
+/// - ``maxMembers``
+/// - ``maxQueueDepth``
+///
+/// ### Limit storage and ordinary Undo
+///
+/// - ``maxStoreBytes``
+/// - ``maxUndoGroups``
+///
+/// ### Bound reads and reconstruction
+///
+/// - ``maxReadPage``
+/// - ``maxRecoveryPlans``
 public struct HistoryLimits: Equatable, Sendable {
     /// Byte limit for an inline payload and for the combined inputs of one Command.
     /// Each of the Undo and Redo totals must independently fit the same limit, including

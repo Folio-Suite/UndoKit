@@ -4,6 +4,31 @@
 import Foundation
 
 /// Broad failure categories independent of a host's domain vocabulary.
+///
+/// ## Topics
+///
+/// ### Check the request and scope
+///
+/// - ``invalidInput``
+/// - ``identityConflict``
+/// - ``capacity``
+/// - ``busy``
+/// - ``cancelled``
+/// - ``prerequisiteRejected``
+///
+/// ### Verify the host outcome
+///
+/// - ``unresolved``
+/// - ``hostProtocol``
+///
+/// ### Inspect storage and compatibility
+///
+/// - ``missingHistory``
+/// - ``unavailableStore``
+/// - ``corruptHistory``
+/// - ``storage``
+/// - ``compatibility``
+/// - ``migrationRequired``
 public enum HistoryFailureCause: String, Sendable {
     /// History persistence or finalization failed; consult stage and disposition before retrying.
     case storage

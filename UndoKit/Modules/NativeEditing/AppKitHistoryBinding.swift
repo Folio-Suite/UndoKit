@@ -10,6 +10,39 @@ import AppKit
 /// Undo/Redo in a dedicated manager. Commit, editing end, or focus entering another
 /// bound editor requests settlement of the field draft. The shared session owns
 /// the durable Undo Group and draft recovery.
+///
+/// ## Topics
+///
+/// ### Observe editing and availability
+///
+/// - ``status``
+/// - ``isAvailable``
+/// - ``permitsEditing``
+/// - ``hasLiveTransaction``
+/// - ``lastResult``
+///
+/// ### Route Undo and Redo
+///
+/// - ``undoManager``
+/// - ``undoDocument()``
+/// - ``redoDocument()``
+///
+/// ### Commit and await editing
+///
+/// - ``commit()``
+/// - ``requestCommit()``
+/// - ``waitForOperations()``
+/// - ``settleEditing()``
+///
+/// ### Resolve a draft
+///
+/// - ``retryDraft()``
+/// - ``discardDraft()``
+///
+/// ### Disconnect a presentation or close the document
+///
+/// - ``disconnect()``
+/// - ``close()``
 @MainActor public final class NativeHistoryAppKitBinding: HistoryNativePlatformAdapter, AppKitEditingAdmission {
     let session: HistorySession
     let attachmentID: UUID

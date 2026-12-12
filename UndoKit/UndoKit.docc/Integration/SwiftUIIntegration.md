@@ -136,8 +136,9 @@ Place these controls **inside** the subtree receiving `.nativeHistory(binding)`.
 Drive button state from the observed session status. On Mac, also supply the binding's
 manager to the window or document responder route for Edit-menu commands and shortcuts.
 
-Keep one editor and binding per presentation across view rebuilds. Disconnect when
-the presentation retires, and await session closure at the document boundary.
+> Tip: Keep one editor and binding per presentation across view rebuilds.
+> Disconnect when the presentation retires. Await session closure at the
+> document boundary.
 
 ## Run the complete apps
 

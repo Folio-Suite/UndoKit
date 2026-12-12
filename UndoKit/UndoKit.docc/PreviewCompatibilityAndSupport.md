@@ -37,8 +37,10 @@ the same point in time. It contains no later edits.
 Once migration succeeds, the document reopens with its receipts, and the app
 has saved the new history location, the host can delete that specific folder
 when it no longer needs the rollback point. Use the document's normal file
-coordination. Deleting an archive in iCloud Drive also removes it on other
-synced devices. Future launches should open the new history directly.
+coordination. Future launches should open the new history directly.
+
+> Warning: Deleting the rollback archive in iCloud Drive also removes it from
+> other synced devices.
 
 ## Release identity and evidence
 

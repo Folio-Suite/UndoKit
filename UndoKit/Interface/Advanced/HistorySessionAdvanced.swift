@@ -11,6 +11,52 @@ import Foundation
 /// creating a Checkpoint, changing holds, consolidating history or changing recording
 /// requires a ready, idle session. Settle native editing and resolve draft decisions first.
 /// See <doc:RetainedHistoryAndResources> for the lifetime of holds and recovery plans.
+///
+/// ## Topics
+///
+/// ### Browse history
+///
+/// - ``readIdentity()``
+/// - ``historyPage(after:limit:)``
+/// - ``presentation(forGroup:)``
+/// - ``nativeActionNames(resolve:)``
+///
+/// ### Manage checkpoints and holds
+///
+/// - ``checkpoints(after:limit:)``
+/// - ``checkpoint(id:)``
+/// - ``createCheckpoint(id:name:state:resources:)``
+/// - ``holdState(_:id:)``
+/// - ``holdDetail(from:through:id:)``
+/// - ``retentionHolds()``
+/// - ``releaseHold(_:)``
+/// - ``consolidateHistory(through:policy:)``
+///
+/// ### Reconstruct a past state
+///
+/// - ``beginRecoveryPlan(from:to:using:)``
+/// - ``recoveryCheckpoint(_:)``
+/// - ``recoveryPage(_:after:limit:)``
+/// - ``recoveryMaterial(_:groupID:ordinal:)``
+/// - ``releaseRecoveryPlan(_:)``
+/// - ``cancelRecoveryPlan(_:)``
+///
+/// ### Coordinate resources and copies
+///
+/// - ``requiredObjects(in:after:limit:)``
+/// - ``withRequiredObjects(in:cleanup:)``
+/// - ``withCoordinatedCopy(to:capture:)``
+///
+/// ### Submit encoded commands and control recording
+///
+/// - ``submit(_:)``
+/// - ``recordingMode()``
+/// - ``setRecording(_:baseline:resources:)``
+///
+/// ### Replace a history generation
+///
+/// - ``clearHistory(adopting:resources:)``
+/// - ``resetUnresolvedHistory(adopting:resources:quarantineAt:)``
 @MainActor public final class HistorySessionAdvanced: HistoryReading, HistoryRetentionManaging {
     weak var session: HistorySession?
     init(session: HistorySession) { self.session = session }

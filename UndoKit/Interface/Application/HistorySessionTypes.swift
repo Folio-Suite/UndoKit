@@ -121,6 +121,20 @@ public enum HistorySessionPhase: Equatable, Sendable {
 /// Use this status for document controls. For a focused editor’s native menu,
 /// consult the UndoManager that will handle the action. The transaction snapshot
 /// omits native editing and draft decisions.
+///
+/// ## Topics
+///
+/// ### Drive document controls
+///
+/// - ``isEditingBlocked``
+/// - ``canUndo``
+/// - ``canRedo``
+///
+/// ### Explain interrupted editing
+///
+/// - ``phase``
+/// - ``issue``
+/// - ``requiresDraftDecision``
 public struct HistorySessionStatus: Equatable, Sendable {
     /// Current lifecycle and recovery phase.
     public let phase: HistorySessionPhase
@@ -149,6 +163,23 @@ public struct HistorySessionStatus: Equatable, Sendable {
 }
 
 /// Delivery certainty is explicit: unexecuted requests must be submitted as fresh intent.
+///
+/// ## Topics
+///
+/// ### Update the presentation
+///
+/// - ``accepted(_:)``
+/// - ``noChange``
+///
+/// ### Handle refusal or non-delivery
+///
+/// - ``rejected``
+/// - ``unexecuted(_:)``
+///
+/// ### Inspect a failure or reconcile
+///
+/// - ``failed(_:)``
+/// - ``unresolved(_:)``
 public enum HistorySubmissionResult: Equatable, Sendable {
     /// The host accepted the operation and UndoKit finalized it. Check session status for editing readiness.
     case accepted(HistoryReceipt)

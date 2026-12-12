@@ -9,6 +9,25 @@ import Foundation
 /// same working History Scope share a session, lease and operation declarations.
 /// A blocked opening or closure stays retained even after its presentation disappears.
 /// See <doc:FirstUndoGroup> for a complete example.
+///
+/// ## Topics
+///
+/// ### Open a document
+///
+/// - ``init()``
+/// - ``open(documentURL:mode:lease:configure:)``
+/// - ``open(configuration:lease:operations:)``
+///
+/// ### Find a shared session
+///
+/// - ``session(for:)``
+/// - ``session(scope:workingIdentity:)``
+///
+/// ### Monitor and close documents
+///
+/// - ``entries``
+/// - ``entriesDidChange``
+/// - ``closeAll()``
 @MainActor public final class HistorySessions {
     private struct WorkingScope: Hashable {
         let working: UUID

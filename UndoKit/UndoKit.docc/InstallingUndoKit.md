@@ -23,19 +23,30 @@ embedding the app. Continue with <doc:FirstUndoGroup> to open a document session
 > belong to its separate `DurableNotesCore` product; adding UndoKit alone does
 > not install them into your app.
 
-## Other supply routes
+## Choose one runtime for the app
 
-Use the source Swift Package, the native Xcode project's framework product, or a
-complete direct XCFramework. An app and its domain frameworks must resolve the
-same selected UndoKit implementation. Do not link source-built UndoKit alongside
-an independently supplied binary, even if version labels agree.
+> Important: The app and its domain frameworks must resolve the same UndoKit
+> implementation. Linking a source build alongside a separate binary can load
+> two runtimes even when their version labels agree.
 
-For the source route, resolve the repository package once and link its dynamic
-`UndoKit` product from every client. Commit resolved dependencies. Preserve the
-built package resource bundle in the installed app. For the native route, link
-one producer framework and embed/sign it through the consuming app's workflow.
-For binary integration, link the same selected XCFramework from all clients and
-let Xcode select the platform/architecture slice.
+@TabNavigator {
+    @Tab("Swift package") {
+        Resolve the repository package once and link its dynamic `UndoKit` product
+        from every client. Commit resolved dependencies. Preserve the built package
+        resource bundle in the installed app.
+    }
+
+    @Tab("Xcode project") {
+        Link one producer framework from every client. Embed and sign that
+        framework through the consuming app’s workflow.
+    }
+
+    @Tab("XCFramework") {
+        Link the same complete XCFramework from all clients. Let Xcode select the
+        platform and architecture slice. Verify the archive and its symbols as
+        described below.
+    }
+}
 
 macOS supports app embedding and deliberately host-managed shared framework
 installation. The host owns the shared location, loader paths, access and signing;

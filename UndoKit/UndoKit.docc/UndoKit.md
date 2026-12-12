@@ -11,36 +11,47 @@ Let someone type, undo a few keystrokes, commit an edit, and reopen the document
 later with its application history intact. UndoKit coordinates that history while
 your app owns its model and datastore.
 
+@Options {
+    @TopicsVisualStyle(compactGrid)
+}
+
 ## Build your first integration
 
-Start with <doc:InstallingUndoKit>, then follow <doc:FirstUndoGroup>. The guide
-uses the persisted **Durable Notes** example so you can run the code and inspect
-the resulting document and receipts. Continue with the guide for your presentation.
+Start with <doc:InstallingUndoKit>, then follow <doc:FirstUndoGroup>. Run
+**Durable Notes** to see how an edit, its Undo and its Redo survive reopening.
+Choose a guide for your app’s presentation framework.
 
-| Your app | Continue here |
-| --- | --- |
-| AppKit windows and text views | <doc:AppKitIntegration> |
-| UIKit view controllers and scenes | <doc:UIKitIntegration> |
-| SwiftUI on Mac, iPhone or iPad | <doc:SwiftUIIntegration> |
+@Links(visualStyle: compactGrid) {
+    - <doc:AppKitIntegration>
+    - <doc:UIKitIntegration>
+    - <doc:SwiftUIIntegration>
+}
 
-@Image(source: "HistoryOwnership", alt: "The application retains one History Session per document scope. Windows and SwiftUI views attach to that session. Typed commands reach the host, which commits domain data and outcome receipts together; UndoKit stores history separately.")
+## Share one session across presentations
 
-Use app-owned ``HistorySessions`` to retain one shared ``HistorySession`` for a
-document. Every window or scene attaches through its own ``HistoryAttachment``.
-Disconnect each attachment when its presentation ends. Await session closure at
-the document boundary.
+@Row {
+    @Column {
+        Keep a ``HistorySessions`` collection in the app. Share one ``HistorySession``
+        across the document’s presentations. Each window or scene keeps its own ``HistoryAttachment``.
+        Disconnect the attachment when the presentation ends. Close the session
+        when the document closes.
 
-## What you implement
+        Register each operation once per session. A ``HistoryCommands`` handle
+        belongs to the current History Generation. Native text bindings use
+        the same operations at editing boundaries.
+    }
 
-Your host defines the operations your app understands, applies each complete
-Undo Group atomically, and stores authoritative outcome receipts with its data.
-Register the operation once per session. Editing code receives a typed
-``HistoryCommands`` handle bound to the current History Generation. Native text
-bindings use the same operations at editing boundaries.
+    @Column {
+        @Image(source: "HistoryOwnership", alt: "The application retains one History Session per document scope. Windows and SwiftUI views attach to that session. Typed commands reach the host, which commits domain data and outcome receipts together. UndoKit stores history separately.")
+    }
+}
 
-UndoKit supplies ordering, durable History, native UndoManager routing, draft
-journaling and recovery coordination for registered operations. See
-<doc:HostingYourModel> for the host adapter, payload readers, and receipt contract.
+### What the host commits
+
+Your host applies each complete Undo Group atomically and saves authoritative
+outcome receipts with its data. UndoKit orders submissions, routes native Undo,
+journals drafts and coordinates recovery. See <doc:HostingYourModel> for the host
+adapter, payload readers and receipt contract.
 
 ## When something goes wrong
 
@@ -53,7 +64,7 @@ Use the session's ``HistorySessionAdvanced`` capabilities for browsing, checkpoi
 and retention beyond ordinary Undo and Redo. See <doc:RetainedHistoryAndResources>
 for a recovery and resource cleanup workflow.
 
-## Beta support
+## Upgrade from a beta
 
 These guides describe the 1.0 source API. For a supported upgrade from beta
 history or the qualification limits for this source, see <doc:PreviewCompatibilityAndSupport>.
@@ -64,48 +75,116 @@ history or the qualification limits for this source, see <doc:PreviewCompatibili
 
 - <doc:InstallingUndoKit>
 - <doc:FirstUndoGroup>
+- <doc:HostingYourModel>
+
+### Connect native editors
+
 - <doc:AppKitIntegration>
 - <doc:UIKitIntegration>
 - <doc:SwiftUIIntegration>
-- <doc:HostingYourModel>
+- ``HistoryAttachment``
+- ``HistoryField``
+- ``HistoryFieldSnapshot``
+- ``NativeHistorySwiftUIEditor``
+- ``HistoryNativeActionNames``
 
-### Application and document ownership
+### Own a document session
 
 - ``HistorySessions``
 - ``HistorySession``
 - ``HistorySessionConfiguration``
 - ``HistorySessionSetup``
 - ``HistoryHostLease``
+- ``HistorySessionEntry``
 - ``HistorySessionStatus``
 - ``HistorySessionPhase``
 
-### Commands and native editing
+### Submit edits and observe results
 
 - ``HistoryOperation``
 - ``HistoryCommands``
+- ``HistoryLocalOperation``
+- ``HistoryLocalCommands``
 - ``HistorySubmissionResult``
+- ``HistoryReceipt``
 - ``HistorySnapshot``
-- ``HistoryAttachment``
-- ``HistoryField``
-- ``HistoryFieldSnapshot``
-- ``NativeHistorySwiftUIEditor``
 
-### Recovery and retained history
-
-- <doc:RecoveryAndStorage>
-- <doc:RetainedHistoryAndResources>
-- <doc:PreviewCompatibilityAndSupport>
-- ``HistoryFailure``
-- ``HistorySessionAdvanced``
-- ``HistoryReading``
-- ``HistoryRetentionManaging``
-- ``HistoryRecoveryPlan``
-
-### Advanced host integration
+### Implement typed host operations
 
 - ``HistoryOperationHandler``
 - ``MainActorHistoryOperationHandler``
+- ``HistoryTypedOperationHandler``
+- ``AnyHistoryOperation``
+- ``HistoryOperationContext``
+- ``HistoryOperationMetadata``
+- ``HistoryTypedEffect``
+- ``HistoryTypedOutcome``
 - ``HistoryCodec``
+
+### Handle interrupted work and upgrades
+
+- <doc:RecoveryAndStorage>
+- <doc:PreviewCompatibilityAndSupport>
+- ``HistoryFailure``
+- ``HistoryFailureCause``
+- ``HistoryFailureStage``
+- ``HistoryScopeDisposition``
+
+### Browse and retain history
+
+- <doc:RetainedHistoryAndResources>
+- ``HistorySessionAdvanced``
+- ``HistoryReading``
+- ``HistoryRetentionManaging``
+- ``HistoryEntry``
+- ``HistoryEntryKind``
+- ``HistoryReadIdentity``
+- ``HistoryRecordingMode``
+
+### Protect checkpoints and resources
+
+- ``HistoryCheckpoint``
+- ``HistoryCheckpointInfo``
+- ``HistoryRetentionHold``
+- ``HistoryRetentionPolicy``
+- ``HistoryConsolidationResult``
+- ``HistoryObjectReference``
+- ``HistoryRequiredObject``
+- ``HistoryRequiredObjectPage``
+
+### Reconstruct a past state
+
+- ``HistoryRecoveryPlan``
+- ``HistoryReconstructionEvidence``
+- ``HistoryRecoverySource``
+- ``HistoryRecoveryTarget``
+- ``HistoryRecoveryDirection``
+- ``HistoryRecoveryPage``
+- ``HistoryRecoveryStep``
+- ``HistoryRecoveryMaterial``
+
+### Work directly with transactions
+
 - ``HistoryTransactions``
-- ``HistoryStore``
 - ``HistoryEngine``
+- ``HistoryHost``
+- ``HistoryHostRegistry``
+- ``HistoryCommand``
+- ``HistoryMember``
+- ``HistoryPayload``
+- ``HistoryDelivery``
+- ``HistoryDeliveryKind``
+- ``HistoryToken``
+- ``HistoryEffect``
+- ``HistoryHostOutcome``
+- ``HistoryResult``
+
+### Open and inspect storage
+
+- ``HistoryStore``
+- ``HistoryStoreAccess``
+- ``HistoryOpenMode``
+- ``HistoryScopeOpenMode``
+- ``HistoryScopeInspection``
+- ``HistoryLimits``
+- ``HistoryStoreFootprint``

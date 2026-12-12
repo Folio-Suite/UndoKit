@@ -56,6 +56,37 @@ public struct HistoryScopeInspection: Equatable, Sendable {
 /// across every scope in this store. A writable session holds an exclusive owner
 /// lock at the registered path. The host coordinates the database, its journals,
 /// and related domain files during moves and replacement.
+///
+/// ## Topics
+///
+/// ### Locate and open history
+///
+/// - ``applicationSupportURL(storeName:namespace:)``
+/// - ``open(at:workingIdentity:mode:access:limits:)``
+/// - ``url``
+/// - ``access``
+/// - ``storeIdentity``
+/// - ``workingIdentity``
+///
+/// ### Inspect and attach scopes
+///
+/// - ``inspectScope(_:)``
+/// - ``historyPage(scope:after:limit:)``
+/// - ``openScope(_:mode:host:)``
+///
+/// ### Manage storage and retained objects
+///
+/// - ``physicalFootprint()``
+/// - ``cleanupPending(for:)``
+/// - ``requiredObjects(in:after:limit:)``
+/// - ``withRequiredObjects(in:cleanup:)``
+///
+/// ### Copy, close and migrate
+///
+/// - ``withCoordinatedCopy(to:capture:)``
+/// - ``copy(to:)``
+/// - ``close()``
+/// - ``migrate(from:to:workingIdentity:)``
 @MainActor public final class HistoryStore {
     @TaskLocal static var deliveringStores: Set<ObjectIdentifier> = []
     #if DEBUG

@@ -77,6 +77,8 @@ when connecting. Use `binding.permitsEditing` and the status to update controls
 and explain busy/recovery states. Preserve marked text while composition finishes;
 do not overwrite a live draft from a background model refresh.
 
+### Close one window or the document
+
 Before closing a window, settle its editing and handle rejection or recovery
 visibly. Then disconnect its presentation. If it was the last owner of the
 **document**, explicitly await session closure and check `.closed`.

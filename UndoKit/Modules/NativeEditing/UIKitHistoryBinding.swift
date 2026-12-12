@@ -9,6 +9,46 @@ import UIKit
 /// Keep the binding and attachment with the scene owner. UIKit keeps live typing
 /// Undo/Redo in each editor’s original manager. Commit or transfer to another bound
 /// editor requests settlement of the field draft in the shared session.
+///
+/// ## Topics
+///
+/// ### Observe editing and availability
+///
+/// - ``status``
+/// - ``isAvailable``
+/// - ``permitsEditing``
+/// - ``hasLiveTransaction``
+/// - ``lastResult``
+///
+/// ### Route Undo and Redo
+///
+/// - ``undoManager``
+/// - ``undoDocument()``
+/// - ``redoDocument()``
+///
+/// ### Commit and await editing
+///
+/// - ``commit()``
+/// - ``requestCommit()``
+/// - ``waitForOperations()``
+///
+/// ### Resolve a draft
+///
+/// - ``retryDraft()``
+/// - ``discardDraft()``
+///
+/// ### Disconnect a presentation or close the document
+///
+/// - ``disconnect()``
+/// - ``close()``
+///
+/// ### Respond to text view events
+///
+/// - ``textViewDidBeginEditing(_:)``
+/// - ``textView(_:shouldChangeTextIn:replacementText:)``
+/// - ``textViewDidChange(_:)``
+/// - ``textViewDidChangeSelection(_:)``
+/// - ``textViewDidEndEditing(_:)``
 @MainActor public final class NativeHistoryUIKitBinding: NSObject, UITextViewDelegate, HistoryNativePlatformAdapter {
     let session: HistorySession
     let attachmentID: UUID

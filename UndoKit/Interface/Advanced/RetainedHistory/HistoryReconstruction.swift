@@ -35,6 +35,23 @@ public enum HistoryRecoveryDirection: Equatable, Sendable {
 }
 
 /// An open-session handle. Release it when reconstruction finishes or is cancelled.
+///
+/// ## Topics
+///
+/// ### Identify the protected history
+///
+/// - ``id``
+/// - ``scope``
+/// - ``generation``
+/// - ``committedVersion``
+///
+/// ### Follow the reconstruction path
+///
+/// - ``source``
+/// - ``baselineSequence``
+/// - ``direction``
+/// - ``target``
+/// - ``targetSequence``
 public struct HistoryRecoveryPlan: Equatable, Sendable {
     /// Engine-issued identity valid only for this open scope session.
     public let id: UUID

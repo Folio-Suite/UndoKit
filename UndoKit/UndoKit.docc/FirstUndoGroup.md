@@ -16,9 +16,9 @@ ruby scripts/run-durable-notes.rb --launch
 ```
 
 In **Document A**, choose **Apply grouped example**. Its title becomes `Shopping`
-and its body becomes `Tea and bread`. Undo restores both fields together; Redo
-restores both. Type into the body: native Undo/Redo now walks the live typing
-history. **Commit typing** settles that draft into a durable Undo Group.
+and its body becomes `Tea and bread`. Undo restores the original title and body
+together. Redo reapplies both changes. Type into the body and try native Undo
+and Redo to step through the live typing history. **Commit typing** settles that draft into a durable Undo Group.
 
 There are also [UIKit](https://github.com/Folio-Suite/UndoKit/tree/main/Examples/DurableNotes/UIKit),
 [SwiftUI Mac](https://github.com/Folio-Suite/UndoKit/tree/main/Examples/DurableNotes/SwiftUIApp)
@@ -28,7 +28,7 @@ apps. Their READMEs give launch commands and interactive exercises.
 ## Open one shared document session
 
 The following snippets use `NotesDocumentLease` and `NoteChange` from the sample's
-`DurableNotesCore` product. **Those are app-owned example types, not UndoKit API.**
+`DurableNotesCore` product. The sample app owns both types.
 The lease opens `Note.json`, retains its writer lock, and registers a typed change
 handler. UndoKit owns the separate history database and draft journal.
 
@@ -152,6 +152,8 @@ atomically. Keep the handle for the session's current History Generation. Reopen
 or retire that generation and you must obtain a new handle for the exact registered
 operation before submitting again.
 
+## Respond to the submission result
+
 | Result | What your UI should do |
 | --- | --- |
 | `.accepted` | Show the accepted state and check session readiness before enabling input. |
@@ -161,7 +163,8 @@ operation before submitting again.
 | `.failed` | A usable failure was established. Inspect the failure and current status. |
 | `.unresolved` | Keep recovery visible and editing blocked while reconciling the original request. |
 
-The helper returns `nil` for its local no-op; that request never enters UndoKit.
+The helper returns `nil` when the title already matches. That check happens
+before submission, so the local no-op never enters UndoKit.
 
 ## Undo, Redo and close
 
@@ -180,15 +183,6 @@ availability in ``HistorySessionStatus``. Reopening reconciles already delivered
 work from authoritative outcomes. Present a deliberate retry or discard choice for
 recovered field drafts.
 
-## Next
-
-- <doc:AppKitIntegration>
-- <doc:UIKitIntegration>
-- <doc:SwiftUIIntegration>
-- <doc:HostingYourModel>
-- <doc:RecoveryAndStorage>
-- <doc:RetainedHistoryAndResources>
-
 ## Moving a beta host to 1.0
 
 Add `.noChange` to exhaustive switches over both `HistorySubmissionResult` and
@@ -206,3 +200,17 @@ The framework's generated Core Data aliases are private in 1.0. Code that used
 those aliases directly can import Foundation's `NSSet` or Core Data's
 `NSManagedObject` as appropriate. See <doc:PreviewCompatibilityAndSupport> for
 the supported store upgrade.
+
+## See Also
+
+### Connect the user interface
+
+- <doc:AppKitIntegration>
+- <doc:UIKitIntegration>
+- <doc:SwiftUIIntegration>
+
+### Integrate and recover your data
+
+- <doc:HostingYourModel>
+- <doc:RecoveryAndStorage>
+- <doc:RetainedHistoryAndResources>

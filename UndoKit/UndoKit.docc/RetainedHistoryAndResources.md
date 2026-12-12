@@ -17,6 +17,8 @@ when browsing across possible writes. Fetch a checkpoint's state or a group's
 presentation payload only when you need it. A new edit after Undo can retire
 ordinary Redo eligibility while retaining the displaced continuation's History.
 
+### Reconstruct a state without moving Undo
+
 To reconstruct a Historical State, start a ``HistoryRecoveryPlan`` from a stored
 Checkpoint or from coherent current domain state that the host has captured.
 Supply host evidence that effects can reconstruct the transitions. Follow the
@@ -39,6 +41,8 @@ Consolidate eligible detail through a host-confirmed Checkpoint using
 bounded pass. Ordinary Undo depth counts whole groups. Holds, active plans, ordinary
 Undo depth, and current state can keep material beyond the policy target.
 
+### Release unused objects
+
 For destructive resource cleanup, page `requiredObjects(in:after:limit:)` inside
 `withRequiredObjects(in:cleanup:)`. It fences history writes across the physical
 store while you check references from every scope. Account for objects still needed
@@ -53,6 +57,8 @@ undo its temporary effects. Turn recording back on with a coherent host baseline
 and its resources to establish a new Checkpoint. Earlier retained states can still
 be read with the appropriate codecs and resources.
 
+### Replace a history generation
+
 `clearHistory(adopting:resources:)` establishes a new History Generation from a
 host-confirmed baseline. Reattach native editors and obtain new typed handles after
 a generation change. If reconciliation cannot establish an outcome, first determine
@@ -61,11 +67,30 @@ entire history store to quarantine before replacing that scope's generation.
 
 ## Topics
 
-- ``HistoryReading``
-- ``HistoryRetentionManaging``
+### Browse a scope
+
 - ``HistorySessionAdvanced``
+- ``HistoryReading``
+- ``HistoryEntry``
+- ``HistoryReadIdentity``
+
+### Reconstruct a state
+
 - ``HistoryRecoveryPlan``
 - ``HistoryRecoveryPage``
+- ``HistoryRecoveryStep``
+- ``HistoryRecoveryMaterial``
+
+### Protect and consolidate history
+
+- ``HistoryRetentionManaging``
+- ``HistoryCheckpoint``
+- ``HistoryRetentionHold``
+- ``HistoryRetentionPolicy``
+- ``HistoryConsolidationResult``
+
+### Manage recording and resources
+
 - ``HistoryRecordingMode``
 - ``HistoryObjectReference``
 - ``HistoryStore``

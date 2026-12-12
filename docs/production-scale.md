@@ -14,7 +14,8 @@ qualify physical hardware. The blanket physical-device/Intel matrix is waived;
 OS behavioral coverage and specific unresolved physical questions remain under
 [#27](https://github.com/Folio-Suite/UndoKit/issues/27). Full portable iOS scale
 execution in a suitable simulator/VM is acceptable under the amended policy, but
-the current smoke mode and physical-only checker do not establish that result.
+only the [full simulator procedure](#ios-simulator-production-fixture) can
+produce simulator evidence for that review.
 No binary, floor-OS, cold-cache or abrupt-termination claim follows.
 
 ## Fixture and independent truth
@@ -127,6 +128,11 @@ ruby scripts/check-undokit-scale.rb
 The command declares budgets before building, retains source commit/dirty paths
 and actual source hashes, hardware/OS/toolchain/configuration, exact binary/runtime/
 compiled-model/privacy hashes, phases, outliers and full owned-footprint evidence.
+Both runners hash the sources of UndoKit and UndoKitPersistence, including both
+model versions, the model selector and the privacy manifest. The Mac probe
+links the package targets directly. Its artifact inventory covers the executable
+and its compiled persistence resources. Other clients’ build products in the
+shared cache count toward disk use only.
 A non-clean source inventory is explicit and cannot serve as exact candidate
 qualification. `mac_workload_completed` requires three 10,000-group fixtures and
 ten fresh processes per fixture. Other smaller runs say `smoke_completed`;

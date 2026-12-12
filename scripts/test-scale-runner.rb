@@ -16,6 +16,22 @@ class ScaleRunnerTest < Minitest::Test
       assert status.success?, output
       report = JSON.parse(File.read(File.join(directory, 'report.json')))
       assert_equal 'smoke_completed', report.fetch('result')
+      sources = report.fetch('sourceFileSHA256')
+      %w[UndoKitPersistence/HistoryDatabase.swift
+         UndoKitPersistence/Resources/History.xcdatamodeld/.xccurrentversion
+         UndoKitPersistence/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
+         UndoKitPersistence/Resources/History.xcdatamodeld/HistoryV2.xcdatamodel/contents
+         UndoKitPersistence/Resources/PrivacyInfo.xcprivacy].each do |path|
+        assert_equal Digest::SHA256.file(File.expand_path("../#{path}", __dir__)).hexdigest, sources.fetch(path)
+      end
+      artifacts = report.fetch('artifactSHA256')
+      bundle = 'UndoKit_UndoKitPersistence.bundle/Contents/Resources'
+      %w[History.momd/HistoryV1.mom History.momd/HistoryV2.mom History.momd/HistoryV2.omo
+         History.momd/VersionInfo.plist PrivacyInfo.xcprivacy].each do |resource|
+        assert_includes artifacts.keys, "#{bundle}/#{resource}"
+      end
+      assert_equal ['ScaleProbe'], artifacts.keys.reject { |path| path.start_with?(bundle + '/') }
+      assert_equal Digest::SHA256.file(report.fetch('binary')).hexdigest, artifacts.fetch('ScaleProbe')
       fixture = report.fetch('runs').first
       artifact = File.join(directory, 'installed-app')
       Dir.mkdir(artifact)

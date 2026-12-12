@@ -125,6 +125,13 @@ class ScaleSimulatorCLITest < Minitest::Test
       assert status.success?, output + File.read(File.join(output_dir, 'RunnerReport.json'))
       report = JSON.parse(File.read(File.join(output_dir, 'RunnerReport.json')))
       assert_equal 'simulator_full_completed', report.fetch('result')
+      sources = JSON.parse(File.read(report.fetch('buildManifest'))).fetch('sourceSHA256')
+      %w[UndoKitPersistence/HistoryDatabase.swift
+         UndoKitPersistence/Resources/History.xcdatamodeld/.xccurrentversion
+         UndoKitPersistence/Resources/History.xcdatamodeld/HistoryV2.xcdatamodel/contents
+         UndoKitPersistence/Resources/PrivacyInfo.xcprivacy].each do |path|
+        assert_equal Digest::SHA256.file(File.expand_path("../#{path}", __dir__)).hexdigest, sources.fetch(path)
+      end
       assert_equal 'simulator_evidence_complete_for_review', report.fetch('checkerResult')
       assert_equal 'SIM-1', report.fetch('device')
       assert_equal '24A1', report.fetch('runtime').fetch('runtime').fetch('buildversion')

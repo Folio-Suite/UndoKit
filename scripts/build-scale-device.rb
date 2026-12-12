@@ -8,6 +8,7 @@ require 'open3'
 require 'digest'
 require 'time'
 require_relative 'build-support'
+require_relative 'scale/source-inventory'
 
 options = {sdk: 'iphonesimulator', configuration: 'Release', team: nil, profile: 'smoke'}
 OptionParser.new do |parser|
@@ -37,7 +38,7 @@ def capture(*command)
 end
 manifest = {'capturedAtUTC' => Time.now.utc.iso8601, 'sourceHead' => capture('git', '-C', root, 'rev-parse', 'HEAD'),
             'sourceDirtyPaths' => capture('git', '-C', root, 'status', '--short', '--untracked-files=all').lines.map(&:strip),
-            'sourceSHA256' => (sources + Dir.glob(File.join(root, 'UndoKit', '**/*')).select { |p| File.file?(p) } + [File.join(root, 'Package.swift')]).to_h { |p| [p.delete_prefix(root + '/'), Digest::SHA256.file(p).hexdigest] },
+            'sourceSHA256' => ScaleSourceInventory.hashes(root, sources + [File.expand_path(__FILE__)]),
             'toolchain' => capture('xcodebuild', '-version'), 'swift' => capture('swift', '--version'),
             'configuration' => options[:configuration], 'sdk' => options[:sdk],
             'profile' => options[:profile],

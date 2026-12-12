@@ -76,16 +76,21 @@ import XCTest
         let original = try first.advanced.historyPage(limit: 10)
         await first.close()
         let incompatible = try operation(host, version: version, configuration: changed)
-        let reopened = await owners.open(
-            configuration: HistorySessionConfiguration(
-                historyURL: configuration.historyURL,
-                scope: configuration.scope, workingIdentity: configuration.workingIdentity, mode: .existing),
-            lease: TypedTestLease(), operations: [incompatible.erased])
-        guard case .failed(let failure) = await reopened.undo() else {
-            XCTFail("Unsupported codec was silently accepted")
+        let existing = HistorySessionConfiguration(
+            historyURL: configuration.historyURL,
+            scope: configuration.scope, workingIdentity: configuration.workingIdentity, mode: .existing)
+        let blocked = await owners.open(
+            configuration: existing, lease: TypedTestLease(), operations: [incompatible.erased])
+        XCTAssertEqual(blocked.status.phase, .blocked)
+        XCTAssertEqual(blocked.status.issue?.cause, .compatibility)
+        guard case .unexecuted = await blocked.undo() else {
+            XCTFail("An incompatible reader must block before delivery")
             return
         }
-        XCTAssertEqual(failure.cause, .compatibility)
+        await blocked.close()
+        let reopened = await owners.open(
+            configuration: existing, lease: TypedTestLease(), operations: [firstOperation.erased])
+        XCTAssertEqual(reopened.status.phase, .ready)
         XCTAssertEqual(try reopened.advanced.historyPage(limit: 10), original)
         let count = await host.applicationCount
         XCTAssertEqual(count, 1)

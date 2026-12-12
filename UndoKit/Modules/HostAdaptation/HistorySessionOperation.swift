@@ -54,6 +54,14 @@ struct HistorySessionOperationDefinition<Handler: HistoryTypedOperationHandler>:
             return ($0.id, try decodeEnvelope($0.payload.data, using: commandCodec, stage: .delivery))
         }
     }
+    // Check durable reader identity without executing host code on the opening actor.
+    func acceptsEffect(_ payload: HistoryPayload) -> Bool {
+        guard payload.family == operation, payload.version == effectVersion,
+              let envelope = try? PropertyListDecoder().decode(HistoryCodecEnvelope.self, from: payload.data)
+        else { return false }
+        return envelope.codec == effectCodec.identifier && envelope.configuration == effectCodec.configuration
+    }
+
     func effects(_ members: [HistoryMember]) throws -> [(UUID, Handler.Effect)] {
         try members.map {
             guard $0.payload.family == operation, $0.payload.version == effectVersion else { throw incompatible() }

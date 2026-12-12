@@ -34,7 +34,7 @@ extension HistoryRecordingTests {
         XCTAssertFalse(engine.snapshot.canRedo)
         let deliveries = host.deliveries
         let repeated = await engine.undo()
-        XCTAssertEqual(repeated, .rejected)
+        XCTAssertEqual(repeated, .noChange)
         XCTAssertEqual(host.deliveries, deliveries)
         XCTAssertEqual(host.value, 3)
         XCTAssertTrue(try engine.historyPage(limit: 10).isEmpty)
@@ -86,8 +86,8 @@ extension HistoryRecordingTests {
             let afterNewCommands = host.deliveries
             let blockedUndo = await engine.undo()
             let blockedRedo = await engine.redo()
-            XCTAssertEqual(blockedUndo, .rejected)
-            XCTAssertEqual(blockedRedo, .rejected)
+            XCTAssertEqual(blockedUndo, .noChange)
+            XCTAssertEqual(blockedRedo, .noChange)
             XCTAssertEqual(host.deliveries, afterNewCommands)
             XCTAssertEqual(try engine.historyPage(limit: 10).count, startsRetained ? 2 : 0)
             try await engine.close()
@@ -122,7 +122,7 @@ extension HistoryRecordingTests {
             workingIdentity: workingID, mode: .existing, host: host)
         let deliveries = host.deliveries
         let repeated = await reopened.undo()
-        XCTAssertEqual(repeated, .rejected)
+        XCTAssertEqual(repeated, .noChange)
         XCTAssertEqual(host.deliveries, deliveries)
         XCTAssertEqual(host.value, 3)
         XCTAssertFalse(reopened.snapshot.canUndo)
@@ -135,8 +135,8 @@ extension HistoryRecordingTests {
         let deliveries = host.deliveries
         let repeated = await engine.redo()
         let olderUndo = await engine.undo()
-        XCTAssertEqual(repeated, .rejected)
-        XCTAssertEqual(olderUndo, .rejected)
+        XCTAssertEqual(repeated, .noChange)
+        XCTAssertEqual(olderUndo, .noChange)
         XCTAssertEqual(host.deliveries, deliveries)
         XCTAssertEqual(host.value, 1)
     }

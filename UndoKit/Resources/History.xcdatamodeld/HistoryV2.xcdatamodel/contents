@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: 2026 the Folio Project
 SPDX-License-Identifier: MIT
 -->
 <model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="25249" systemVersion="26A434" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="HistoryV2">
-    <entity name="HistoryActionRecord" representedClassName="HistoryActionRecord" syncable="YES" codeGenerationType="category">
+    <entity name="HistoryActionRecord" representedClassName="HistoryActionRecord" syncable="YES">
         <attribute name="key" attributeType="String"/>
         <attribute name="kind" attributeType="String"/>
         <attribute name="memberID" attributeType="String"/>
@@ -25,7 +25,7 @@ SPDX-License-Identifier: MIT
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
-    <entity name="HistoryCheckpointRecord" representedClassName="HistoryCheckpointRecord" syncable="YES" codeGenerationType="category">
+    <entity name="HistoryCheckpointRecord" representedClassName="HistoryCheckpointRecord" syncable="YES">
         <attribute name="family" attributeType="Binary"/>
         <attribute name="key" attributeType="String"/>
         <attribute name="latestAcceptedSequence" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
@@ -43,7 +43,7 @@ SPDX-License-Identifier: MIT
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
-    <entity name="HistoryCleanupRecord" representedClassName="HistoryCleanupRecord" syncable="YES" codeGenerationType="category">
+    <entity name="HistoryCleanupRecord" representedClassName="HistoryCleanupRecord" syncable="YES">
         <attribute name="key" attributeType="String"/>
         <uniquenessConstraints>
             <uniquenessConstraint>
@@ -51,7 +51,7 @@ SPDX-License-Identifier: MIT
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
-    <entity name="HistoryGapRecord" representedClassName="HistoryGapRecord" syncable="YES" codeGenerationType="category">
+    <entity name="HistoryGapRecord" representedClassName="HistoryGapRecord" syncable="YES">
         <attribute name="generationID" attributeType="String"/>
         <attribute name="key" attributeType="String"/>
         <attribute name="lowerExclusiveSequence" attributeType="Integer 64" usesScalarValueType="YES"/>
@@ -63,7 +63,7 @@ SPDX-License-Identifier: MIT
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
-    <entity name="HistoryHoldRecord" representedClassName="HistoryHoldRecord" syncable="YES" codeGenerationType="category">
+    <entity name="HistoryHoldRecord" representedClassName="HistoryHoldRecord" syncable="YES">
         <attribute name="checkpointID" optional="YES" attributeType="String"/>
         <attribute name="generationID" attributeType="String"/>
         <attribute name="key" attributeType="String"/>
@@ -77,7 +77,7 @@ SPDX-License-Identifier: MIT
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
-    <entity name="HistoryResourceRecord" representedClassName="HistoryResourceRecord" syncable="YES" codeGenerationType="category">
+    <entity name="HistoryResourceRecord" representedClassName="HistoryResourceRecord" syncable="YES">
         <attribute name="objectKey" attributeType="String"/>
         <attribute name="ownerKey" attributeType="String"/>
         <attribute name="ownerType" attributeType="String"/>
@@ -93,7 +93,7 @@ SPDX-License-Identifier: MIT
             <fetchIndexElement property="ownerKey" type="Binary" order="ascending"/>
         </fetchIndex>
     </entity>
-    <entity name="HistoryRetiredCommandRecord" representedClassName="HistoryRetiredCommandRecord" syncable="YES" codeGenerationType="category">
+    <entity name="HistoryRetiredCommandRecord" representedClassName="HistoryRetiredCommandRecord" syncable="YES">
         <attribute name="commandID" attributeType="String"/>
         <attribute name="fingerprint" attributeType="Binary"/>
         <attribute name="generationID" attributeType="String"/>
@@ -107,7 +107,7 @@ SPDX-License-Identifier: MIT
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
-    <entity name="HistoryScopeRecord" representedClassName="HistoryScopeRecord" syncable="YES" codeGenerationType="category">
+    <entity name="HistoryScopeRecord" representedClassName="HistoryScopeRecord" syncable="YES">
         <attribute name="undoHeadKey" optional="YES" attributeType="String"/>
         <attribute name="redoHeadKey" optional="YES" attributeType="String"/>
         <attribute name="redoDepth" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
@@ -130,7 +130,7 @@ SPDX-License-Identifier: MIT
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
-    <entity name="HistoryStoreRecord" representedClassName="HistoryStoreRecord" syncable="YES" codeGenerationType="category">
+    <entity name="HistoryStoreRecord" representedClassName="HistoryStoreRecord" syncable="YES">
         <attribute name="key" attributeType="String"/>
         <attribute name="storeID" attributeType="String"/>
         <attribute name="workingID" attributeType="String"/>
@@ -140,7 +140,7 @@ SPDX-License-Identifier: MIT
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
-    <entity name="HistoryOperationRecord" versionHashModifier="prepared-manifest-v1" representedClassName="HistoryOperationRecord" syncable="YES" codeGenerationType="category">
+    <entity name="HistoryOperationRecord" versionHashModifier="prepared-manifest-v1" representedClassName="HistoryOperationRecord" syncable="YES">
         <attribute name="commandID" attributeType="String"/>
         <attribute name="compensationGroupID" optional="YES" attributeType="String"/>
         <attribute name="failureCause" optional="YES" attributeType="String"/>

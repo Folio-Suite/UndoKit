@@ -27,7 +27,7 @@ extension HistoryTransactionCoordinator {
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
         case "prepared":
             transaction.stage = "cancelled"
-            transaction.preparedManifest = nil
+            transaction.discardExecutionMaterial()
             do { try history.saveContext() } catch { context.rollback() }
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
         case "acceptancePending":

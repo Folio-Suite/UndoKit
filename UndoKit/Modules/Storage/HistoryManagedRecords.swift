@@ -4,13 +4,12 @@
 import CoreData
 import Foundation
 
-// Generated Core Data extensions provide the typed fetch requests for this protocol.
+// The current model's managed record extensions provide the typed fetch requests.
 protocol HistoryManagedRecord: NSManagedObject {
     static func fetchRequest() -> NSFetchRequest<Self>
 }
 
-// These internal class shells keep managed objects inside UndoKit. Xcode generates
-// their properties from the current model using Category/Extension code generation.
+// Core Data resolves these Objective-C names from the compiled model.
 
 @objc(HistoryScopeRecord)
 final class HistoryScopeRecord: NSManagedObject, HistoryManagedRecord {
@@ -20,6 +19,15 @@ final class HistoryScopeRecord: NSManagedObject, HistoryManagedRecord {
 
 @objc(HistoryOperationRecord)
 final class HistoryOperationRecord: NSManagedObject, HistoryManagedRecord {
+    // Terminal no-effect receipts need identity and failure details for exact retries.
+    func discardExecutionMaterial() {
+        preparedManifest = nil
+        presentationPayload = nil
+        presentationDigest = nil
+        presentationFamily = nil
+        presentationVersion = nil
+    }
+
     // Only a finalized, durably recorded operation is a retained Undo Group.
     static func retainedGroups(in scope: UUID, matching filter: NSPredicate? = nil)
         -> NSFetchRequest<HistoryOperationRecord> {

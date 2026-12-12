@@ -39,7 +39,7 @@ extension HistoryTransactionCoordinator {
             if let prerequisite, let stop = dependentResult(prerequisite, request: request) { return stop }
         }
         if let terminal = reservation.terminal { return terminal }
-        if case .settle = request { return prerequisite ?? .rejected }
+        if case .settle = request { return prerequisite ?? .noChange }
         if let failure = admissionParticipantFailure() { return failure }
         reservation.executionStarted = true
         return await execute(request)
@@ -60,7 +60,7 @@ extension HistoryTransactionCoordinator {
 
     private func dependentResult(_ prerequisite: HistoryResult, request: Request) -> HistoryResult? {
         switch prerequisite {
-        case .accepted: return nil
+        case .accepted, .noChange: return nil
         case .rejected:
             if case .settle = request { return prerequisite }
             return .failure(HistoryFailure(.prerequisiteRejected, stage: .admission, disposition: .usable))

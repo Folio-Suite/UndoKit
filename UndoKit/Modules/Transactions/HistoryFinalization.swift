@@ -52,8 +52,8 @@ extension HistoryTransactionCoordinator {
                           (reference.versionKey?.utf8.count ?? 0) + 64
                   }
               }) <= limits.maxPayloadBytes,
-              effects.reduce(0, { $0 + $1.undo.data.count + $1.redo.data.count })
-                <= limits.maxPayloadBytes * 2 else {
+              effects.reduce(0, { $0 + $1.undo.data.count }) <= limits.maxPayloadBytes,
+              effects.reduce(0, { $0 + $1.redo.data.count }) <= limits.maxPayloadBytes else {
             suspend()
             return .failure(HistoryFailure(.hostProtocol, stage: .reconciliation, disposition: .suspended))
         }
@@ -128,7 +128,7 @@ extension HistoryTransactionCoordinator {
         transaction.failureStage = recorded.stage.rawValue
         transaction.failureDescription = recorded.underlyingDescription
         transaction.stage = "cancelled"
-        transaction.preparedManifest = nil
+        transaction.discardExecutionMaterial()
         try history.saveContext()
         updateSnapshot()
         return .failure(recorded)
@@ -238,9 +238,7 @@ extension HistoryTransactionCoordinator {
         positionPolicy.prepareRejection(kind: kind, retainedTarget: retainedTarget)
         if retainedTarget != nil { try history.scopeRecord().positionTracked = false }
         transaction.stage = "rejected"
-        transaction.preparedManifest = nil
-        transaction.presentationPayload = nil
-        transaction.presentationDigest = nil
+        transaction.discardExecutionMaterial()
         try history.saveContext()
         if kind != .command {
             positionPolicy.rejected(targetID: transaction.targetGroupID.flatMap(UUID.init(uuidString:)))

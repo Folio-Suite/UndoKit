@@ -33,7 +33,7 @@ import XCTest
         XCTAssertEqual(try engine.historyPage(limit: 10).map(\.groupID), [original.groupID])
 
         let unavailable = await engine.undo()
-        XCTAssertEqual(unavailable, .rejected)
+        XCTAssertEqual(unavailable, .noChange)
         XCTAssertEqual(reopened.host.deliveryCount, 2)
         XCTAssertEqual(try Data(contentsOf: reopened.host.url), before)
         try await reopened.store.close()
@@ -187,28 +187,33 @@ import XCTest
         }
 
         let session = await open(owners, configuration: configuration, receipts: accepted, operation: operation.erased)
-        try await verifyRetries(in: session, earlier: earlier, expected: retired, refused: refused, tip: tip.groupID)
+        // Exact receipts pass pairing, but this unrelated typed reader cannot decode the opaque counter.
+        XCTAssertEqual(session.status.issue?.cause, .compatibility)
         await session.close()
-        XCTAssertEqual(try Data(contentsOf: host.url), hostBefore)
+        try await verifyRetries(in: fixture, earlier: earlier, expected: retired, refused: refused, tip: tip.groupID)
     }
 }
 
 private extension HistoryOperationTests {
-    func verifyRetries(in session: HistorySession, earlier: HistoryCommand, expected: HistoryReceipt,
+    func verifyRetries(in fixture: Fixture, earlier: HistoryCommand, expected: HistoryReceipt,
                        refused: HistoryCommand, tip: UUID) async throws {
-        XCTAssertEqual(session.status.phase, .ready)
-        XCTAssertTrue(session.status.canUndo)
-        XCTAssertFalse(session.status.canRedo)
-        XCTAssertEqual(try session.advanced.historyPage(limit: 10).map(\.groupID), [tip])
-        let replay = await session.advanced.submit(earlier)
+        let before = try Data(contentsOf: fixture.host.url)
+        let original = try await reopen(fixture)
+        let engine = original.engine
+        XCTAssertTrue(engine.snapshot.canUndo)
+        XCTAssertFalse(engine.snapshot.canRedo)
+        XCTAssertEqual(try engine.historyPage(limit: 10).map(\.groupID), [tip])
+        let replay = await engine.submit(earlier)
         guard case .accepted(let retried) = replay else {
             XCTFail("Pruned accepted Command did not replay its exact receipt")
             return
         }
         XCTAssertEqual(retried, expected)
-        let retryOfRefusal = await session.advanced.submit(refused)
+        let retryOfRefusal = await engine.submit(refused)
         XCTAssertEqual(retryOfRefusal, .rejected)
-        XCTAssertEqual(try session.advanced.historyPage(limit: 10).map(\.groupID), [tip])
+        XCTAssertEqual(try engine.historyPage(limit: 10).map(\.groupID), [tip])
+        try await original.store.close()
+        XCTAssertEqual(try Data(contentsOf: fixture.host.url), before)
     }
 
     struct Fixture {

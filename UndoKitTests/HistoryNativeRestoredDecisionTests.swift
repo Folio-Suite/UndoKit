@@ -90,7 +90,7 @@ import XCTest
                 attachment: attachment.id, control: adapter.control, composing: false))
         assertUnexecuted(await attachment.commit())
         let discarded = await attachment.discardDraft()
-        XCTAssertEqual(discarded, .rejected)
+        XCTAssertEqual(discarded, .noChange)
         XCTAssertEqual(adapter.value, "")
         XCTAssertFalse(fixture.session.status.requiresDraftDecision)
         XCTAssertEqual(fixture.host.state.revision, 0)

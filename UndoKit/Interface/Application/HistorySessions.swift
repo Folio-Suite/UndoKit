@@ -49,6 +49,8 @@ import Foundation
 
     /// Retain before acquisition. Conflicting live ownership is reported as a retained
     /// blocked session; no incoming host replaces another session's registered handler.
+    /// The setup's physical History open mode must match `mode`, including the
+    /// source working identity for an independent copy.
     public func open(
         documentURL: URL, mode: HistoryOpenMode, lease: any HistoryHostLease,
         configure: @escaping @MainActor () async throws -> HistorySessionSetup
@@ -67,6 +69,9 @@ import Foundation
                 let callbacks = HistorySessionCallbackContext.active.union([ObjectIdentifier(existing)])
                 let setup = try await HistorySessionCallbackContext.$active.withValue(callbacks) {
                     try await configure()
+                }
+                guard setup.configuration.mode == mode else {
+                    return conflict(documentURL: key, lease: lease, cause: .invalidInput)
                 }
                 guard existing.matches(configuration: setup.configuration, operations: setup.operations, lease: lease)
                 else {

@@ -107,7 +107,7 @@ import UndoKit
     public func edit(title: String, body: String, in session: HistorySession) async -> HistorySubmissionResult {
         do {
             let changes = try await changes(title: title, body: body)
-            guard !changes.isEmpty else { return .rejected }
+            guard !changes.isEmpty else { return .noChange }
             return try await commands(in: session).submitGroup(changes)
         } catch let failure as HistoryFailure { return .unexecuted(failure) }
         catch { return .unexecuted(HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)) }

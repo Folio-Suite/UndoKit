@@ -52,14 +52,28 @@ extension HistoryTransactionCoordinator {
                         generation: (try? history.scopeRecord().generationUUID()) ?? snapshot.generation)
     }
 
+    func checkAvailableInverses(_ check: ([HistoryMember]) throws -> Void) throws {
+        let retained = try history.positionGroups()
+        for kind in [HistoryDeliveryKind.undo, .redo] {
+            if case .retained(let group) = positionPolicy.eligibleInverse(for: kind, retained: retained) {
+                try check(inverseMembers(for: group, kind: kind))
+            }
+        }
+    }
+
     func unsuspend() throws {
         let row = try history.scopeRecord()
         if row.suspended {
             if row.positionTracked {
                 // A settled transaction queue alone cannot resolve a damaged position.
-                _ = try history.headGroup(key: row.undoHeadKey, state: "applied")
-                _ = try history.headGroup(key: row.redoHeadKey, state: "undone")
+                if let undo = try history.headGroup(key: row.undoHeadKey, state: "applied") {
+                    _ = try inverseMembers(for: undo, kind: .undo)
+                }
+                if let redo = try history.headGroup(key: row.redoHeadKey, state: "undone") {
+                    _ = try inverseMembers(for: redo, kind: .redo)
+                }
             }
+            if !history.tracksHeads(row) { try checkAvailableInverses { _ in } }
             row.suspended = false
             try history.saveContext()
         }

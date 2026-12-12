@@ -123,6 +123,9 @@ extension HistoryPersistenceFailureTests {
             }
             XCTAssertEqual(failure.cause, .corruptHistory, damage)
             XCTAssertEqual(failure.disposition, .suspended, damage)
+            _ = await engine.reconcile()
+            XCTAssertTrue(engine.snapshot.isSuspended, damage)
+            XCTAssertFalse(engine.snapshot.canUndo, damage)
             XCTAssertEqual(try Data(contentsOf: host.url), before, damage)
             try await store.close()
         }

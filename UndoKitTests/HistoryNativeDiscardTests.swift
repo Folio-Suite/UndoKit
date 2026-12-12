@@ -7,6 +7,17 @@ import XCTest
 @testable import UndoKit
 
 @MainActor final class HistoryNativeDiscardTests: XCTestCase {
+    func testEmptyRequestsDoNotReportHostRejection() async throws {
+        let fixture = try await NativeFieldTestFixture.open()
+        let undo = await fixture.session.undo()
+        let redo = await fixture.session.redo()
+        let settlement = await fixture.session.settleEditing()
+        XCTAssertEqual(undo, .noChange)
+        XCTAssertEqual(redo, .noChange)
+        XCTAssertEqual(settlement, .noChange)
+        await fixture.close()
+    }
+
     func testCheckpointCannotMutateHistoryDuringDiscardAuthoritativeRead() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await fixture.adapter()
@@ -21,7 +32,7 @@ import XCTest
         }
         gate.resume()
         let result = await discard.value
-        XCTAssertEqual(result, .rejected)
+        XCTAssertEqual(result, .noChange)
         XCTAssertTrue(try engine.checkpoints(limit: 10).isEmpty)
         fixture.host.fieldReadGate = nil
         _ = try engine.createCheckpoint(name: "after discard", state: payload(1))
@@ -63,7 +74,7 @@ import XCTest
         fixture.host.failReads = false
         fixture.host.fieldReadGate = nil
         let retried = await attachment.discardDraft()
-        XCTAssertEqual(retried, .rejected)
+        XCTAssertEqual(retried, .noChange)
         _ = try engine.createCheckpoint(name: "after read failure", state: payload(1))
         attachment.disconnect()
         await fixture.close()
@@ -87,7 +98,7 @@ import XCTest
         gate.resume()
         let result = await discard.value
         await close.value
-        XCTAssertEqual(result, .rejected)
+        XCTAssertEqual(result, .noChange)
         XCTAssertTrue(fixture.host.closed)
         XCTAssertEqual(fixture.session.status.phase, .closed)
         XCTAssertEqual(fixture.host.state.revision, 0)
@@ -126,7 +137,7 @@ import XCTest
         XCTAssertEqual(try Data(contentsOf: fixture.root.appendingPathComponent("Domain.json")), receipts)
         gate.resume()
         let discarded = await discard.value
-        XCTAssertEqual(discarded, .rejected)
+        XCTAssertEqual(discarded, .noChange)
         XCTAssertEqual(adapter.value, "")
         XCTAssertEqual(fixture.host.state.revision, 0)
         XCTAssertEqual(fixture.host.state.receipts.count, 1)
@@ -158,7 +169,7 @@ import XCTest
         }
         let result = await attachment.discardDraft()
         fixture.host.fieldReadAction = nil
-        XCTAssertEqual(result, .rejected)
+        XCTAssertEqual(result, .noChange)
         XCTAssertEqual(fixture.session.status.phase, .ready)
         XCTAssertFalse(fixture.host.closed)
         XCTAssertFalse(engine.store.closed)

@@ -71,7 +71,9 @@ extension V1Conversion {
             }
         }
         // V1 left the prepared inputs on a terminal cancellation. V2 retries return its recorded failure.
-        if operation.stage != "cancelled" {
+        if operation.stage == "cancelled" {
+            operation.discardExecutionMaterial()
+        } else {
             try history.prepareManifest(inputs, on: operation)
             dirtyBytes += inputBytes
         }

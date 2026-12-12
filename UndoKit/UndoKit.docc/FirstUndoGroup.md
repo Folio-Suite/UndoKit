@@ -76,6 +76,11 @@ identities each launch to get around an opening failure. The sample stores them
 in its domain file. A partial or missing known document is an error, not a reason
 to create replacement history.
 
+Pass the same opening mode to the lease and session configuration. To register
+a new History Scope in an existing store, use `.existing` for the store mode
+and set `scopeMode: .create` explicitly. Mixed-family groups require both
+`atomicGroupExecutor` and `atomicOutcomeLookup` in the session setup.
+
 Open this wrapper **once per document**, then share it between presentations.
 The lease and operation declaration have stable identity while open. The complete
 sample registry also deduplicates requests for the same document and handles
@@ -149,6 +154,7 @@ identities, encode payloads or take whole-document snapshots.
 | Result | What your UI should do |
 | --- | --- |
 | `.accepted` | Show the accepted state; also check session readiness before enabling input. |
+| `.noChange` | Refresh controls quietly after an empty inverse, empty settlement or local draft discard. |
 | `.rejected` | Explain that validation declined the request; no semantic effect was accepted. |
 | `.unexecuted` | The request did not reach delivery. After resolving its cause, let the user submit fresh intent. |
 | `.failed` | A usable failure was established. Inspect the failure and current status. |
@@ -179,3 +185,31 @@ accepted changes. Recovered field drafts require a deliberate retry/discard choi
 - <doc:SwiftUIIntegration>
 - <doc:HostingYourModel>
 - <doc:RecoveryAndStorage>
+
+## Moving a beta host to 1.0
+
+Add `.noChange` to exhaustive switches over both `HistorySubmissionResult` and
+`HistoryResult`. An unavailable inverse, settlement without work and local
+draft discard require no host refusal message. Keep handling `.rejected` for
+an authoritative refusal, including one returned again for the same Command.
+
+Before accepting a group, sum the encoded Undo bytes across members and
+separately sum the Redo bytes. Each total must fit `maxPayloadBytes`.
+Include codec envelope overhead. A receipt outside these bounds suspends
+finalization. Keep the receipt and reopen with sufficient limits before
+reconciling. Existing groups are never split to fit a smaller budget.
+
+When reopening typed sessions, register the readers for both available
+directions. UndoKit checks the family, version, codec identifier and
+configuration of the next retained Undo and Redo groups. It does not run
+host decoders or scan the entire stack. For mixed groups the host owns
+decoding through the paired atomic callbacks. Keep readers for deeper
+groups, drafts and pending outcomes. Use distinct family identifiers for
+incompatible encodings and ensure only the authoritative handler answers
+each receipt lookup. If opening reports a compatibility issue, close the
+blocked session and reopen with the original readers. Preserve the paired
+document and History.
+
+The generated Core Data aliases are no longer exported. If you used one
+directly, use Foundation's `NSSet` or Core Data's `NSManagedObject` as
+appropriate. Ordinary typed operations need no replacement.

@@ -8,6 +8,7 @@ public struct HistorySessionConfiguration: Sendable {
     public let historyURL: URL
     public let scope: UUID
     public let workingIdentity: UUID
+    /// Matches the lease's open mode when configured through the document-URL overload.
     public let mode: HistoryOpenMode
     public let scopeMode: HistoryScopeOpenMode
     public let limits: HistoryLimits
@@ -42,6 +43,8 @@ public struct HistorySessionConfiguration: Sendable {
 /// Host acquisition performs no framework history-store bookkeeping.
 /// Construction must not acquire resources: the collection retains the lease first.
 @MainActor public protocol HistoryHostLease: AnyObject {
+    /// Acquire the corresponding host state. Require existing host state when
+    /// reopening or adopting a copy, and refuse existing host state when creating.
     func open(_ mode: HistoryOpenMode) async throws
     /// Release domain ownership only after UndoKit has closed its own resources.
     func close() async throws
@@ -50,6 +53,7 @@ public struct HistorySessionConfiguration: Sendable {
 public struct HistorySessionSetup: Sendable {
     public let configuration: HistorySessionConfiguration
     public let operations: [AnyHistoryOperation]
+    /// Supply both atomic callbacks together, or omit both to support only single-family groups.
     public let atomicGroupExecutor: HistoryHostRegistry.AtomicGroupExecutor?
     public let atomicOutcomeLookup: HistoryHostRegistry.AtomicOutcomeLookup?
     /// On reopen, return the authoritative accepted tokens for this scope in the document's
@@ -97,6 +101,9 @@ public struct HistorySessionStatus: Equatable, Sendable {
 /// Delivery certainty is explicit: unexecuted requests must be submitted as fresh intent.
 public enum HistorySubmissionResult: Equatable, Sendable {
     case accepted(HistoryReceipt)
+    /// Nothing required delivery, or a draft was discarded locally.
+    case noChange
+    /// The host authoritatively refused a delivered Command.
     case rejected
     case unexecuted(HistoryFailure)
     /// Delivery completed with a proved usable failure, without unresolved host effects.
@@ -107,6 +114,7 @@ public enum HistorySubmissionResult: Equatable, Sendable {
     init(_ result: HistoryResult) {
         switch result {
         case .accepted(let receipt): self = .accepted(receipt)
+        case .noChange: self = .noChange
         case .rejected: self = .rejected
         case .failure(let failure):
             if failure.stage == .admission || failure.stage == .preparation {

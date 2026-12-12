@@ -60,7 +60,7 @@ extension HistoryNativeCoordinator {
     ) async throws {
         settled[transaction.id] = result
         switch result {
-        case .accepted:
+        case .accepted, .noChange:
             do {
                 try await refresh(state)
                 retire(transaction)

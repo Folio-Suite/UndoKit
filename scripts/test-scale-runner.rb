@@ -7,8 +7,11 @@ require 'open3'
 require 'json'
 require 'tmpdir'
 require 'digest'
+require_relative 'scale-source-assertions'
 
 class ScaleRunnerTest < Minitest::Test
+  include ScaleSourceAssertions
+
   def test_command_preserves_independent_state_across_fresh_processes
     Dir.mktmpdir('undokit-scale-test-') do |directory|
       output, status = Open3.capture2e('ruby', File.join(__dir__, 'check-undokit-scale.rb'),
@@ -17,13 +20,7 @@ class ScaleRunnerTest < Minitest::Test
       report = JSON.parse(File.read(File.join(directory, 'report.json')))
       assert_equal 'smoke_completed', report.fetch('result')
       sources = report.fetch('sourceFileSHA256')
-      %w[UndoKitPersistence/HistoryDatabase.swift
-         UndoKitPersistence/Resources/History.xcdatamodeld/.xccurrentversion
-         UndoKitPersistence/Resources/History.xcdatamodeld/HistoryV1.xcdatamodel/contents
-         UndoKitPersistence/Resources/History.xcdatamodeld/HistoryV2.xcdatamodel/contents
-         UndoKitPersistence/Resources/PrivacyInfo.xcprivacy].each do |path|
-        assert_equal Digest::SHA256.file(File.expand_path("../#{path}", __dir__)).hexdigest, sources.fetch(path)
-      end
+      assert_persistence_sources(sources)
       artifacts = report.fetch('artifactSHA256')
       bundle = 'UndoKit_UndoKitPersistence.bundle/Contents/Resources'
       %w[History.momd/HistoryV1.mom History.momd/HistoryV2.mom History.momd/HistoryV2.omo

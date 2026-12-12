@@ -6,8 +6,11 @@ require 'open3'
 require 'tmpdir'
 require 'json'
 require 'digest'
+require_relative 'scale-source-assertions'
 
 class ScaleSimulatorCLITest < Minitest::Test
+  include ScaleSourceAssertions
+
   def test_full_runner_drives_three_fixtures_and_checker_with_controlled_tools
     Dir.mktmpdir('scale-simulator-tools-') do |dir|
       bin = File.join(dir, 'bin'); Dir.mkdir(bin)
@@ -126,12 +129,7 @@ class ScaleSimulatorCLITest < Minitest::Test
       report = JSON.parse(File.read(File.join(output_dir, 'RunnerReport.json')))
       assert_equal 'simulator_full_completed', report.fetch('result')
       sources = JSON.parse(File.read(report.fetch('buildManifest'))).fetch('sourceSHA256')
-      %w[UndoKitPersistence/HistoryDatabase.swift
-         UndoKitPersistence/Resources/History.xcdatamodeld/.xccurrentversion
-         UndoKitPersistence/Resources/History.xcdatamodeld/HistoryV2.xcdatamodel/contents
-         UndoKitPersistence/Resources/PrivacyInfo.xcprivacy].each do |path|
-        assert_equal Digest::SHA256.file(File.expand_path("../#{path}", __dir__)).hexdigest, sources.fetch(path)
-      end
+      assert_persistence_sources(sources)
       assert_equal 'simulator_evidence_complete_for_review', report.fetch('checkerResult')
       assert_equal 'SIM-1', report.fetch('device')
       assert_equal '24A1', report.fetch('runtime').fetch('runtime').fetch('buildversion')

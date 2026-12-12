@@ -9,6 +9,7 @@ require 'open3'
 require 'digest'
 require 'time'
 require_relative 'build-support'
+require_relative 'scale/source-inventory'
 
 options = {groups: 10_000, seed: 11, repetitions: 3, reopens: 10, configuration: 'Release',
            seconds: 600.0, rss: 2 * 1024**3, disk: 12 * 1024**3, free: 20 * 1024**3}
@@ -129,9 +130,8 @@ report = {'capturedAtUTC' => Time.now.utc.iso8601, 'result' => 'incomplete', 'op
           'limitations' => ['Fresh processes do not establish cold filesystem cache or abrupt-termination recovery.',
                             'Main-actor heartbeat measures scheduling; physical/native interaction observations remain separate.',
                             'Mac source-package evidence does not qualify physical iOS, Intel, floor OS or binary distribution.']}
-source_files = Dir.glob(File.join(ROOT, '{UndoKit,scripts/scale}/**/*')).select { |p| File.file?(p) }
-source_files += [File.join(ROOT, 'Package.swift'), __FILE__]
-report['sourceFileSHA256'] = source_files.sort.to_h { |p| [p.delete_prefix(ROOT + '/'), Digest::SHA256.file(p).hexdigest] }
+runner_files = Dir.glob(File.join(__dir__, 'scale', '**/*')) + [File.expand_path(__FILE__)]
+report['sourceFileSHA256'] = ScaleSourceInventory.hashes(ROOT, runner_files)
 persist(report, directory)
 start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 begin
@@ -150,9 +150,16 @@ begin
   bin_path = output('swift', 'build', '--package-path', ROOT, '--scratch-path', cache, '-c', options[:configuration].downcase, '--show-bin-path').strip
   binary = File.join(bin_path, 'ScaleProbe')
   report['build']['elapsedSeconds'] = Process.clock_gettime(Process::CLOCK_MONOTONIC) - build_start
-  report['artifactSHA256'] = Dir.glob(File.join(bin_path, '**/*')).select do |path|
-    File.file?(path) && (path == binary || path.end_with?('.dylib', '.mom', '.xcprivacy'))
-  end.to_h { |p| [p.delete_prefix(bin_path + '/'), Digest::SHA256.file(p).hexdigest] }
+  # ScaleProbe links the package targets directly. The shared cache may also
+  # contain an unrelated dylib, old bundles and XCTest copies.
+  resources = 'UndoKit_UndoKitPersistence.bundle/Contents/Resources'
+  artifacts = [File.basename(binary)] + %w[
+    PrivacyInfo.xcprivacy History.momd/HistoryV1.mom History.momd/HistoryV2.mom
+    History.momd/HistoryV2.omo History.momd/VersionInfo.plist
+  ].map { |name| File.join(resources, name) }
+  report['artifactSHA256'] = artifacts.to_h do |name|
+    [name, Digest::SHA256.file(File.join(bin_path, name)).hexdigest]
+  end
   report['binary'] = binary
   # Keep the package lock across probes so another checkout cannot replace the binary/runtime while sampling.
   options[:repetitions].times do |repetition|

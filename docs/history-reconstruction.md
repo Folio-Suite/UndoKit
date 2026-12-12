@@ -72,19 +72,15 @@ The ordinary tests cover divergent reconstruction, restoration followed by Undo,
 checkpoint baselines, paging, metadata, missing targets, cancellation and plan
 lifetime. Retention adds tests for explicit gaps and active-plan preservation.
 
-Run `ruby scripts/check-undokit-scale.rb 10000` for an opt-in production-engine
-fixture; 100,000 is the upper supported runner size. The runner enforces the
-accepted laptop safeguards: 2 GiB combined descendant RSS, 12 GiB owned temporary
-storage, 20 GiB free disk, and ten minutes including fixture construction. One
-runner holds a machine-local lock. A budget stop is reported as incomplete evidence.
-The fixture uses a process-local host to isolate history-engine costs; it does not
-measure host durability or full document reconstruction cost. Normal tests skip
-this fixture. Existing prototype measurements remain separate evidence.
+For current measurements, follow the [production scale protocol](production-scale.md).
+The Mac runner uses a durable host and checks reopen in fresh processes. The
+bounded 100-group package test checks reopen in the same process. Its CI run
+does not qualify the 10,000-group workload.
 
 ### Measured production-engine case
 
-On the maintainer's Mac on 2026-09-30, the guarded 10,000-group release case
-completed at source `25e7bbd279e57bfea0d367616b7b0526aebed143`:
+On 2026-09-30, the maintainer’s Mac completed the guarded 10,000-group Release
+run with a process-local host at `25e7bbd279e57bfea0d367616b7b0526aebed143`.
 
 | Phase | Result |
 | --- | --- |
@@ -97,5 +93,4 @@ completed at source `25e7bbd279e57bfea0d367616b7b0526aebed143`:
 
 The later lifecycle rebase changes failure handling and closure; its functional
 suite is rerun separately. This case does not qualify 100,000 production groups,
-large payloads, host database throughput, or document UI responsiveness. The runner
-accepts larger opt-in cases under the same safeguards.
+large payloads, host database throughput, or document UI responsiveness.

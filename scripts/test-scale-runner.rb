@@ -7,8 +7,11 @@ require 'open3'
 require 'json'
 require 'tmpdir'
 require 'digest'
+require_relative 'scale-source-assertions'
 
 class ScaleRunnerTest < Minitest::Test
+  include ScaleSourceAssertions
+
   def test_command_preserves_independent_state_across_fresh_processes
     Dir.mktmpdir('undokit-scale-test-') do |directory|
       output, status = Open3.capture2e('ruby', File.join(__dir__, 'check-undokit-scale.rb'),
@@ -16,6 +19,16 @@ class ScaleRunnerTest < Minitest::Test
       assert status.success?, output
       report = JSON.parse(File.read(File.join(directory, 'report.json')))
       assert_equal 'smoke_completed', report.fetch('result')
+      sources = report.fetch('sourceFileSHA256')
+      assert_persistence_sources(sources)
+      artifacts = report.fetch('artifactSHA256')
+      bundle = 'UndoKit_UndoKitPersistence.bundle/Contents/Resources'
+      %w[History.momd/HistoryV1.mom History.momd/HistoryV2.mom History.momd/HistoryV2.omo
+         History.momd/VersionInfo.plist PrivacyInfo.xcprivacy].each do |resource|
+        assert_includes artifacts.keys, "#{bundle}/#{resource}"
+      end
+      assert_equal ['ScaleProbe'], artifacts.keys.reject { |path| path.start_with?(bundle + '/') }
+      assert_equal Digest::SHA256.file(report.fetch('binary')).hexdigest, artifacts.fetch('ScaleProbe')
       fixture = report.fetch('runs').first
       artifact = File.join(directory, 'installed-app')
       Dir.mkdir(artifact)

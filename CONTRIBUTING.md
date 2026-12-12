@@ -67,7 +67,10 @@ Simulator checks use CoreSimulator’s runtime match for the selected Xcode and
 an available device from that runtime. If the matched image is missing, the
 runner uses an installed iOS runtime from CoreSimulator’s inventory. Each launch uses isolated stores and
 reports. A check that boots a simulator restores it to shutdown afterward.
-CI repeats both configurations. Debug-only injected failure cases do not exist
+CI repeats both configurations with the bounded 100-group scale test enabled.
+Set `UNDOKIT_SCALE_SMOKE=1` when running locally to include that test.
+The [production workloads](docs/production-scale.md) still run separately.
+Debug-only injected failure cases do not exist
 in Release; all ordinary durability and consumer cases run in both. Clean builds
 covering declared architectures satisfy CPU coverage without dedicated Intel
 execution. Floor/current OS behavior, specific unresolved physical-device

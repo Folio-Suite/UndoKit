@@ -57,7 +57,6 @@ import Foundation
     /// admission/preflight. The normal rollback/write-failure path handles it.
     private func shouldFailSave() -> Bool {
         guard let point = Self.failSaveAt else { return false }
-        if point == .retention { return context.hasChanges }
         let stage: String
         switch point {
         case .preparation: stage = "prepared"
@@ -66,7 +65,7 @@ import Foundation
         case .rejectionEvidence: stage = "rejectionPending"
         case .acceptedFinalization: stage = "accepted"
         case .rejectedFinalization: stage = "rejected"
-        case .retention: return false
+        case .retention: return context.hasChanges
         }
         return context.insertedObjects.union(context.updatedObjects).contains { object in
             guard let transaction = object as? HistoryOperationRecord,

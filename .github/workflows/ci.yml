@@ -69,6 +69,7 @@ jobs:
           RUBY
       - name: Test package
         env:
+          UNDOKIT_SCALE_SMOKE: "1"
           CONFIGURATION: ${{ matrix.configuration }}
         run: scripts/test-package.sh --configuration "$(echo "$CONFIGURATION" | tr '[:upper:]' '[:lower:]')"
       - name: Test Durable Notes document saves and recovery

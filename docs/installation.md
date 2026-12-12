@@ -38,8 +38,13 @@ resources; clients should not open model-source files from the checkout.
 Add `UndoKit.xcodeproj` to the consuming workspace, link its `UndoKit.framework`
 product, and make all clients depend on that one producer. For app embedding,
 embed and sign that dynamic framework with the consuming app's normal workflow.
-The compiled model and privacy manifest belong inside the framework bundle.
+Select your own development team when signing for a device.
 Do not add the source package's UndoKit implementation to the same process.
+
+The project builds `UndoKitPersistence` privately. Its compiled `History.momd`
+appears under **Products** after a build. UndoKit embeds it alongside the privacy
+manifest from `UndoKitPersistence/Resources`. Leave both in the framework. The
+**Examples** folder is available for browsing and has no framework membership.
 
 For a host-managed shared Mac installation, the host installs a single versioned
 framework and configures app/domain-framework loader paths to that location.

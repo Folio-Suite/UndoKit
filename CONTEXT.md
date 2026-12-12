@@ -23,10 +23,18 @@ survives the session and can be reopened later. Ending a presentation does not b
 itself end the session.
 _Avoid_: History Scope, window, presentation connection
 
+**Draft Journal**:
+Recovery evidence for a field in one working copy, **History Scope** and
+**History Generation**. It preserves the original value and revision, the
+proposed value and the exact **Command** (if prepared) beyond the lifetime
+of the **History Session** and stays with the original on duplication.
+_Avoid_: Live Undo stack, Undo Group, host receipt
+
 **Command**:
-An identified, host-submitted request to perform a semantic operation; the host
-owns the determination that a change is needed. Retrying an unresolved request
-preserves its identity without establishing acceptance.
+An identified request the host submits when it determines that a semantic
+change is needed. Retrying an unresolved request preserves its identity
+without establishing acceptance. Once cancellation before delivery is
+confirmed, another attempt requires a new Command.
 _Avoid_: Action, accepted change
 
 **Accepted Outcome**:

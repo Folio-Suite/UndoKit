@@ -30,9 +30,10 @@ import AppKit
         let fixture = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await fixture.adapter()
         try adapter.change("once")
-        fixture.host.delayed = true
+        let paused = fixture.host.pauseDelivery()
+        defer { fixture.host.resume() }
         let submission = Task { await attachment.commit() }
-        await fixture.host.waitUntilDelivery()
+        guard await waitForHistoryTestSignal(paused) else { return }
         let closing = Task { await fixture.session.close() }
         await waitForHistoryTestState("session closure to begin") { fixture.session.status.phase == .closing }
         var target: NSObject? = NSObject()

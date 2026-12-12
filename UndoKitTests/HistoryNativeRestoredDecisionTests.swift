@@ -104,9 +104,10 @@ import XCTest
         let (original, editor) = try await fixture.adapter()
         try editor.change("rejected after detach")
         fixture.host.rejectNext = true
-        fixture.host.delayed = true
+        let paused = fixture.host.pauseDelivery()
+        defer { fixture.host.resume() }
         let commit = Task { await original.commit() }
-        await fixture.host.waitUntilDelivery()
+        guard await waitForHistoryTestSignal(paused) else { return }
         original.disconnect()
         let (replacement, adapter) = try await fixture.adapter()
         fixture.host.resume()

@@ -50,6 +50,12 @@ import XCTest
         env[Self.phaseKey] = phase
         env[Self.rootKey] = root.path
         let invocation = root.appendingPathComponent("child-" + UUID().uuidString)
+        // Give each child its own counters alongside the parent's profile. The deliberate
+        // crash exits bypass normal profile flushing and are checked by status and readback.
+        if let profile = ProcessInfo.processInfo.environment["LLVM_PROFILE_FILE"] {
+            env["LLVM_PROFILE_FILE"] = URL(fileURLWithPath: profile).deletingLastPathComponent()
+                .appendingPathComponent(invocation.lastPathComponent + ".profraw").path
+        }
         let completion = invocation.appendingPathExtension("checked")
         if expected == 0 { env[Self.completionKey] = completion.path }
         job.environment = env

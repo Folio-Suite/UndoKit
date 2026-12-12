@@ -44,14 +44,15 @@ import XCTest
         let fixture = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await fixture.adapter()
         try adapter.change("native effect")
-        fixture.host.delayed = true
+        let paused = fixture.host.pauseDelivery()
+        defer { fixture.host.resume() }
         let completed = expectation(description: "Dependent completed before native delivery returns")
         let semantic = Task {
             let result = await fixture.commands.submit("cancelled semantic")
             completed.fulfill()
             return result
         }
-        await fixture.host.waitUntilDelivery()
+        guard await waitForHistoryTestSignal(paused) else { return }
         semantic.cancel()
         await fulfillment(of: [completed], timeout: 1)
         XCTAssertEqual(fixture.host.state.revision, 0)
@@ -72,7 +73,8 @@ import XCTest
 
     func testCancellationAfterOwnDeliveryKeepsAuthoritativeAcceptedReceipt() async throws {
         let fixture = try await NativeFieldTestFixture.open()
-        fixture.host.delayed = true
+        let paused = fixture.host.pauseDelivery()
+        defer { fixture.host.resume() }
         let completed = expectation(description: "Prepared request must await its authoritative outcome")
         completed.isInverted = true
         let semantic = Task {
@@ -80,7 +82,7 @@ import XCTest
             if fixture.host.delayed { completed.fulfill() }
             return result
         }
-        await fixture.host.waitUntilDelivery()
+        guard await waitForHistoryTestSignal(paused) else { return }
         semantic.cancel()
         await fulfillment(of: [completed], timeout: 0.05)
         fixture.host.resume()

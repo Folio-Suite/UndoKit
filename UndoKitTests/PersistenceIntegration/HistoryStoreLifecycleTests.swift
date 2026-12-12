@@ -139,6 +139,13 @@ import XCTest
         let reader = try await HistoryStore.open(at: url, workingIdentity: identity, mode: .existing, access: .readOnly)
         XCTAssertEqual(try reader.historyPage(scope: scope, limit: 10).count, 1)
         try await writer.close()
+        // Release the writer first so contention cannot explain the refusal.
+        do {
+            _ = try await reader.openScope(scope, mode: .existing, host: host)
+            XCTFail("A read-only snapshot admitted an editing scope")
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure, HistoryFailure(.busy, stage: .admission, disposition: .usable))
+        }
         XCTAssertEqual(try reader.historyPage(scope: scope, limit: 10).count, 1)
         try await reader.close()
     }

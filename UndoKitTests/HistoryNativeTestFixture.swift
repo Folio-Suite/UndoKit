@@ -38,9 +38,8 @@ import XCTest
     var delayClose = false
     private var closeWaiter: CheckedContinuation<Void, Never>?
     private var closeStarted: CheckedContinuation<Void, Never>?
-    var delayed = false
+    var delayed: Bool { deliveryWaiter != nil }
     private var deliveryWaiter: CheckedContinuation<Void, Never>?
-    private var startedWaiter: CheckedContinuation<Void, Never>?
     private var deliveryPaused: XCTestExpectation?
     var snapshot: HistoryFieldSnapshot<String> {
         get throws {
@@ -90,13 +89,11 @@ import XCTest
             fingerprint: { try JSONEncoder().encode($0) }, capture: capture)
     }
     func apply(_ commands: [(UUID, String)], context: HistoryOperationContext) async -> HistoryTypedOutcome<String> {
-        if delayed {
+        if let deliveryPaused {
+            self.deliveryPaused = nil
             await withCheckedContinuation {
                 deliveryWaiter = $0
-                startedWaiter?.resume()
-                startedWaiter = nil
-                deliveryPaused?.fulfill()
-                deliveryPaused = nil
+                deliveryPaused.fulfill()
             }
         }
         return execute(commands, context: context)
@@ -146,18 +143,12 @@ import XCTest
             ? .accepted(receipt.evidence.map { HistoryTypedEffect(memberID: $0.member, undo: $0.undo, redo: $0.redo) })
             : .rejected
     }
-    func waitUntilDelivery() async {
-        if deliveryWaiter != nil { return }
-        await withCheckedContinuation { startedWaiter = $0 }
-    }
     func pauseDelivery() -> XCTestExpectation {
         let paused = XCTestExpectation(description: "Native prerequisite reached host delivery")
-        delayed = true
         deliveryPaused = paused
         return paused
     }
     func resume() {
-        delayed = false
         deliveryPaused = nil
         deliveryWaiter?.resume()
         deliveryWaiter = nil

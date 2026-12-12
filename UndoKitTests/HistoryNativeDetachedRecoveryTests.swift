@@ -78,10 +78,11 @@ import XCTest
         var pair: (HistoryAttachment, NativeFieldTestAdapter)? = try await fixture.adapter()
         weak let adapter = pair?.1
         try pair!.1.change("accepted once")
-        fixture.host.delayed = true
+        let paused = fixture.host.pauseDelivery()
+        defer { fixture.host.resume() }
         let committingAttachment = try XCTUnwrap(pair?.0)
         let commit = Task { await committingAttachment.commit() }
-        await fixture.host.waitUntilDelivery()
+        guard await waitForHistoryTestSignal(paused) else { return }
         fixture.host.failReads = true
         fixture.host.resume()
         guard case .accepted = await commit.value else {

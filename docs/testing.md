@@ -53,6 +53,8 @@ The destinations and configurations exercise different paths.
   its test explicitly skips.
 - Process interruption tests require macOS. The parent checks the expected
   exit code for each crash and a fresh completion marker for every successful retry.
+  Children that return normally contribute separate profiles. A deliberate process
+  exit can bypass counter flushing, so use the assertions on recovered data to verify it.
   The AppKit binding case also requires a Mac.
 - CI runs the package in both configurations, checks both native bundles on
   macOS in Debug and runs the headless Durable Notes cases. For the two window

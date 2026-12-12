@@ -69,4 +69,7 @@ entire history store to quarantine before replacing that scope's generation.
 - ``HistoryRecordingMode``
 - ``HistoryObjectReference``
 - ``HistoryStore``
+
+## See Also
+
 - <doc:RecoveryAndStorage>

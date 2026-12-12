@@ -6,8 +6,10 @@ import Foundation
 /// Read, maintain or recover history using the document’s existing session.
 ///
 /// Access this through ``HistorySession/advanced``. The handle holds a weak reference
-/// to its session. Keep the document owner alive while you use it. Before changing
-/// retention or recording, finish outstanding edits and resolve pending draft decisions.
+/// to its session. Keep the document owner alive while you use it. You can inspect
+/// history on a blocked session with an open engine. Creating a Recovery Plan,
+/// creating a Checkpoint, changing holds, consolidating history or changing recording
+/// requires a ready, idle session. Settle native editing and resolve draft decisions first.
 /// See <doc:RetainedHistoryAndResources> for the lifetime of holds and recovery plans.
 @MainActor public final class HistorySessionAdvanced: HistoryReading, HistoryRetentionManaging {
     weak var session: HistorySession?
@@ -55,6 +57,14 @@ import Foundation
     ) {
         try engine().nativeActionNames(resolve: resolve)
     }
+    /// Protects a fixed path through retained history for the host to reconstruct.
+    ///
+    /// Start on a ready, idle session after settling native editing and resolving draft
+    /// decisions. For a current source, capture coherent domain state first. Supply
+    /// evidence that accepted effects reproduce the transitions along the path.
+    /// - Returns: A session-bound plan. Release it on success, failure or abandonment.
+    /// - Throws: A failure if the session is busy or suspended, the target or path is
+    ///   unavailable, the plan limit is reached or the task is cancelled.
     public func beginRecoveryPlan(
         from source: HistoryRecoverySource, to target: HistoryRecoveryTarget,
         using evidence: HistoryReconstructionEvidence
@@ -154,9 +164,11 @@ import Foundation
     /// Lists distinct objects required by any scope in this physical store for the given
     /// retention store.
     ///
-    /// Start with a nil cursor and pass each page’s next cursor to continue. The store caps
-    /// the page size. Separate calls can observe different commits. For deletion decisions,
-    /// read the pages inside ``withRequiredObjects(in:cleanup:)``.
+    /// Start with a nil cursor and pass each page’s next cursor to continue. Separate calls
+    /// can observe different commits. For deletion decisions, read the pages inside
+    /// ``withRequiredObjects(in:cleanup:)``.
+    /// - Throws: A failure for a limit outside `1...maxReadPage`, a cursor from another
+    ///   retention store, an explicitly empty version key or an unavailable session or store.
     public func requiredObjects(
         in retentionStore: UUID, after cursor: HistoryObjectReference? = nil,
         limit: Int
@@ -166,10 +178,13 @@ import Foundation
     /// Holds other history mutations across the store while the host cleans up its
     /// resources.
     ///
+    /// Every attached scope must be ready with native editing settled and draft decisions
+    /// resolved. Cancellation while waiting for the store to become idle stops cleanup.
+    ///
     /// Page through ``requiredObjects(in:after:limit:)`` inside the callback. Account for
-    /// objects the document itself needs and commit the cleanup atomically in the host. The
-    /// callback must tolerate retries if a later save fails. Do not start another
-    /// maintenance operation from it.
+    /// objects the document itself needs and commit the cleanup atomically in the host.
+    /// Allow retries if a later save fails. Avoid history mutations, closure and nested
+    /// maintenance until the callback returns.
     /// - Throws: A session or store failure, or an error from the cleanup callback.
     public func withRequiredObjects(
         in retentionStore: UUID,
@@ -181,9 +196,13 @@ import Foundation
     }
     /// Captures a closed history copy and matching host state at one boundary.
     ///
-    /// Choose an unused destination. UndoKit pauses admissions across the store while the
-    /// callback captures the corresponding document and resources. The host owns
-    /// cancellation once capture starts.
+    /// Choose an unused destination. Every attached scope must be ready with native
+    /// editing settled and draft decisions resolved. Cancellation while waiting for
+    /// the store to become idle stops the copy.
+    ///
+    /// UndoKit pauses admissions across the store while the callback captures the
+    /// corresponding document and resources. The host owns cancellation during capture.
+    /// Avoid history mutations, closure and nested maintenance until the callback returns.
     /// - Throws: A failure if the store cannot be copied, or the callback’s error. A
     ///   completed history copy remains at the destination if capture throws. Keep it separate
     ///   from usable document copies.

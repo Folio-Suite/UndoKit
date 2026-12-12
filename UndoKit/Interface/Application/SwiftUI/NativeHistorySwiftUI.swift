@@ -35,6 +35,7 @@ extension EnvironmentValues {
         reference = NativeHistorySwiftUIEditorReference(textView)
     }
 
+    /// Hosts the scene’s editor and tracks which presentation owns its visibility callbacks.
     public var body: some View {
         NativeHistorySwiftUIEditorPresentation(reference: reference)
             .onAppear { reference.appear() }

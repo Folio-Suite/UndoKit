@@ -204,7 +204,7 @@ enum HistoryNativeOperation { case settle, undo, redo }
         guard !opening, !closed, !closeRequested, let engine else { return .unexecuted(failure(.busy)) }
         return HistorySubmissionResult(await engine.settleEditing())
     }
-    /// Reconciles pending history using authoritative host evidence without repeating a potentially delivered operation.
+    /// Checks the host’s durable evidence without redelivering a pending Command.
     ///
     /// Returns nil when there was no transaction outcome to report. Presentation
     /// refresh can still run. Inspect ``status`` for remaining editing gates.
@@ -232,7 +232,10 @@ enum HistoryNativeOperation { case settle, undo, redo }
     }
 
     /// Retries settlement of the retained draft through its registered operation.
-    /// Reconciles an uncertain outcome when needed and preserves existing prepared intent.
+    ///
+    /// If a delivery is pending, call ``reconcile()`` first. Retry only a remaining
+    /// bound, compatible draft. A proved rejection lets the next attempt prepare
+    /// fresh intent. An unresolved delivery still blocks settlement.
     public func retryDraft() async -> HistorySubmissionResult { await nativeCoordinator.retryDraft() }
     /// Discards draft edits by reloading authoritative field values.
     /// Discard requires bound, compatible drafts and proof that any prepared Command

@@ -17,11 +17,11 @@ generation identity. Session status includes native editing and draft decisions.
 | What you observe | Next step |
 | --- | --- |
 | Busy delivery | Keep the owner and await the result. For native commands, await `waitForNativeOperations()` before checking status again. |
-| `requiresDraftDecision` | Offer `retryDraft()` and `discardDraft()` and explain the retained draft. Discard requires any prepared Command's outcome to be settled. |
+| `requiresDraftDecision` | First reconcile any pending delivery with `session.reconcile()`. Explain any remaining bound draft and offer `retryDraft()` or `discardDraft()`. Discard requires proof of rejection for a prepared Command. |
 | Suspended transaction | Await `session.reconcile()`. It consults authoritative evidence for the original Command and refreshes presentation as appropriate. |
 | `migrationRequired` | Close the writer, coordinate the document, and upgrade the history as described in <doc:PreviewCompatibilityAndSupport>. |
 | Storage unavailable | Restore access to the original document, then finish closure before reopening it. |
-| Close did not reach `.closed` | Keep the session/domain lease and report the blocking issue. |
+| Close did not reach `.closed` | Keep the session, address the issue and retry closure. The host lease may already have closed. |
 
 Use the existing session while recovery is pending. Retry a retained draft
 through its own entry point to preserve prepared intent. After an `.unexecuted`

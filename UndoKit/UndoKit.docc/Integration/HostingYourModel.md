@@ -61,7 +61,11 @@ Sorting the JSON keys gives repeatable input
 to SHA-256, and the fingerprint stays 32 bytes for any note length. Retries of a
 prepared Command must retain its original fingerprint.
 
-Keep compatible readers for retained effects and drafts. A typed session checks
+Keep compatible readers for retained effects and drafts. Register each family once.
+A typed declaration accepts one effect version and codec configuration. Use distinct
+family identifiers for incompatible encodings so both readers can remain available.
+
+A typed session checks
 the next eligible retained Undo and Redo groups by family, schema version, codec
 identifier, and configuration. This check reads their envelopes. Deeper groups
 are checked as they become eligible. If a reader is incompatible at open, close
@@ -90,7 +94,9 @@ atomic executor and outcome lookup in ``HistorySessionSetup``. Before committing
 ensure the full group's encoded Undo payloads fit `maxPayloadBytes`, and check
 the full Redo payloads separately. Include codec envelopes in both totals. A
 successful domain write with effects outside the configured bounds leaves history
-finalization suspended. Preserve the receipt for reconciliation.
+finalization suspended. Preserve the receipt. Limits are fixed while the store is
+open. If the effects fit within the supported ceilings, close all scopes sharing the
+store and reopen with sufficient limits so reconciliation can finish.
 
 The sample uses a local writer lock and coordinates each save with other file
 coordinator participants. Within one accessor it compares the current file with
@@ -111,10 +117,13 @@ initializer must not acquire them: the application collection retains ownership
 setup needs the opened host, as shown in <doc:FirstUndoGroup>.
 
 The returned ``HistorySessionSetup`` names the history URL, stable scope and
-working identity and registered operations. UndoKit opens/closes its own storage
-and journals, then releases the domain lease after successful closure. A failed
-close keeps the responsible owner. Reuse the same lease when reopening an already
-live document; prefer sharing the document wrapper rather than opening it twice.
+working identity and registered operations. Share the document wrapper across
+presentations. Reuse the same lease when reopening an already live document.
+
+During closure, UndoKit releases history resources before calling the lease’s
+`close()`. It checks for newly arrived native registrations again after that call.
+If closure is blocked, the owner stays available for recovery even if the domain
+resources have already been released.
 
 When a document and its history can sync independently, supply `acceptedTokens`
 in the setup. Verify the document's active generation and return its accepted

@@ -92,7 +92,8 @@ extension HistorySession {
     ///
     /// Confirm ``HistorySessionPhase/closed`` in ``HistorySession/status`` after
     /// awaiting this method. A failure leaves the session retained with an issue.
-    /// Address the issue before retrying closure.
+    /// The host lease may already have closed if native callbacks arrived during
+    /// teardown. Address the issue on the retained session before retrying closure.
     public func close() async {
         if closed { return }
         guard !HistorySessionCallbackContext.active.contains(ObjectIdentifier(self)),

@@ -171,7 +171,8 @@ The platform guides show the latter. Native live typing and settled application
 history share that route without persisting each keystroke.
 
 At the **document** ownership boundary, await `document.history.close()` and check
-that its phase is `.closed`. A blocked close retains the domain lease for recovery.
+that its phase is `.closed`. If closure is blocked, keep the session, resolve the
+reported issue and retry closure. The host lease may already have closed.
 Closing one window of a shared document only disconnects that window's attachment.
 
 Reopen with `.existing`, read the host's state and receipts, and check Undo/Redo

@@ -8,6 +8,7 @@ import SwiftUI
 /// Presents an existing AppKit-bound text view without replacing its native editor or Undo history.
 /// Keep the `textView` and its binding in a stable window owner across SwiftUI value-view updates.
 @MainActor public struct NativeHistorySwiftUIEditor: NSViewRepresentable {
+    /// The AppKit container SwiftUI uses to present the existing editor.
     public typealias NSViewType = NSView
     private let presentation: NativeHistorySwiftUIEditorPresentation
 
@@ -18,17 +19,20 @@ import SwiftUI
         presentation = NativeHistorySwiftUIEditorPresentation.forEditor(textView)
     }
 
+    /// Creates a container and requests presentation of the window’s text view.
     public func makeNSView(context: Context) -> NSView {
         let container = NativeHistorySwiftUIEditorContainer(frame: .zero)
         container.present(presentation)
         return container
     }
 
+    /// Updates the presentation while preserving the bound editor’s live Undo history.
     public func updateNSView(_ view: NSView, context: Context) {
         guard let container = view as? NativeHistorySwiftUIEditorContainer else { return }
         container.present(presentation)
     }
 
+    /// Disconnects this container while the window owner retains the editor and binding.
     public static func dismantleNSView(_ view: NSView, coordinator: ()) {
         // SwiftUI value-view teardown releases only the host. The stable owner keeps the editor,
         // binding, live callbacks and session so ordinary reconstruction does not reset typing Undo.

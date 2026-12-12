@@ -6,9 +6,8 @@ SPDX-License-Identifier: MIT
 # Separate UIKit live editing Undo from durable groups
 
 Accepted by the maintainer on 2026-10-12. UIKit durable editors use an editing
-transaction as the persisted Undo Group: editing end or a move to another bound
-editor, an explicit commit or semantic action, or semantic Undo settles the
-transaction; pauses and punctuation alone do not divide it. Native controls
+transaction as the persisted Undo Group. Pauses and punctuation alone do not
+divide it. Editing end alone can leave an open draft. Native controls
 should retain their finer live-editing Undo for immediate use where supported,
 without requiring those micro-edits to be serialized or recreated after reopen.
 
@@ -34,9 +33,8 @@ known local work after authoritative acceptance and retains unknown callbacks
 for host review.
 
 The current UIKit binding requests settlement on entry to a different bound
-editor, explicit commit, or semantic work. Editing end alone can leave an open
-draft. Hosts that require a standalone editing-end commit can use the explicit
-settlement API. See the [UIKit binding guide](../uikit-history-binding.md).
+editor, explicit commit, or semantic work. Hosts that require a standalone
+editing-end commit can await explicit settlement. See the [UIKit binding guide](../uikit-history-binding.md).
 
 ## AppKit extension
 

@@ -83,6 +83,7 @@ extension HistoryAdmissionParticipant {
     var closing: Bool { activity.closing }
     var closed: Bool { activity.closed }
     var reconciling: Bool { activity.exclusive == .reconciliation }
+    var effectReader: (([HistoryMember]) -> Bool)?
     var positionPolicy = HistoryPositionPolicy()
     /// Prepared transactions below this sequence predate this engine session.
     var sessionStartSequence: Int64 = 1

@@ -80,6 +80,43 @@ import XCTest
         try await engine.close()
     }
 
+    func testOlderGroupOverCurrentBudgetRemainsIntactUntilLimitsPermitUndo() async throws {
+        let directory = try testDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let host = BudgetHost(undoBytes: [5, 5], redoBytes: [3, 3])
+        let identity = UUID()
+        let scope = UUID()
+        func open(_ mode: HistoryOpenMode, budget: Int) async throws -> HistoryEngine {
+            try await HistoryEngine.open(
+                at: directory.appendingPathComponent("History.sqlite"), scope: scope,
+                workingIdentity: identity, mode: mode, host: host,
+                limits: HistoryLimits(maxPayloadBytes: budget, maxMembers: 2))
+        }
+        let original = try await open(.create, budget: 10)
+        let command = groupedCommand()
+        _ = await original.submit(command)
+        _ = await original.reconcile()
+        XCTAssertTrue(original.snapshot.canUndo)
+        try await original.close()
+        let restricted = try await open(.existing, budget: 8)
+        XCTAssertFalse(restricted.snapshot.canUndo)
+        XCTAssertEqual(try restricted.historyPage(limit: 1).first?.groupID, command.id)
+        guard case .failure(let refusal) = await restricted.undo() else {
+            XCTFail("An oversized group cannot be split")
+            return
+        }
+        XCTAssertEqual(refusal.cause, .capacity)
+        XCTAssertEqual(host.deliveries, 1)
+        try await restricted.close()
+        let restored = try await open(.existing, budget: 10)
+        guard case .accepted = await restored.undo() else {
+            XCTFail("The preserved group should be reversible under the original budget")
+            return
+        }
+        XCTAssertEqual(host.deliveries, 2)
+        try await restored.close()
+    }
+
     private enum Direction: Equatable { case undo, redo }
 
     private func open(_ directory: URL, host: BudgetHost) async throws -> HistoryEngine {

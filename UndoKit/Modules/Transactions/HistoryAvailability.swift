@@ -27,18 +27,40 @@ extension HistoryTransactionCoordinator {
         let available = !suspended && !store.writeFailed && !closing && !closed && !store.closing
         let canUndo: Bool
         let canRedo: Bool
-        if history.tracksHeads(row) {
+        if !available {
+            canUndo = false
+            canRedo = false
+        } else if history.tracksHeads(row) && effectReader == nil && sessionStartSequence == 1 {
             canUndo = history.undoHead(row) != nil
             canRedo = row.redoHeadKey != nil
         } else {
             let retained = try history.positionGroups()
-            canUndo = positionPolicy.eligibleInverse(for: .undo, retained: retained) != nil
-            canRedo = positionPolicy.eligibleInverse(for: .redo, retained: retained) != nil
+            func eligible(_ kind: HistoryDeliveryKind) throws -> Bool {
+                guard let target = positionPolicy.eligibleInverse(for: kind, retained: retained) else { return false }
+                guard case .retained(let group) = target else { return true }
+                if group.sequence < sessionStartSequence && !fitsInverseBudget(group, kind: kind) { return false }
+                guard let effectReader else { return true }
+                return try effectReader(inverseMembers(for: group, kind: kind))
+            }
+            canUndo = try eligible(.undo)
+            canRedo = try eligible(.redo)
         }
-        publishSnapshot(canUndo: available && canUndo, canRedo: available && canRedo,
+        publishSnapshot(canUndo: canUndo, canRedo: canRedo,
                         isSuspended: suspended || store.writeFailed,
                         hasPending: hasPending,
                         generation: try row.uuid(row.generationID))
+    }
+
+    // Older writers allowed asymmetric groups. Respect today's Command limits
+    // without rewriting that evidence or skipping past an ineligible group.
+    private func fitsInverseBudget(_ group: HistoryOperationRecord, kind: HistoryDeliveryKind) -> Bool {
+        guard group.memberCount <= limits.maxMembers else { return false }
+        var remaining = limits.maxPayloadBytes
+        for case let action as HistoryActionRecord in group.actions ?? [] {
+            remaining -= (kind == .undo ? action.undoPayload : action.redoPayload)?.count ?? 0
+            if remaining < 0 { return false }
+        }
+        return true
     }
 
     func suspend() {

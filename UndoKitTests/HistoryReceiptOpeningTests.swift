@@ -28,6 +28,25 @@ extension HistoryOpeningCompatibilityTests {
         XCTAssertEqual(lease.closes, 1)
     }
 
+    func testLiveOwnerDoesNotMaskIncompleteAtomicCallbacks() async throws {
+        let directory = try sessionTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owners = HistorySessions()
+        let lease = SessionTestLease()
+        let config = applicationConfig(directory)
+        let operations = [try sessionTestOperation(SessionTestHost()).erased]
+        let session = await owners.open(documentURL: directory, mode: .create, lease: lease) {
+            HistorySessionSetup(configuration: config, operations: operations)
+        }
+        let conflict = await owners.open(documentURL: directory, mode: .create, lease: lease) {
+            HistorySessionSetup(configuration: config, operations: operations,
+                                atomicOutcomeLookup: { _ in .unresolved })
+        }
+        XCTAssertEqual(conflict.status.issue?.cause, .invalidInput)
+        XCTAssertEqual(session.status.phase, .ready)
+        await session.close()
+    }
+
     func testIncompleteMixedFamilyCallbacksNeverCreateHistory() async throws {
         let directory = try sessionTestDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

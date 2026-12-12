@@ -56,10 +56,13 @@ extension HistorySession {
     ) async throws -> HistoryEngine {
         let engine = try await store.openScope(
             setup.configuration.scope, mode: setup.configuration.scopeMode, host: host)
+        let reader = HistoryFamilyRouter.effectReader(
+            operations: operations, supportsMixed: setup.atomicGroupExecutor != nil)
+        engine.transaction.effectReader = reader
         do {
             if setup.configuration.scopeMode == .existing && !engine.snapshot.isSuspended {
                 try engine.transaction.checkAvailableInverses { members in
-                    try validateReaders(for: members, setup: setup)
+                    guard reader(members) else { throw failure(.compatibility) }
                 }
             }
         } catch {
@@ -68,16 +71,6 @@ extension HistorySession {
             throw error
         }
         return engine
-    }
-
-    private func validateReaders(for members: [HistoryMember], setup: HistorySessionSetup) throws {
-        if Set(members.map { $0.payload.family }).count > 1 {
-            // Mixed operations are opaque to the individual family handlers.
-            guard setup.atomicGroupExecutor != nil else { throw failure(.compatibility) }
-        } else {
-            guard members.allSatisfy({ operations[$0.payload.family]?.acceptsEffect($0.payload) == true })
-            else { throw failure(.compatibility) }
-        }
     }
 
     public func close() async {

@@ -9,13 +9,18 @@ struct HistoryCodecEnvelope: Codable, Sendable {
     let bytes: Data
 }
 
-func decodeEnvelope<Value>(_ data: Data, using codec: HistoryCodec<Value>,
-                           stage: HistoryFailureStage) throws -> Value {
+func validatedEnvelope<Value>(_ data: Data, using codec: HistoryCodec<Value>,
+                              stage: HistoryFailureStage) throws -> HistoryCodecEnvelope {
     let envelope = try PropertyListDecoder().decode(HistoryCodecEnvelope.self, from: data)
     guard envelope.codec == codec.identifier, envelope.configuration == codec.configuration else {
         throw HistoryFailure(.compatibility, stage: stage, disposition: .usable)
     }
-    return try codec.decode(envelope.bytes)
+    return envelope
+}
+
+func decodeEnvelope<Value>(_ data: Data, using codec: HistoryCodec<Value>,
+                           stage: HistoryFailureStage) throws -> Value {
+    try codec.decode(validatedEnvelope(data, using: codec, stage: stage).bytes)
 }
 
 func encodeEnvelope<Value>(_ value: Value, using codec: HistoryCodec<Value>) throws -> Data {

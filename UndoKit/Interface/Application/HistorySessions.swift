@@ -70,7 +70,9 @@ import Foundation
                 let setup = try await HistorySessionCallbackContext.$active.withValue(callbacks) {
                     try await configure()
                 }
-                guard setup.configuration.mode == mode else {
+                guard setup.configuration.mode == mode,
+                    (setup.atomicGroupExecutor == nil) == (setup.atomicOutcomeLookup == nil)
+                else {
                     return conflict(documentURL: key, lease: lease, cause: .invalidInput)
                 }
                 guard existing.matches(configuration: setup.configuration, operations: setup.operations, lease: lease)

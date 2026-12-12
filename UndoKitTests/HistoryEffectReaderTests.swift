@@ -43,4 +43,39 @@ extension HistoryApplicationSessionTests {
         let deliveries = await host.delivered()
         XCTAssertEqual(deliveries, [3, -3, 3])
     }
+
+    func testUndoExposingOlderFamilyRechecksTheNewHead() async throws {
+        let directory = try sessionTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owners = HistorySessions()
+        let lease = SessionTestLease()
+        let host = SessionTestHost()
+        let old = try sessionTestOperation(host, family: "old")
+        let current = try sessionTestOperation(host, family: "current")
+        let config = applicationConfig(directory)
+        let both = [old.erased, current.erased]
+        let initial = await owners.open(configuration: config, lease: lease, operations: both)
+        let first = try initial.commands(for: old)
+        let second = try initial.commands(for: current)
+        assertAccepted(await first.submit(3))
+        assertAccepted(await second.submit(4))
+        await initial.close()
+        let existing = applicationConfig(
+            directory, scope: config.scope, working: config.workingIdentity, mode: .existing)
+        let limited = await owners.open(configuration: existing, lease: lease, operations: [current.erased])
+        assertAccepted(await limited.undo())
+        XCTAssertFalse(limited.status.canUndo)
+        XCTAssertTrue(limited.status.canRedo)
+        guard case .unexecuted(let failure) = await limited.undo() else {
+            XCTFail("Missing reader must prevent delivery")
+            return
+        }
+        XCTAssertEqual(failure.cause, .compatibility)
+        await limited.close()
+        let restored = await owners.open(configuration: existing, lease: lease, operations: both)
+        assertAccepted(await restored.undo())
+        let deliveries = await host.delivered()
+        XCTAssertEqual(deliveries, [3, 4, -4, -3])
+        await restored.close()
+    }
 }

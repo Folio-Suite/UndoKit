@@ -198,11 +198,17 @@ separately sum the Redo bytes. Each total must fit `maxPayloadBytes`.
 Include codec envelope overhead. A receipt outside these bounds suspends
 finalization. Keep the receipt and reopen with sufficient limits before
 reconciling. Existing groups are never split to fit a smaller budget.
+A beta group can exceed the 64 MiB Command ceiling in one direction.
+Its History remains intact, but that direction stays unavailable even at
+the maximum setting. Preserve the original and use host reconstruction
+when the necessary material is available.
 
 When reopening typed sessions, register the readers for both available
 directions. UndoKit checks the family, version, codec identifier and
 configuration of the next retained Undo and Redo groups. It does not run
-host decoders or scan the entire stack. For mixed groups the host owns
+host decoders or scan the entire stack. When an edit or reconciliation
+exposes an older group, an incompatible reader disables that direction.
+An explicit attempt returns an unexecuted compatibility failure. For mixed groups the host owns
 decoding through the paired atomic callbacks. Keep readers for deeper
 groups, drafts and pending outcomes. Use distinct family identifiers for
 incompatible encodings and ensure only the authoritative handler answers

@@ -106,6 +106,9 @@ extension HistoryTransactionCoordinator {
         do {
             let groupID = try target.uuid(target.commandID)
             let members = try inverseMembers(for: target, kind: kind)
+            guard effectReader?(members) != false else {
+                return .failure(HistoryFailure(.compatibility, stage: .admission, disposition: .usable))
+            }
             let commandID = UUID()
             let fingerprint = Data("\(kind.rawValue):\(groupID.uuidString):\(commandID.uuidString)".utf8)
             let command = HistoryCommand(id: commandID, fingerprint: fingerprint, members: members)

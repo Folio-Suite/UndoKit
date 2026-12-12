@@ -46,6 +46,11 @@ import XCTest
 
     func deliver(_ delivery: HistoryDelivery) async -> HistoryHostOutcome {
         deliveries += 1
+        if deliveries == 1 {
+            return .accepted(delivery.members.map {
+                HistoryEffect(memberID: $0.id, undo: $0.payload, redo: $0.payload)
+            })
+        }
         return .failure(failure)
     }
 
@@ -63,6 +68,11 @@ extension HistoryFailureTests {
         let engine = try await HistoryEngine.open(
             at: url, scope: scope, workingIdentity: working, mode: .create, host: host)
         let input = HistoryPayload(family: "test", data: Data([1]))
+        let seed = HistoryCommand(fingerprint: Data([88]), payload: input)
+        guard case .accepted = await engine.submit(seed) else {
+            XCTFail("Expected an eligible Undo Group")
+            return
+        }
         let display = HistoryPayload(family: "title", data: Data(repeating: 42, count: 4096))
         let commands = (0..<8).map { HistoryCommand(fingerprint: Data([$0]), payload: input, presentation: display) }
         for command in commands {
@@ -82,8 +92,8 @@ extension HistoryFailureTests {
             }
             XCTAssertEqual(failure.cause, .identityConflict)
         }
-        XCTAssertEqual(host.deliveries, commands.count)
-        XCTAssertFalse(reopened.snapshot.canUndo)
+        XCTAssertEqual(host.deliveries, commands.count + 1)
+        XCTAssertTrue(reopened.snapshot.canUndo)
         try await reopened.close()
     }
 }

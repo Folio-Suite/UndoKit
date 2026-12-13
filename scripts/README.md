@@ -49,6 +49,7 @@ with `ruby scripts/<path>`.
 | --- | --- |
 | Maintenance diagnostics and symbol comparisons | `maintenance/check-fixtures.rb`, `consumer/public-api-inventory-test.rb` |
 | Issue templates, labels and release planning | `maintenance/intake_test.rb` |
+| [Maintenance branch bootstrap](../docs/maintenance/bootstrap.md) | `maintenance/bootstrap_test.rb` |
 | [Repository settings](../docs/maintenance/repository-settings.md) | `repository/settings_test.rb` |
 | [Candidate preparation](../docs/maintenance/candidate-preparation.md) | `release/preflight_test.rb`, `release/prepare_test.rb` |
 | Release line transitions and CI selection | `maintenance/release-lines_test.rb`, `maintenance/ci-changes-fixtures.rb` |

@@ -7,7 +7,6 @@
       "state": "supported",
       "targetVersion": "1.0.1",
       "startCommit": "e77cb0969bf62cac0e577af2b0f3a1b15a92c132",
-      "pendingBranchCreation": true,
       "publishedVersion": "1.0.0",
       "publishedBuild": "5"
     },

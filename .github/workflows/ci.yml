@@ -170,6 +170,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify producer toolchain
         run: ruby scripts/check-toolchain.rb
       - name: Verify the public API comparison
@@ -180,6 +181,7 @@ jobs:
         run: ruby scripts/maintenance/check-fixtures.rb
       - name: Check maintenance policy and CI decisions
         run: |
+          ruby scripts/maintenance/bootstrap_test.rb
           ruby scripts/maintenance/release-lines_test.rb
           ruby scripts/maintenance/intake_test.rb
           ruby scripts/repository/settings_test.rb

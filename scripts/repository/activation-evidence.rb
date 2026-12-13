@@ -1,0 +1,107 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+module RepositorySettings
+  class ActivationEvidence
+    def initialize(api, repository_id)
+      @api = api
+      @repository_id = repository_id
+    end
+
+    def branch_rules(run_ids, branches, check)
+      context = check.fetch('context')
+      evidence = run_ids.map { |id| passing_run(id, check) }
+      covered = evidence.flat_map { |run| run.fetch('branches') }.uniq
+      blockers = if (branches - covered).empty?
+                   []
+                 else
+                   ["Supply passing #{context} PR runs for #{branches.join(' and ')} before activating branch rules."]
+                 end
+      [evidence, blockers]
+    end
+
+    def immutable_releases(path)
+      unless path
+        return [[], ['Supply the verified five-asset draft rehearsal before enabling immutable releases.']]
+      end
+
+      contents = File.binread(path)
+      report = JSON.parse(contents)
+      version = report.fetch('version')
+      build = report.fetch('buildNumber')
+      unless report.fetch('schemaVersion') == 1 && report.fetch('repository') == REPOSITORY &&
+             report.fetch('draftVerification') == 'passed' && report.fetch('publicationSimulated') == true &&
+             ReleaseLines::VERSION === version && ReleaseLines::BUILD === build
+        raise Error, 'The rehearsal must record successful draft verification and simulated publication for UndoKit.'
+      end
+
+      archive = "UndoKit-#{version}-build#{build}.xcframework.zip"
+      manifest_name = "UndoKit-#{version}-manifest.json"
+      assets = report.fetch('assets')
+      expected = [archive, 'SHA256SUMS', manifest_name, "UndoKit-#{version}-qualification.json",
+                  "UndoKit-#{version}-documentation.tar.gz"]
+      unless assets.is_a?(Hash) && assets.keys.sort == expected.sort
+        raise Error, 'The draft rehearsal must identify exactly the five expected UndoKit release assets.'
+      end
+
+      directory = File.dirname(path)
+      assets.each do |name, digest|
+        asset = File.join(directory, name)
+        unless digest.is_a?(String) && /\A[0-9a-f]{64}\z/.match?(digest) && File.file?(asset) &&
+               !File.symlink?(asset) && File.size(asset).positive? && Digest::SHA256.file(asset).hexdigest == digest
+          raise Error, "Draft rehearsal asset changed or is missing: #{name}"
+        end
+      end
+      manifest = JSON.parse(File.read(File.join(directory, manifest_name)))
+      unless File.read(File.join(directory, 'SHA256SUMS')) == "#{assets.fetch(archive)}  #{archive}\n" &&
+             manifest.values_at('releaseVersion', 'frameworkBuildNumber', 'archivePath', 'archiveSHA256') ==
+               [version, build, archive, assets.fetch(archive)]
+        raise Error, 'The draft rehearsal manifest or checksum sidecar does not identify the framework archive.'
+      end
+
+      [[report.merge('reportSHA256' => Digest::SHA256.hexdigest(contents))], []]
+    end
+
+    private
+
+    def passing_run(id, check)
+      unless id.is_a?(Integer) && id.positive?
+        raise Error, 'Use positive GitHub Actions run IDs for branch activation evidence.'
+      end
+
+      endpoint = "#{REPO_PATH}/actions/runs/#{id}"
+      run = @api.read(endpoint)
+      unless run.fetch('id') == id && run.dig('repository', 'id') == @repository_id &&
+             run.fetch('path').partition('@').first == '.github/workflows/ci.yml' && run.fetch('event') == 'pull_request' &&
+             run.fetch('status') == 'completed' && run.fetch('conclusion') == 'success'
+        raise Error, "CI run #{id} must be a successful UndoKit CI pull request workflow run."
+      end
+
+      attempt = run.fetch('run_attempt')
+      raise Error, "Cannot verify the attempt for CI run #{id}." unless attempt.is_a?(Integer) && attempt.positive?
+
+      jobs = @api.list("#{endpoint}/attempts/#{attempt}/jobs?per_page=100", field: 'jobs')
+      aggregate = jobs.select { |job| job.fetch('name') == check.fetch('context') }
+      job = aggregate.first
+      unless aggregate.length == 1 && job.fetch('status') == 'completed' && job.fetch('conclusion') == 'success'
+        raise Error, "CI run #{id} must contain one successful #{check.fetch('context')} job."
+      end
+
+      check_path = job.fetch('check_run_url')[%r{\Ahttps://api\.github\.com/(#{REPO_PATH}/check-runs/[1-9]\d*)\z}, 1]
+      raise Error, "Cannot verify the check run for CI run #{id}." unless check_path
+
+      result = @api.read(check_path)
+      unless result.fetch('name') == check.fetch('context') && result.dig('app', 'id') == check.fetch('integration_id') &&
+             result.dig('app', 'slug') == 'github-actions' && result.fetch('status') == 'completed' &&
+             result.fetch('conclusion') == 'success'
+        raise Error, "CI run #{id} must report the required check from the GitHub Actions app."
+      end
+
+      branches = run.fetch('pull_requests').map { |pr| pr.dig('base', 'ref') if pr.dig('base', 'repo', 'id') == @repository_id }
+      {
+        'runID' => id, 'runAttempt' => attempt, 'headSHA' => run.fetch('head_sha'),
+        'checkRunURL' => job.fetch('check_run_url'), 'branches' => branches.compact.uniq.sort
+      }
+    end
+  end
+end

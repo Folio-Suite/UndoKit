@@ -160,6 +160,25 @@ class RepositorySettingsTest < Minitest::Test
     assert_empty mutations
   end
 
+  def test_updated_pr_cannot_reuse_a_successful_run_from_its_previous_head
+    arguments = %w[--activate branch-rules --ci-run 101 --ci-run 102]
+    edit_state { |state| state['pr_head'] = 'b' * 40 }
+    refute_empty preview(*arguments).fetch('blockers')
+    assert_empty mutations
+  end
+
+  def test_activation_rejects_a_stale_gate_job_or_check
+    %w[job_head check_head job_attempt job_run].each do |key|
+      edit_state do |state|
+        state['stale'] = {key => key.end_with?('head') ? 'b' * 40 : 3}
+      end
+      _, error, status = cli('preview', '--activate', 'branch-rules', '--ci-run', '101', '--ci-run', '102')
+      refute status.success?, key
+      assert_match(/CI run 101/, error)
+      assert_empty mutations
+    end
+  end
+
   def test_after_merge_only_one_exact_pr_can_recover_a_missing_run_association
     arguments = %w[--activate branch-rules --ci-run 101 --ci-run 102]
     pr = { 'number' => 42, 'merged_at' => '2026-12-13T05:16:23Z',
@@ -471,7 +490,9 @@ class RepositorySettingsTest < Minitest::Test
       when %r{\Arepos/Folio-Suite/UndoKit/actions/runs/(10[12])\z}
         run = Regexp.last_match(1).to_i
         branch = run == 101 ? 'main' : 'maintenance/1.0'
-        prs = [{ 'number' => 42, 'base' => { 'ref' => branch, 'repo' => { 'id' => 123 } } }]
+        prs = [{ 'number' => 42, 'base' => { 'ref' => branch, 'repo' => { 'id' => 123 } },
+                 'head' => { 'ref' => 'codex/topic', 'repo' => { 'id' => 123 },
+                             'sha' => state.fetch('pr_head', 'a' * 40) } }]
         prs = [] if run == 101 && state.key?('commit_prs')
         { 'id' => run, 'repository' => { 'id' => 123 }, 'path' => '.github/workflows/ci.yml@refs/pull/42/merge',
           'event' => 'pull_request', 'status' => 'completed', 'conclusion' => 'success', 'run_attempt' => 1,
@@ -481,11 +502,15 @@ class RepositorySettingsTest < Minitest::Test
         [state.fetch('commit_prs')]
       when %r{\Arepos/Folio-Suite/UndoKit/actions/runs/(10[12])/attempts/1/jobs\?per_page=100\z}
         run = Regexp.last_match(1).to_i
+        stale = state.fetch('stale', {})
         [{ 'jobs' => [{ 'name' => 'Early job', 'status' => 'completed', 'conclusion' => 'success' }] },
          { 'jobs' => [{ 'name' => 'UndoKit CI', 'status' => 'completed', 'conclusion' => 'success',
+                        'run_id' => stale.fetch('job_run', run), 'run_attempt' => stale.fetch('job_attempt', 1),
+                        'head_sha' => stale.fetch('job_head', 'a' * 40),
                         'check_run_url' => "https://api.github.com/repos/Folio-Suite/UndoKit/check-runs/#{run + 200}" }] }]
       when %r{\Arepos/Folio-Suite/UndoKit/check-runs/30[12]\z}
         { 'name' => 'UndoKit CI', 'app' => { 'id' => 15368, 'slug' => 'github-actions' },
+          'head_sha' => state.fetch('stale', {}).fetch('check_head', 'a' * 40),
           'status' => 'completed', 'conclusion' => 'success' }
       else
         abort "unexpected endpoint #{endpoint}"

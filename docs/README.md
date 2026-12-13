@@ -41,10 +41,12 @@ to checks.
 | Keep one runtime across the app and its frameworks | [Swift package](../Package.swift) · [Binary distribution](binary-distribution.md) | [Package](adr/0004-independent-source-package.md) · [Platforms](adr/0005-preview-source-and-project-platforms.md) |
 | Settle drafts and choose a manager | [Editing](native-editing-session-contract.md) · [Routing](native-routing-contract.md) | [Live Undo](adr/0006-uikit-live-and-durable-undo.md) · [Shared coordination](adr/0007-shared-native-history-coordination.md) |
 | Open, copy and migrate history | [Store lifecycle](store-lifecycle-contract.md) · [Persistence implementation](../UndoKitPersistence/) | [Private Core Data model](adr/0009-private-persistence.md) |
+| Choose local and hosted checks | [PR and candidate checks](testing.md#ci-decisions) · [Workflow](../.github/workflows/ci.yml) | [Release-focused CI](adr/0011-release-focused-ci.md) |
 
 ## Qualify a release
 
-1. Follow [release preparation](release-preparation.md) to select a passing commit,
+1. Follow [release preparation](release-preparation.md) to verify the
+   [candidate dispatch](testing.md#full-candidate-check) for the exact commit,
    check the [signing identity](signing-identity.md), assemble the framework and
    [stage matching DocC](documentation-site.md).
 2. Apply the [qualification policy](release-qualification.md). Separate

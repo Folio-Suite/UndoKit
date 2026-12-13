@@ -5,6 +5,12 @@ SPDX-License-Identifier: MIT
 
 # Preparing and publishing an UndoKit release
 
+Use this branch for the exact 1.0 source. Run release tooling from a
+separate checkout of [reviewed main](https://github.com/Folio-Suite/UndoKit/blob/main/docs/release-preparation.md).
+Follow its current procedure for preparation, verification and publication.
+Retain the selected maintenance SHA and full [candidate dispatch](testing.md#full-candidate-check)
+run and attempt with the evidence.
+
 Use this procedure for stable releases and maintenance patches under the
 [support policy](support.md). Preparation produces a fixed candidate for
 qualification. Publication starts after explicit maintainer approval of that
@@ -333,32 +339,28 @@ Verify upgrades on copies of the original `0.2.0` histories and verify that a
 refused upgrade leaves originals intact. Keep the qualification and approval
 records alongside the immutable candidate manifest.
 
-Obtain explicit maintainer approval binding the source, candidate ID, ZIP and
-manifest hashes and matching documentation to the qualification record. Stop if
-verification fails or a mandatory result remains open. Preserve evidence and
-resolve the failure before returning for approval. Any changed source, artifact
-or documentation input needs a new candidate, affected checks and fresh approval.
+Before requesting approval, [freeze all five release assets](documentation-site.md#freeze-the-five-release-assets).
+Obtain explicit maintainer approval binding the source, candidate ID, five
+filenames and hashes, accepted limitations and intended Latest designation.
+Stop on a missing result or changed evidence. Repeat the affected checks
+and obtain fresh approval for a changed candidate.
 
 ## Publish the approved candidate
 
-1. Refresh the published identity inventory and reverify the approved candidate
-   and hashes. For 1.0, record publication in [R2](https://github.com/Folio-Suite/UndoKit/issues/93).
-   Create the annotated tag at the approved commit and publish the matching
-   GitHub release as a stable release (clear the prerelease designation). Keep
-   the maintainer's signed-commit practice.
-2. Publish the tagged source and examples, exact signed ZIP, `SHA256SUMS`,
-   qualification record and reviewed notes. Publish the original `manifest.json`
-   bytes under `UndoKit-<version>-manifest.json`. The published tag, version,
-   build and artifact bytes are immutable.
-3. Run `Versioned documentation` (`documentation.yml`) with `operation` set to
-   `publish-asset`, the version and the approved staging `candidate_run_id`.
-   It downloads the matching manifest and validates the original DocC artifact
-   before uploading `UndoKit-<version>-documentation.tar.gz`. This operation
-   needs the original Actions transport, which expires after 90 days. If it
-   has expired, use the [release asset packager](../scripts/documentation/release-asset.rb)
-   with the retained artifact and publicly downloaded manifest and upload the
-   verified archive under the same name as part of the approved publication.
-   See [permanent DocC assets](documentation-site.md#publish-a-permanent-release-asset).
+Immediately before publication, recheck the approved evidence, candidate CI,
+published inventory and [forward-port obligations](https://github.com/Folio-Suite/UndoKit/blob/main/docs/maintenance/forward-port-audit.md)
+using the reviewed tools on `main`. Stop for review on any material change.
+
+1. Refresh the published identity inventory and reverify the approved candidate.
+   [Check the frozen files](https://github.com/Folio-Suite/UndoKit/blob/main/docs/documentation-site.md#verify-a-retained-package)
+   against the inventory digest recorded at approval.
+2. Prepare the GitHub draft with the reviewed notes and exactly the five files
+   in `assets/`. Compare the names and downloaded SHA-256 digests with the
+   approved inventory while the release is still a draft. Stop on any mismatch.
+3. Verify the signed annotated tag at the approved commit and the intended
+   Latest designation before publishing the complete draft. Preserve the
+   published tag and all five assets. The [1.0.0 publication](https://github.com/Folio-Suite/UndoKit/issues/93)
+   is a historical example of the asset names.
 4. Hand the producer archive and release manifest digests to the
    [Folio Suite website maintainer](https://github.com/Folio-Suite/www-folio/blob/main/docs/documentation.md).
    In `www-folio`, run **Package documentation release** with the version and
@@ -387,9 +389,9 @@ failures are resolved.
 
 If a publication step fails, stop subsequent steps and record the error, run ID
 and what is already public. Keep the previous verified documentation and latest
-entry in place. A missing asset or interrupted deployment can be retried with
-the same approved inputs after checking the public tag and any assets already
-present. Treat a duplicate upload as a cue to verify the existing bytes. Escalate
+entry in place. Resume an incomplete draft only after checking all existing
+assets against the approved inventory. Retry a website handoff from the
+verified public archive. Never append an asset to a public release. Escalate
 any public identity mismatch or defective release to the maintainer. With maintainer
 approval, publish a withdrawal notice in the affected GitHub release notes
 or a pinned advisory if the notes are locked. Identify the affected version,

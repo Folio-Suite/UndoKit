@@ -79,8 +79,11 @@ Simulator checks use CoreSimulator’s runtime match for the selected Xcode and
 an available device from that runtime. If the matched image is missing, the
 runner uses an installed iOS runtime from CoreSimulator’s inventory. Each launch uses isolated stores and
 reports. A check that boots a simulator restores it to shutdown afterward.
-CI repeats both configurations with the bounded 100-group scale test enabled.
-Set `UNDOKIT_SCALE_SMOKE=1` when running locally to include that test.
+Full hosted CI runs both package configurations with the bounded 100-group
+scale test enabled. For local package QA, set `UNDOKIT_SCALE_SMOKE=1` on
+both commands to include that test. A routine internal PR can pass its
+hosted checks without compiling Swift. Refresh local evidence after each
+revision and explain any skipped coverage in the PR.
 The [production workloads](docs/production-scale.md) still run separately.
 Debug-only injected failure cases do not exist
 in Release; all ordinary durability and consumer cases run in both. Clean builds
@@ -90,7 +93,11 @@ questions and binary distribution acceptance remain separate release gates;
 see [the qualification policy](docs/release-qualification.md).
 
 Scale other checks to the change. For documentation and templates, check local
-links, copyright and license notices, and repository-specific references.
+links, copyright and license notices with `ruby scripts/maintenance/check.rb --prose`.
+Use the [local preview](scripts/README.md#preview-ci-selection) to plan
+DocC and executable guide checks. For maintenance fixes, also run the
+[patch consumer comparison](docs/maintenance/api-baseline/README.md)
+from reviewed `main` in Debug and Release.
 Persistence and recovery changes require meaningful preservation and failure
 recovery checks; report limitations in runtime or consumer validation explicitly.
 

@@ -175,10 +175,13 @@ def lint_check
 end
 
 def markdown_paths(tracked_only: OPTIONS[:prose])
-  return tracked_or_present_paths('**/*.md') unless tracked_only && File.exist?(File.join(ROOT, '.git'))
+  return tracked_or_present_paths('**/*.md') unless File.exist?(File.join(ROOT, '.git'))
 
-  files, status = Open3.capture2('git', '-C', ROOT, 'ls-files', '-z', '--', '*.md')
-  raise 'Unable to enumerate tracked Markdown' unless status.success?
+  # Full local checks include new guides but exclude ignored scratch files
+  # from other branches. Tracked guides always count, even under ignored paths.
+  flags = tracked_only ? [] : %w[--others --exclude-standard]
+  files, status = Open3.capture2('git', '-C', ROOT, 'ls-files', '--cached', *flags, '-z', '--', '*.md')
+  raise 'Unable to enumerate Markdown' unless status.success?
 
   files.split("\0").map { |path| File.join(ROOT, path) }
 end

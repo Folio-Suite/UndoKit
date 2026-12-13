@@ -40,6 +40,8 @@ xcuserdata/
 # Dependency build products; keep manifests, pins, shared .swiftpm configuration,
 # and intentionally vendored sources or binary frameworks trackable.
 .build/
+# Xcode regenerates this self-referencing workspace when opening the root package.
+/.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
 **/Carthage/Build/
 
 # Distribution output and root-level packages.

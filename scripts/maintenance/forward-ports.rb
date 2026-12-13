@@ -17,6 +17,7 @@ class ForwardPorts
   end
 
   def initialize(options)
+    @candidate = options['candidate']
     @root = options.fetch('root')
     @base = options.fetch('base')
     @head = options.fetch('head')
@@ -74,7 +75,7 @@ class ForwardPorts
     source = private_fix ? opaque(data['issue']) : issue(data['issue'])
     ports = data.fetch('forward_ports')
     unless ports.is_a?(Array) && ports.all? { |port| port.is_a?(Hash) && port['required_by'].is_a?(String) } &&
-           ports.map { |port| port['required_by'] }.sort == deadlines.sort
+           valid_destinations?(ports.map { |port| port['required_by'] })
       raise Invalid, "Track exactly one destination per version: #{deadlines.join(', ')}"
     end
     references = [source] + ports.map { |port| port['issue'] }.compact
@@ -121,6 +122,19 @@ class ForwardPorts
     raise Invalid, "Supply #{key}" unless value.is_a?(String) && !value.strip.empty?
   end
 
+  def valid_destinations?(versions)
+    return versions.sort == deadlines.sort unless @candidate
+
+    # Recheck committed obligations without imposing later branch cuts on old records.
+    return false unless versions.all? { |version| ReleaseLines::VERSION === version }
+
+    lines = versions.map { |version| ReleaseLines.version_line(version) }
+    source = ReleaseLines.version_key(@source['line'])
+    !lines.empty? && lines.uniq == lines && lines.all? do |line|
+      @lines.lines.key?(line) && (ReleaseLines.version_key(line) <=> source).positive?
+    end
+  end
+
   def deadlines
     source = ReleaseLines.version_key(@source['line'])
     @lines.lines.values.select do |entry|
@@ -164,6 +178,7 @@ end
 begin
   options = {}
   parser = OptionParser.new do |cli|
+    cli.on('--candidate', 'Recheck a previously merged candidate using its recorded deadlines') { options['candidate'] = true }
     %w[root base head branch lines].each do |name|
       cli.on("--#{name} VALUE") { |value| options[name] = value }
     end

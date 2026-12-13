@@ -149,15 +149,17 @@ jobs:
         run: |
           trusted="$RUNNER_TEMP/trusted"
           lines="$trusted/.github/repository/release-lines.json"
+          args=()
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             BASE=$(git merge-base "$BASE" "$HEAD_SHA")
           elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             BASE=$(git rev-parse "$HEAD_SHA^1")
+            args=(--candidate)
           elif [[ "$BASE" =~ ^0+$ ]]; then
             BASE=$(jq -er --arg branch "$CI_BRANCH" '.lines[] | select(.branch==$branch).startCommit' "$lines")
           fi
           ruby "$trusted/scripts/maintenance/forward-ports.rb" --root "$GITHUB_WORKSPACE" \
-            --base "$BASE" --head "$HEAD_SHA" --branch "$CI_BRANCH" --lines "$lines"
+            --base "$BASE" --head "$HEAD_SHA" --branch "$CI_BRANCH" --lines "$lines" "${args[@]}"
 
   maintenance:
     needs: classify
@@ -236,6 +238,7 @@ jobs:
           CONFIGURATION: ${{ matrix.configuration }}
         run: |
           trusted="$RUNNER_TEMP/trusted"
+          ruby "$trusted/scripts/check-toolchain.rb"
           ruby "$trusted/scripts/consumer/check-patch.rb" --root "$GITHUB_WORKSPACE" --branch "$CI_BRANCH" \
             --lines "$trusted/.github/repository/release-lines.json" --configuration "$CONFIGURATION"
       - name: Verify producer toolchain
@@ -286,14 +289,17 @@ jobs:
           POLICY: ${{ needs.classify.outputs.policy }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          # Bootstrap the first gate PR before the script exists on main.
-          if [[ "$POLICY" != 8c33c07ba38ae045b9e060edbbd5f33992d55018 ]]; then
-            test -n "$POLICY"
-            git show "$POLICY:scripts/maintenance/ci-gate.rb" > "$RUNNER_TEMP/gate.rb"
-            ruby "$RUNNER_TEMP/gate.rb"
-          else
+          # Even a failed classifier must produce a complete dependency report.
+          policy=${POLICY:-$(git rev-parse refs/remotes/origin/main)}
+          # Only the bootstrap revision predates the trusted gate.
+          if [[ "$policy" == 8c33c07ba38ae045b9e060edbbd5f33992d55018 ]]; then
+            echo 'dc32eac7513430471da89dfbf8bd0f625d9a574302978bad1186b0f240baaa3c  scripts/maintenance/ci-gate.rb' | sha256sum -c -
             ruby scripts/maintenance/ci-gate.rb
+          else
+            git show "$policy:scripts/maintenance/ci-gate.rb" > "$RUNNER_TEMP/gate.rb"
+            ruby "$RUNNER_TEMP/gate.rb"
           fi
+          test -n "$POLICY"
       - name: Record completed job times
         if: always()
         continue-on-error: true

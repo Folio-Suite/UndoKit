@@ -58,6 +58,11 @@ Supply the candidate repository and full commit IDs. For PRs use the merge
 base and head. For ordinary pushes use the before and after commits.
 Authenticate the GitHub CLI with read access to issues.
 
+Only manual candidate runs use `--candidate` on an already merged tip.
+They check its recorded destinations and links without adding deadlines
+from later branch cuts. PRs and pushes require every current destination.
+Check the complete history and later obligations during release preparation.
+
 ```sh
 ruby scripts/maintenance/forward-ports.rb --root "$CANDIDATE" \
   --base "$BASE" --head "$HEAD_SHA" --branch maintenance/1.0 \

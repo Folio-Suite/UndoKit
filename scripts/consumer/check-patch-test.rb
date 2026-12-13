@@ -30,9 +30,15 @@ class PatchConsumerTest < Minitest::Test
     git("add", ".")
     git("commit", "-qm", "Release")
     git("tag", "-a", "1.0.0", "-m", "Release")
-    File.write(@lines, JSON.generate("schemaVersion" => 1, "lines" => [
-      {"line" => "1.0", "branch" => "maintenance/1.0", "publishedVersion" => "1.0.0", "state" => "supported"}
-    ]))
+    @supported = {"line" => "1.0", "branch" => "maintenance/1.0", "publishedVersion" => "1.0.0",
+                  "state" => "supported", "startCommit" => git("rev-parse", "HEAD"),
+                  "publishedBuild" => "5", "targetVersion" => "1.0.1"}
+    @development = {"line" => "1.1", "branch" => "main", "state" => "development", "targetVersion" => "1.1.0"}
+    registry(@supported, @development)
+  end
+
+  def registry(*entries)
+    File.write(@lines, JSON.generate("schemaVersion" => 1, "lines" => entries))
   end
 
   def teardown
@@ -52,6 +58,8 @@ class PatchConsumerTest < Minitest::Test
   def write_trusted_runner
     trusted = File.join(@directory, "trusted", "scripts")
     FileUtils.mkdir_p(File.join(trusted, "consumer"))
+    FileUtils.mkdir_p(File.join(trusted, "maintenance"))
+    FileUtils.cp(File.join(__dir__, "../maintenance/release-lines.rb"), File.join(trusted, "maintenance"))
     %w[check-patch.rb public-api-inventory.rb].each do |file|
       FileUtils.cp(File.join(__dir__, file), File.join(trusted, "consumer"))
     end
@@ -86,10 +94,10 @@ class PatchConsumerTest < Minitest::Test
   end
 
   def test_qualifying_minor_uses_its_own_review
-    File.write(@lines, JSON.generate("schemaVersion" => 1, "lines" => [
-      {"line" => "1.0", "branch" => "maintenance/1.0", "state" => "qualifying", "targetVersion" => "1.0.0"}
-    ]))
-    output, status = check
+    cut = @development.merge("branch" => "maintenance/1.1", "state" => "qualifying",
+                             "startCommit" => @supported.fetch("startCommit"))
+    registry(@supported, cut, @development.merge("line" => "1.2", "targetVersion" => "1.2.0"))
+    output, status = check(branch: "maintenance/1.1")
     assert status.success?, output
     assert_includes output, "minor review"
   end
@@ -125,16 +133,17 @@ class PatchConsumerTest < Minitest::Test
   end
 
   def test_unknown_line_or_wrong_release_cannot_select_a_minor_review
-    File.write(@lines, JSON.generate("schemaVersion" => 1, "lines" => []))
-    output, status = check
+    output, status = check(branch: "maintenance/2.0")
     refute status.success?
     assert_includes output, "one reviewed release line"
-    File.write(@lines, JSON.generate("schemaVersion" => 1, "lines" => [
-      {"line" => "1.0", "branch" => "maintenance/1.0", "publishedVersion" => "1.1.0", "state" => "supported"}
-    ]))
+    registry(@supported.merge("publishedVersion" => "1.1.0"), @development)
     output, status = check
     refute status.success?
-    assert_includes output, "No same-line published release"
+    assert_includes output, "publishedVersion"
+    registry(@supported, @development, @development)
+    output, status = check
+    refute status.success?
+    assert_includes output, "Duplicate line"
   end
 
   private
@@ -149,8 +158,8 @@ class PatchConsumerTest < Minitest::Test
     output.strip
   end
 
-  def check(config: "Debug")
+  def check(config: "Debug", branch: "maintenance/1.0")
     Open3.capture2e(RbConfig.ruby, @runner, "--root", @repo,
-                    "--branch", "maintenance/1.0", "--lines", @lines, "--configuration", config)
+                    "--branch", branch, "--lines", @lines, "--configuration", config)
   end
 end

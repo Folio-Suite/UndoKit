@@ -7,6 +7,7 @@ require "optparse"
 require "rbconfig"
 require "tmpdir"
 require_relative "public-api-inventory"
+require_relative "../maintenance/release-lines"
 
 root = branch = lines = configuration = nil
 parser = OptionParser.new do |options|
@@ -19,26 +20,23 @@ end
 parser.parse!
 abort parser.to_s unless root && branch && lines && configuration && ARGV.empty?
 
-registry = JSON.parse(File.read(lines))
-abort "Use a reviewed release-lines schemaVersion 1" unless registry["schemaVersion"] == 1
-matches = registry.fetch("lines").select { |item| item.fetch("branch") == branch }
-abort "Expected one reviewed release line for #{branch}" unless matches.size == 1
-entry = matches.first
-version = entry["publishedVersion"]
-line = entry.fetch("line")
-abort "Invalid maintenance branch #{branch}" unless line.match?(/\A\d+\.\d+\z/) && branch == "maintenance/#{line}"
+begin
+  registry = ReleaseLines::Snapshot.new(JSON.parse(File.read(lines)))
+rescue ReleaseLines::Invalid, JSON::ParserError => error
+  abort "Invalid release registry: #{error.message}"
+end
+entry = registry.lines.values.find { |item| item["branch"] == branch && branch != "main" }
+abort "Expected one reviewed release line for #{branch}" unless entry
 
 runner = File.expand_path("../check-native-consumer.rb", __dir__)
 command = [RbConfig.ruby, runner, "--route", "both", "--platform", "both",
            "--configuration", configuration, "--source-root", root]
-if entry["state"] == "qualifying" && !version && entry["targetVersion"] == "#{line}.0"
+if entry["state"] == "qualifying"
   puts "Verifying #{branch} with the proposed minor inventory"
   exec(*command)
 end
 
-abort "No same-line published release for #{branch}" unless %w[supported inactive].include?(entry["state"]) &&
-  version && version.match?(/\A\d+\.\d+\.\d+\z/) && version.rpartition(".").first == line
-
+version = entry.fetch("publishedVersion")
 git = ["git", "--no-replace-objects", "-C", root]
 tag = "refs/tags/#{version}"
 type, status = Open3.capture2e(*git, "cat-file", "-t", tag)

@@ -84,6 +84,7 @@ class ForwardPortsTest < Minitest::Test
     @lines['lines'] << { 'line' => '1.2', 'branch' => 'main', 'state' => 'development', 'targetVersion' => '1.2.0' }
     write(PATH, JSON.generate(@record))
     check(1, /1\.2\.0/)
+    check(0, /1\.1\.0.*130/, '--candidate')
     newer = @record['forward_ports'].first.merge('required_by' => '1.2.0')
     @record['forward_ports'] << newer
     write(PATH, JSON.generate(@record))
@@ -184,11 +185,11 @@ class ForwardPortsTest < Minitest::Test
     git('rev-parse', 'HEAD')
   end
 
-  def check(code, message)
+  def check(code, message, *flags)
     write('lines.json', JSON.generate(@lines))
     write('.git/info/exclude', "lines.json\ngh\n")
     env = { 'PATH' => "#{@root}:#{ENV.fetch('PATH')}", 'GH_TOKEN' => 'test' }
-    out, status = Open3.capture2e(env, RbConfig.ruby, CLI, '--root', @root, '--base', @base,
+    out, status = Open3.capture2e(env, RbConfig.ruby, CLI, *flags, '--root', @root, '--base', @base,
                                  '--head', commit, '--branch', 'maintenance/1.0',
                                  '--lines', File.join(@root, 'lines.json'))
     assert_equal code, status.exitstatus, out

@@ -74,6 +74,25 @@ class WorkflowTest < Minitest::Test
     end
   end
 
+  def test_classification_failure_still_reports_all_dependencies
+    plan('pull_request') do |env, _|
+      dir = env.fetch('RUNNER_TEMP')
+      FileUtils.cp(File.join(__dir__, 'ci-gate.rb'), File.join(dir, 'scripts/maintenance/ci-gate.rb'))
+      git(dir, 'add', '.')
+      git(dir, 'commit', '-qm', 'trusted gate')
+      git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+      File.write(File.join(dir, 'scripts/maintenance/ci-gate.rb'), 'exit 0')
+      gate = WORKFLOW.fetch('jobs').fetch('gate')
+      command = gate.fetch('steps').find { |step| step.dig('env', 'NEEDS_JSON') }.fetch('run')
+      env.merge!('EXPECTED_SHA' => git(dir, 'rev-parse', 'HEAD'), 'POLICY' => '',
+                 'NEEDS_JSON' => '{"classify":{"result":"failure","outputs":{}}}',
+                 'GITHUB_STEP_SUMMARY' => File.join(dir, 'summary'))
+      output, status = Open3.capture2e(env, 'bash', '-eo', 'pipefail', '-c', command, chdir: dir)
+      refute status.success?, output
+      gate.fetch('needs').each { |name| assert_includes output, "- #{name} " }
+    end
+  end
+
   def test_completed_job_minutes_exclude_waiting_and_count_parallel_jobs
     script = WORKFLOW.fetch('jobs').fetch('gate').fetch('steps').last.fetch('run')
     Dir.mktmpdir do |dir|

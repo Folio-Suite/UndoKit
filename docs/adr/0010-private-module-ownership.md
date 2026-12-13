@@ -31,6 +31,8 @@ Keep writer lock mechanics in persistence, admission in the
 retirement of Command detail in one scoped storage operation. The caller
 saves the receipt, gap and deletion together with its other changes.
 
-Use Swift access control to hide implementation details. Verify permitted
-imports in CI for both SwiftPM and Xcode. Test each rule through the
+Use Swift access control to hide implementation details.
+[Verify permitted imports](https://github.com/Folio-Suite/UndoKit/issues/129)
+for both SwiftPM and Xcode during local review and in full hosted CI
+under [ADR 0011](0011-release-focused-ci.md). Test each rule through the
 interface that promises it, including recovery after failure.

@@ -182,6 +182,7 @@ jobs:
         run: |
           ruby scripts/maintenance/release-lines_test.rb
           ruby scripts/maintenance/intake_test.rb
+          ruby scripts/repository/settings_test.rb
           ruby scripts/maintenance/ci-changes-fixtures.rb
           ruby scripts/maintenance/ci-gate_test.rb
           ruby scripts/maintenance/ci-workflow_test.rb
@@ -201,6 +202,8 @@ jobs:
         run: |
           ruby scripts/xcframework/contract_test.rb
           ruby scripts/release/candidate_test.rb
+          ruby scripts/release/preflight_test.rb
+          ruby scripts/release/prepare_test.rb
 
   package:
     needs: classify

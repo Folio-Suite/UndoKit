@@ -206,6 +206,8 @@ jobs:
           ruby scripts/release/candidate_test.rb
           ruby scripts/release/preflight_test.rb
           ruby scripts/release/prepare_test.rb
+          ruby scripts/release/qualification_test.rb
+          ruby scripts/release/qualification-runners_test.rb
 
   package:
     needs: classify

@@ -4,6 +4,7 @@
 require 'json'
 require 'minitest/autorun'
 require 'yaml'
+require_relative 'milestone-plan'
 
 class IntakeTest < Minitest::Test
   ROOT = File.expand_path('../..', __dir__)
@@ -48,8 +49,16 @@ class IntakeTest < Minitest::Test
       assert_match(/\A\d+\.\d+\.\d+\z/, milestone.fetch('title'))
     end
     targets = repository_config('release-lines').fetch('lines').map { |line| line['targetVersion'] }.compact
-    planned = milestones.select { |milestone| milestone.fetch('state') == 'open' }
+    planned = MilestonePlan.open_targets(config, [])
     assert_equal targets.sort, planned.map { |milestone| milestone.fetch('title') }.sort
+  end
+
+  def test_a_stale_plan_cannot_reopen_a_closed_milestone
+    config = repository_config('milestones')
+    closed = { 'title' => '1.0.0', 'state' => 'closed' }
+    config['milestones'] << closed.merge('state' => 'open')
+    error = assert_raises(ArgumentError) { MilestonePlan.open_targets(config, [closed]) }
+    assert_includes error.message, '1.0.0'
   end
 
   def test_pull_request_template_links_issue_checks_and_maintenance_record

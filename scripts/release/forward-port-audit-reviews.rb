@@ -16,7 +16,7 @@ class ForwardPortAuditReviews
   def initialize(path)
     @directory = File.dirname(File.realpath(path))
     data = json(File.read(path))
-    fields(data, %w[schemaVersion amendments results])
+    ForwardPorts::Record.fields(data, %w[schemaVersion amendments results])
     unless data['schemaVersion'] == 1 && data['amendments'].is_a?(Array) && data['results'].is_a?(Array)
       raise Invalid, 'Use schemaVersion 1 and amendments and results arrays in the review packet.'
     end
@@ -24,11 +24,11 @@ class ForwardPortAuditReviews
     @amendments = {}
     data['amendments'].each do |record|
       validate_record(record, AMENDMENT_FIELDS)
-      validate_issue(record['issue'], record['sourceIssue'].is_a?(String))
+      ForwardPorts::Record.validate_issue(record['issue'], record['sourceIssue'].is_a?(String))
       if record['sourceIssue'].is_a?(String) && !ForwardPorts::Record.opaque?(record['regression'])
         raise Invalid, 'Use an opaque regression reference in a private amendment.'
       end
-      text(record, 'regression', 'reason')
+      ForwardPorts::Record.text(record, 'regression', 'reason')
       index(@amendments, record, SOURCE_FIELDS)
     end
     @results = {}
@@ -50,7 +50,7 @@ class ForwardPortAuditReviews
     result = @results[key]
     return unless result
 
-    text(result, 'regression', 'case', 'mapping')
+    ForwardPorts::Record.text(result, 'regression', 'case', 'mapping')
     unless result['regression'] == (port['regression'] || port['unaffected'])
       raise Invalid, 'Review must map the test or exception to the recorded regression.'
     end
@@ -72,7 +72,7 @@ class ForwardPortAuditReviews
     unless receipt['status'] == expected_status
       raise Invalid, "Evidence status is #{receipt['status'].inspect}. This #{result['kind']} result requires #{expected_status}."
     end
-    text(receipt, 'observation', 'artifact')
+    ForwardPorts::Record.text(receipt, 'observation', 'artifact')
     result.slice(*REVIEW_FIELDS, 'kind', 'case', 'mapping').merge(reference).merge(receipt.slice('observation', 'artifact'))
   rescue SystemCallError, JSON::ParserError, ForwardPorts::Invalid => error
     raise Invalid, "Cannot verify the retained evidence receipt. #{error.message}"
@@ -92,45 +92,24 @@ class ForwardPortAuditReviews
   end
 
   def validate_record(record, keys)
-    fields(record, keys)
+    ForwardPorts::Record.fields(record, keys)
     line, issue, commit, required = record.values_at(*SOURCE_FIELDS)
-    validate_issue(issue, issue.is_a?(String))
+    ForwardPorts::Record.validate_issue(issue, issue.is_a?(String))
     unless ReleaseLines::LINE === line && ReleaseLines::COMMIT === commit && ReleaseLines::VERSION === required
       raise Invalid, 'Identify the reviewed source fix and exact destination version.'
     end
-    text(record, *REVIEW_FIELDS)
+    ForwardPorts::Record.text(record, *REVIEW_FIELDS)
     if record['submittedBy'].strip.casecmp?(record['reviewedBy'].strip)
       raise Invalid, 'Use an independent reviewer for the forwarded regression or amendment.'
     end
-  end
-
-  def validate_issue(issue, private_fix)
-    if private_fix ? ForwardPorts::Record.opaque?(issue) : ForwardPorts::Record.valid_issue?(issue)
-      return
-    end
-
-    raise Invalid, 'Use a positive UndoKit issue or the corresponding private opaque reference.'
   end
 
   def source_key(source)
     source.values_at('line', 'issue', 'commit')
   end
 
-  def fields(record, keys)
-    unless record.is_a?(Hash) && record.keys.sort == keys.sort
-      raise Invalid, "Expected reviewed fields #{keys.join(', ')}."
-    end
-  end
-
-  def text(record, *keys)
-    keys.each do |key|
-      value = record[key]
-      raise Invalid, "Supply #{key} in the reviewed evidence." unless value.is_a?(String) && !value.strip.empty?
-    end
-  end
-
   def read_receipt(reference)
-    fields(reference, %w[path sha256])
+    ForwardPorts::Record.fields(reference, %w[path sha256])
     name = reference['path']
     unless name.is_a?(String) && !name.empty? && !name.start_with?('/') &&
            name.split('/').none? { |component| %w[. ..].include?(component) } &&
@@ -146,7 +125,7 @@ class ForwardPortAuditReviews
       raise Invalid, 'Evidence receipt SHA-256 differs from the reviewed digest.'
     end
     receipt = json(bytes)
-    fields(receipt, %w[schemaVersion candidate obligation status observation artifact])
+    ForwardPorts::Record.fields(receipt, %w[schemaVersion candidate obligation status observation artifact])
     receipt
   end
 end

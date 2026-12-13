@@ -34,10 +34,11 @@ a null `publishedIn` while the fix awaits a patch. It lists each destination
 with its own deadline and issue. When a cut creates another destination for
 pending work, preserve the original deadline and add a reviewed amendment
 for the new one. The audit also checks for omitted intervening destinations.
-If a maintenance patch and a qualification cut diverge, the audit treats the
-first new development line as requiring an independent check unless the
-qualifying cut contains that published patch. This check follows the cut that
-first split the original destination and applies to that next line.
+Each recorded deadline must match the reviewed target or a verified stable
+release on its line. When the last tracked destination enters qualification,
+check its successor independently, even if the branches share the fix.
+An amendment must preserve the exact initial deadline for the new line.
+Use reviewed evidence of inapplicability when no implementation is needed.
 
 ## Retain the reviewed evidence
 
@@ -69,7 +70,7 @@ For example, a reviewed result can have this shape.
   "requiredBy": "1.1.0",
   "candidateVersion": "1.1.0",
   "kind": "test",
-  "regression": "Block ordinary edits after discardDraft and reconcile of an unsupported Draft Journal. Verify unchanged host state and receipts.",
+  "regression": "Refuse ordinary edits after discardDraft() or reconcile() with an unsupported Draft Journal. Verify unchanged host state and receipts.",
   "case": "blockedEditsAfterUnsupportedJournalRecovery",
   "mapping": "The renamed scenario exercises both recovery paths and checks host state and receipts before and after the attempted edit.",
   "submittedBy": "test-operator",

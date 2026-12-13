@@ -122,9 +122,11 @@ class ForwardPorts
       raise Invalid, "Expected fields #{keys.join(', ')}"
     end
 
-    def self.text(object, key)
-      value = object[key]
-      raise Invalid, "Supply #{key}" unless value.is_a?(String) && !value.strip.empty?
+    def self.text(object, *keys)
+      keys.each do |key|
+        value = object[key]
+        raise Invalid, "Supply #{key}" unless value.is_a?(String) && !value.strip.empty?
+      end
     end
   end
 

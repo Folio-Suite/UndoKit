@@ -106,7 +106,8 @@ class ForwardPortAuditTest < Minitest::Test
     report, status = audit(branch: 'main', version: '1.2.0', commit: main)
     assert status.success?, report
     assert_equal [%w[1.1.0 maintenance/1.1 pending], %w[1.2.0 main satisfied]], dispositions(report)
-    assert_equal amendment[:review], report.fetch('fixes').first.fetch('destinations').last.fetch('amendment').fetch('review')
+    destination = report.dig('fixes', 0, 'destinations').find { |item| item['requiredBy'] == '1.2.0' }
+    assert_equal amendment[:review], destination.dig('amendment', 'review')
   end
 
   def test_publication_recheck_ignores_prose_but_blocks_a_late_merged_fix
@@ -161,6 +162,50 @@ class ForwardPortAuditTest < Minitest::Test
     report, status = audit
     assert_equal 2, status.exitstatus
     assert_includes report.fetch('historyErrors').first.fetch('reason'), 'verified branch bootstrap'
+  end
+
+  def test_the_next_cut_preserves_an_independent_check_for_new_main
+    git('tag', '-a', '1.1.0', @cut, '-m', 'published minor')
+    git('branch', 'maintenance/1.2', 'main')
+    registry = JSON.parse(File.read(File.join(@source, REGISTRY)))
+    stable, minor, development = registry.fetch('lines')
+    stable['state'] = 'inactive'
+    stable.delete('targetVersion')
+    minor.merge!('state' => 'supported', 'publishedVersion' => '1.1.0', 'publishedBuild' => '7', 'targetVersion' => '1.1.1')
+    development.merge!('branch' => 'maintenance/1.2', 'state' => 'qualifying', 'startCommit' => git('rev-parse', 'main'))
+    registry['lines'] << {line: '1.3', branch: 'main', state: 'development', targetVersion: '1.3.0'}
+    write(REGISTRY, JSON.generate(registry))
+    File.write(@releases, JSON.generate([
+      {tagName: '1.0.0', isDraft: false, isPrerelease: false, isLatest: false},
+      {tagName: '1.1.0', isDraft: false, isPrerelease: false, isLatest: true}
+    ]))
+    config('1.3.0', 9)
+    report, status = audit(branch: 'main', version: '1.3.0', commit: commit('second cut'))
+    assert_equal 1, status.exitstatus, report
+    assert_includes dispositions(report), %w[1.3.0 main blocked]
+  end
+
+  def test_documented_review_matches_the_original_obligation
+    examples = %w[forward-ports forward-port-audit].map do |name|
+      guide = File.read(File.expand_path("../../docs/maintenance/#{name}.md", __dir__))
+      JSON.parse(guide.split("```json\n").fetch(1).split("```").first)
+    end
+    assert_equal examples.first.dig('forward_ports', 0, 'regression'), examples.last.fetch('regression')
+  end
+
+  def test_an_unpublished_deadline_below_the_reviewed_target_is_not_a_release
+    registry = JSON.parse(File.read(File.join(@source, REGISTRY)))
+    registry.fetch('lines').last['targetVersion'] = '1.2.2'
+    write(REGISTRY, JSON.generate(registry))
+    commit('review a later development target')
+    git('checkout', 'maintenance/1.0')
+    write('.github/maintenance/1.0/128.json', JSON.generate(line: '1.0', issue: 128, forward_ports: [
+      {required_by: '1.2.1', issue: 132, regression: 'An invented earlier target.'}
+    ]))
+    commit('invalid earlier deadline')
+    report, status = audit
+    assert_equal 1, status.exitstatus
+    assert report.fetch('historyErrors').any? { |error| error['reason'].include?('128.json') }, report
   end
 
   def test_unrecorded_production_change_and_an_impossible_deadline_are_detected

@@ -127,10 +127,7 @@ class ForwardPortAudit
   end
 
   def published_tags(line, positions)
-    versions = @inventory.select do |release|
-      !release['isDraft'] && !release['isPrerelease'] && ReleaseLines.version_line(release['tagName']) == line
-    end
-    versions.map { |release| release.fetch('tagName') }.sort_by { |version| version_key(version) }.map do |version|
+    stable_versions(line).sort_by { |version| version_key(version) }.map do |version|
       commit = git('rev-parse', "--verify", "refs/tags/#{version}^{commit}").strip
       build = project_version(commit, 'CURRENT_PROJECT_VERSION')
       unless positions.key?(commit) && project_version(commit, 'MARKETING_VERSION') == version && ReleaseLines::BUILD === build
@@ -155,8 +152,8 @@ class ForwardPortAudit
     end
     source = {'line' => entry['line'], 'branch' => entry['branch'], 'issue' => record['issue'],
               'record' => path, 'commit' => commit, 'publishedIn' => published_version}
-    inferred = missing_deadlines(ports, source)
     ports = add_amendments(ports, source)
+    inferred = missing_deadlines(ports, source)
     inferred.each do |version, reason|
       line = ReleaseLines.version_line(version)
       if ports.none? { |port| ReleaseLines.version_line(port.fetch('required_by')) == line }
@@ -175,7 +172,7 @@ class ForwardPortAudit
       version = amendment.fetch('requiredBy')
       line = ReleaseLines.version_line(version)
       issue = amendment.fetch('issue')
-      unless valid_deadline?(version, source['line']) &&
+      unless valid_deadline?(version, source['line']) && version == initial_target(line) &&
              amended.none? { |port| ReleaseLines.version_line(port.fetch('required_by')) == line } &&
              issue != source['issue'] && amended.none? { |port| port['issue'] == issue }
         raise ForwardPorts::Invalid, "Amendment #{version} must add a distinct issue on a new reviewed destination line."
@@ -193,44 +190,32 @@ class ForwardPortAudit
     inferred = gaps.to_h do |line|
       [initial_target(line), 'Missing reviewed amendment for the intervening destination.']
     end
-    next_deadline = cut_deadline(ports, source)
-    if next_deadline
-      inferred[next_deadline] ||= 'Missing reviewed amendment for the independent destination created at the cut.'
+    # Once the last tracked line is cut, its successor needs an independent
+    # decision even when the two branches share the original implementation.
+    if @lines.lines.fetch(last_line)['startCommit']
+      successor = @lines.lines.keys.select { |line| newer?(line, last_line) }.min_by { |line| version_key(line) }
+      if successor
+        inferred[initial_target(successor)] = 'Missing reviewed amendment for the independent destination created at the cut.'
+      end
     end
     inferred
   end
 
-  def cut_deadline(ports, source)
-    first = ports.min_by { |port| version_key(port.fetch('required_by')) }
-    first_line = ReleaseLines.version_line(first.fetch('required_by'))
-    cut = @lines.lines.fetch(first_line)['startCommit']
-    return unless cut
-
-    next_line = @lines.lines.keys.sort_by { |line| version_key(line) }.find { |line| newer?(line, first_line) }
-    return unless next_line
-
-    # A separately published maintenance patch may have diverged from the cut.
-    # Keep the independent check when the cut cannot prove it already contains that patch.
-    published = source['publishedIn']
-    if published
-      release_commit = git('rev-parse', "--verify", "refs/tags/#{published}^{commit}").strip
-      return if git('merge-base', cut, release_commit).strip == release_commit
-    end
-
-    initial_target(next_line)
+  def stable_versions(line)
+    @inventory.reject { |release| release['isDraft'] || release['isPrerelease'] }
+              .map { |release| release.fetch('tagName') }
+              .select { |version| ReleaseLines.version_line(version) == line }
   end
 
   def initial_target(line)
-    stable = @inventory.reject { |release| release['isDraft'] || release['isPrerelease'] }
-                       .map { |release| release.fetch('tagName') }
-                       .select { |version| ReleaseLines.version_line(version) == line }
-    stable.min_by { |version| version_key(version) } || @lines.lines.fetch(line).fetch('targetVersion')
+    stable_versions(line).min_by { |version| version_key(version) } || @lines.lines.fetch(line).fetch('targetVersion')
   end
 
   def valid_deadline?(version, source_line)
     line = ReleaseLines.version_line(version)
     entry = @lines.lines[line]
-    entry && newer?(line, source_line) && !newer?(version, entry['targetVersion'] || entry.fetch('publishedVersion'))
+    entry && newer?(line, source_line) &&
+      (entry['targetVersion'] == version || stable_versions(line).include?(version))
   end
 
   def destination(source, port)

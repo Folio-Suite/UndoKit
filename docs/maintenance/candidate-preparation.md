@@ -5,7 +5,9 @@ SPDX-License-Identifier: MIT
 
 # Prepare and resume a release candidate
 
-Use the reviewed preparation tooling and a complete, clean UndoKit checkout
+Run the preparation and audit tools from a separate trusted checkout of reviewed
+`main`. Independently confirm live branch protection, tag signatures and approval
+authenticity. Use a complete, clean UndoKit source checkout
 on the selected branch. The full commit must be at that branch's GitHub tip.
 Refresh the local remote-tracking refs and published tags before starting.
 Use the [release procedure](../release-preparation.md) to verify tag signatures,
@@ -28,13 +30,19 @@ scripts/release/prepare.rb preview \
   --publisher-approval "$PUBLISHER" --reviews "$REVIEWS" --docs "$STAGED_DOCC"
 ```
 
-After reviewing the preview, run the same command with `prepare` and add
-`--state "$STATE"`. Use a new directory under an existing parent outside the
+Check the published builds, tag commits and archive digests in `inventory`
+against retained release evidence. The build must match the selected commit’s
+`CURRENT_PROJECT_VERSION`. Run the same command with `prepare` and add
+`--reviewed-inventory "$DIGEST" --state "$STATE"`, using the reviewed
+`inventoryDigest` from preview. Only the observation time is excluded from
+that digest. A change requires another review. Use a new directory under an existing parent outside the
 checkout and retained inputs. Preparation obtains full CI on the selected SHA
 after the other preflight checks pass. If a run is needed, it dispatches the
 full CI workflow for the selected branch and waits for the result.
 
-Preparation assembles the unsigned XCFramework with the pinned producer. To
+Preparation assembles the unsigned XCFramework with the pinned producer
+under the [shared build root](../../CONTRIBUTING.md#build-and-validation).
+Keep the assembly there for resume. To
 use an existing assembly, include `--assembly "$ASSEMBLY"` in both commands and
 retain the complete original output at its original path. The producer checks
 the staged documentation, unsigned assembly and approved publisher against the

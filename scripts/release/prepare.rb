@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 require_relative 'candidate'
+require_relative '../build-support'
 require_relative 'forward-port-audit'
 require 'securerandom'
 require 'tempfile'
@@ -28,6 +29,10 @@ class ReleasePreparation
     checkout!
     Dir.mktmpdir('undokit-preflight-') do |temporary|
       result = preflight(temporary)
+      if @remote
+        result['inventory'] = @remote.fetch('inventory')
+        result['inventoryDigest'] = inventory_digest
+      end
       result['blockers'] << 'full CI is required for the selected branch and commit' unless @ci_passed
       gate(result.fetch('blockers')) do
         @root = state_path!
@@ -77,7 +82,7 @@ class ReleasePreparation
     options = {}
     flags = OptionParser.new do |parser|
       parser.banner = 'Usage: scripts/release/prepare.rb preview|prepare [options], or resume --state DIRECTORY'
-      (REQUIRED + %i[assembly docs state]).each do |key|
+      (REQUIRED + %i[assembly docs state reviewed_inventory]).each do |key|
         parser.on("--#{key.to_s.tr('_', '-')} VALUE") { |value| options[key] = value }
       end
       parser.on('-h', '--help') { puts parser; return 0 }
@@ -151,7 +156,7 @@ class ReleasePreparation
       inputs[key.to_s] = UndoKitCandidate.safe_tree!(external_input!(key)) if @options[key]
     end
     inputs['tools'] = %w[prepare.rb preflight.rb candidate.rb forward-port-audit.rb forward-port-audit-reviews.rb
-                         ../maintenance/release-lines.rb ../maintenance/forward-ports.rb ../xcframework/assembly.rb].to_h do |file|
+                         ../maintenance/release-lines.rb ../maintenance/forward-ports.rb ../xcframework/assembly.rb ../build-support.rb].to_h do |file|
       [file, Digest::SHA256.file(File.join(__dir__, file)).hexdigest]
     end
     inputs
@@ -184,10 +189,7 @@ class ReleasePreparation
     @phase = 'before signing'
     # Assembly can outlive the release observations. Refresh before using a
     # signing key or returning a completed candidate to the maintainer.
-    checkout!
-    check_preflight!(check_identity: false)
-    raise Blocked, 'full CI is no longer confirmed; resume after verifying CI' unless @ci_passed
-    verify_inputs!
+    reconfirm_candidate!
 
     @phase = 'candidate'
     prepare_candidate(assembly)
@@ -200,10 +202,7 @@ class ReleasePreparation
     @state['verificationLog'] = File.join(log_dir, 'command.log')
     save_state
     @phase = 'final preflight'
-    checkout!
-    check_preflight!(check_identity: false)
-    raise Blocked, 'full CI is no longer confirmed; resume after verifying CI' unless @ci_passed
-    verify_inputs!
+    reconfirm_candidate!
     @state['ci'] = @remote.fetch('ci')
     save_state
     candidate.merge(report, 'candidate' => candidate.fetch('path'), 'ci' => @state.fetch('ci'),
@@ -220,6 +219,21 @@ class ReleasePreparation
     end
   end
 
+  def inventory_identities
+    @remote.fetch('inventory').reject { |key, _| key == 'observedAtUTC' }
+  end
+
+  def inventory_digest
+    Digest::SHA256.hexdigest(JSON.generate(inventory_identities))
+  end
+
+  def reconfirm_candidate!
+    checkout!
+    check_preflight!(check_identity: false)
+    raise Blocked, 'full CI is no longer confirmed; resume after verifying CI' unless @ci_passed
+    verify_inputs!
+  end
+
   def check_preflight!(check_identity:, check_artifacts: false)
     directory = Dir.mktmpdir('preflight-', @root)
     result = preflight(directory, check_identity: check_identity, check_artifacts: check_artifacts)
@@ -228,10 +242,14 @@ class ReleasePreparation
       raise Blocked, result.fetch('blockers').join("\n")
     end
 
+    unless @options[:reviewed_inventory] == inventory_digest
+      raise Blocked, 'supply the current reviewed inventory digest from preview with --reviewed-inventory'
+    end
+
     inventory = File.join(directory, 'published-inventory.json')
     binding = {
       'registrySHA256' => Digest::SHA256.hexdigest(@registry),
-      'inventory' => @remote.fetch('inventory').reject { |key, _| key == 'observedAtUTC' },
+      'inventory' => inventory_identities,
       'milestone' => @remote.fetch('milestone'),
       'forwardPortAudit' => @audit
     }
@@ -260,7 +278,7 @@ class ReleasePreparation
       directory = Dir.mktmpdir('assembly-', @root)
       run_id = SecureRandom.hex(8)
       candidate_name = "#{@options[:version]}-#{@options[:build_number]}-#{@options[:commit][0, 12]}-#{run_id}"
-      build_root = File.join(directory, 'Build')
+      build_root = UndoKitBuild.root
       assembly = File.join(build_root, 'XCFramework', 'Candidates', candidate_name)
       @state['assemblyAttempt'] = assembly
       save_state
@@ -351,6 +369,10 @@ class ReleasePreparation
     raise Blocked, 'origin must be Folio-Suite/UndoKit on GitHub' unless ORIGIN === git('remote', 'get-url', 'origin')
 
     UndoKitCandidate.source!(@options.merge(source: @source))
+    config = git('show', 'HEAD:Project.xcconfig')
+    unless config.scan(/^CURRENT_PROJECT_VERSION[ \t]*=[ \t]*([1-9]\d*)[ \t]*$/).flatten == [@options[:build_number]]
+      raise Blocked, 'build number must match CURRENT_PROJECT_VERSION in the selected commit'
+    end
   end
 
   def preflight(directory, check_identity: true, check_artifacts: true)
@@ -402,7 +424,7 @@ class ReleasePreparation
   def validate_registry!(tips)
     @registry = nil
     unless tips[@options[:branch]] == @options[:commit]
-      raise Blocked, 'selected commit must match the live protected branch tip'
+      raise Blocked, 'selected commit must match the live branch tip'
     end
 
     verify_tracking_ref!('main', tips)

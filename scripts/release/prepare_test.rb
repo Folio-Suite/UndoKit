@@ -40,6 +40,37 @@ class ReleasePreparationTest < Minitest::Test
     end
   end
 
+  def test_prepare_refuses_changes_to_the_reviewed_published_inventory
+    Dir.mktmpdir('undokit-preparation-test-') do |directory|
+      options, environment = preparation_fixture(directory)
+      state = File.join(directory, 'preparation')
+      output, status = prepare_command('preview', options, state, environment)
+      assert status.success?, output
+      result = JSON.parse(output)
+      assert_equal '8', result.fetch('inventory').fetch('published').first.fetch('frameworkBuildNumber')
+      options[:reviewed_inventory] = result.fetch('inventoryDigest')
+      path = environment.fetch('UNDOKIT_PREFLIGHT_FIXTURE')
+      snapshot = JSON.parse(File.read(path))
+      snapshot.fetch('inventory').fetch('published').first['archiveSHA256'] = 'b' * 64
+      File.write(path, JSON.generate(snapshot))
+      output, status = prepare_command('prepare', options, state, environment)
+      refute status.success?
+      assert_includes JSON.parse(output).fetch('blockers').join, 'reviewed inventory'
+      assert_empty Dir.glob(File.join(state, 'signing-*'))
+    end
+  end
+
+  def test_preview_requires_the_published_build_to_be_reproducible_from_the_commit
+    Dir.mktmpdir('undokit-preparation-test-') do |directory|
+      options, environment = preparation_fixture(directory)
+      options[:build_number] = '10'
+      options.delete(:assembly)
+      output, status = prepare_command('preview', options, File.join(directory, 'state'), environment)
+      refute status.success?
+      assert_includes JSON.parse(output).fetch('blockers').join, 'CURRENT_PROJECT_VERSION'
+    end
+  end
+
   def test_prepare_retains_the_verifier_checked_zip_manifest_and_documentation
     Dir.mktmpdir('undokit-preparation-test-') do |directory|
       options, environment = preparation_fixture(directory)
@@ -257,6 +288,9 @@ class ReleasePreparationTest < Minitest::Test
       options.delete(:assembly)
       match_documentation_identity(options)
     end
+    inventory = JSON.parse(File.read(snapshot_path)).fetch('inventory')
+    inventory.delete('observedAtUTC')
+    options[:reviewed_inventory] = Digest::SHA256.hexdigest(JSON.generate(inventory))
     [options, boundary_tools(directory).merge('UNDOKIT_PREFLIGHT_FIXTURE' => snapshot_path)]
   end
 
@@ -292,6 +326,7 @@ class ReleasePreparationTest < Minitest::Test
     flags = %i[source commit version build_number publisher_approval].flat_map do |key|
       ["--#{key.to_s.tr('_', '-')}", options.fetch(key)]
     end
+    flags += ['--reviewed-inventory', options.fetch(:reviewed_inventory)] if command == 'prepare'
     flags += ['--docs', options[:docs]] if options[:command]
     flags += ['--assembly', options[:assembly]] if options[:command] && options[:assembly]
     Open3.capture2e(environment, *runner, *flags, '--branch', options.fetch(:branch, 'main'),

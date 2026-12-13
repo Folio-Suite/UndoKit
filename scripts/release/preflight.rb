@@ -119,8 +119,13 @@ class ReleasePreflight
   end
 
   def github(*args)
-    output, _, status = Open3.capture3({'GH_HOST' => 'github.com'}, @gh, *args)
-    raise ArgumentError, "cannot verify gh #{args.join(' ')}" unless status.success?
+    output, error, status = Open3.capture3({'GH_HOST' => 'github.com', 'GH_DEBUG' => nil}, @gh, *args)
+    unless status.success?
+      # Persist useful failure details without copying raw authentication or HTTP traces.
+      reason = error[/rate limit exceeded|resource not accessible|authentication required|not found|timed out|connection refused/i]
+      details = [status.to_s, error[/HTTP \d{3}/], reason].compact.join(', ')
+      raise ArgumentError, "cannot verify gh #{args.join(' ')} (#{details})"
+    end
 
     output
   end

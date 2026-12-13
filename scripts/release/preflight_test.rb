@@ -19,6 +19,7 @@ class PreflightTest < Minitest::Test
       when 'api'
         puts JSON.generate(responses.fetch(ARGV.last.sub('repos/Folio-Suite/UndoKit', '')))
       when 'workflow'
+        abort responses.fetch('failure') if responses.key?('failure')
         puts 'https://github.com/Folio-Suite/UndoKit/actions/runs/42'
       when 'run'
         exit 0
@@ -59,6 +60,14 @@ class PreflightTest < Minitest::Test
     assert_raises(ArgumentError) { adapter.ensure_ci(branch: 'main', commit: @sha) }
     @run['head_sha'] = 'b' * 40
     assert_raises(ArgumentError) { adapter.ensure_ci(branch: 'main', commit: @sha) }
+  end
+
+  def test_dispatch_errors_preserve_diagnostics_without_raw_credentials
+    @data['failure'] = 'gh: API rate limit exceeded (HTTP 403) Authorization: secret'
+    error = assert_raises(ArgumentError) { adapter.ensure_ci(branch: 'main', commit: @sha) }
+    assert_includes error.message, 'HTTP 403'
+    assert_includes error.message, 'rate limit'
+    refute_includes error.message, 'secret'
   end
 
   def test_waits_for_a_push_then_dispatches_if_only_focused_checks_passed

@@ -2,7 +2,7 @@
 name: Bug report
 about: Report a reproducible problem with UndoKit
 title: ''
-labels: ''
+labels: bug, needs-triage
 assignees: ''
 
 ---
@@ -15,7 +15,7 @@ SPDX-License-Identifier: MIT
 **Before submitting**
 
 - Search existing issues for the same problem.
-- Do not include real host databases, user content, raw payloads, account details, or other personal information. Use a small fictional reproduction.
+- Do not include real host databases, user content, raw payloads, account details, or other personal information. Use a small fictional, sanitized reproduction.
 - Report suspected security vulnerabilities privately as described in [the Security Policy](https://github.com/Folio-Suite/UndoKit/blob/main/SECURITY.md), not in a public issue.
 
 **What happened?**

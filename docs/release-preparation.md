@@ -352,15 +352,18 @@ Retain the inventory digest separately. Review the five filenames and SHA-256
 digests, including the compressed DocC archive. Keep the original candidate,
 the inventory and the frozen files together for recovery.
 
-Obtain explicit maintainer approval binding the source, candidate ID and
-exact inventory to the qualification record. Stop if
+Use the [release approval CLI](maintenance/release-approval.md) to present
+the candidate and obtain an explicit maintainer decision. Retain the
+decision digest separately from the preparation directory. Stop if
 verification fails or a mandatory result remains open. Preserve evidence and
 resolve the failure before returning for approval. Any changed source, artifact
 or documentation input needs a new candidate, affected checks and fresh approval.
 
 ## Publish the approved candidate
 
-Immediately before publishing, refresh the source histories and rerun the
+Immediately before the first publication write, refresh the source histories
+and run [approval verification](maintenance/release-approval.md#verify-before-publication).
+It checks the retained signed candidate, exact package, CI and inventory and reruns the
 [forward-port audit](maintenance/forward-port-audit.md) against the approved
 evidence. Stop if a source is missing, a late fix changes the approved
 obligations or the evidence no longer matches. Repeat qualification and

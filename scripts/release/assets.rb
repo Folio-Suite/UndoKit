@@ -96,6 +96,11 @@ class ReleaseAssets
   end
 
   def verify(inventory_sha)
+    verified_inventory(inventory_sha)
+    puts "Verified five assets. Inventory SHA-256: #{inventory_sha}"
+  end
+
+  def verified_inventory(inventory_sha)
     check_digest(@inventory, inventory_sha)
     inventory = UndoKitCandidate.json(@inventory)
     names = filenames(inventory.fetch('releaseVersion'), inventory.fetch('frameworkBuildNumber'))
@@ -113,7 +118,7 @@ class ReleaseAssets
     end
     check_qualification(UndoKitCandidate.json(File.join(@assets, names[:qualification])), manifest, hashes.fetch(names[:manifest]))
     UndoKitDocumentationReleaseAsset.verify_archive!(File.join(@assets, names[:docs]), File.join(@assets, names[:manifest]))
-    puts "Verified five assets. Inventory SHA-256: #{inventory_sha}"
+    inventory
   end
 
   private

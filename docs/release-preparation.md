@@ -340,9 +340,11 @@ gate requires [history and recovery](https://github.com/Folio-Suite/UndoKit/issu
 [platform behavior](https://github.com/Folio-Suite/UndoKit/issues/89),
 [production scale](https://github.com/Folio-Suite/UndoKit/issues/90), and
 [consumer and documentation checks](https://github.com/Folio-Suite/UndoKit/issues/91).
-Verify upgrades on copies of the original `0.2.0` histories and verify that a
-refused upgrade leaves originals intact. Keep the qualification and approval
-records alongside the immutable candidate manifest.
+Follow the [installed-history policy](release-qualification.md#installed-history-compatibility-evidence).
+Exercise supported upgrades on copies, including the four 0.2.0 installations.
+Record which existing fixtures cover the candidate or prepare a reviewed
+fixture change for new behavior. Keep qualification and approval records
+alongside the immutable candidate manifest.
 
 Obtain explicit maintainer approval binding the source, candidate ID, ZIP and
 manifest hashes and matching documentation to the qualification record. Stop if

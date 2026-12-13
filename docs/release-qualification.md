@@ -98,6 +98,28 @@ documentation changes require a new candidate identity and applicable requalific
 A separate readiness record may reference the amended policy; it must not rewrite
 old evidence or an immutable candidate.
 
+## Installed-history compatibility evidence
+
+For each release, open supported earlier histories with the exact candidate.
+Use disposable copies and verify the originals after successful and refused
+upgrades. Keep the four [installed 0.2.0 histories](../UndoKitTests/Fixtures/baseline-0.2.0)
+separate from the ten [migration and recovery cases](../scripts/migration/README.md).
+
+Run a synthetic edit, grouped Undo/Redo and reopen with the installed candidate.
+If existing fixtures cover the same format and behavior, note that briefly
+and reuse them. For a new format or behavior, capture a representative
+history and its matching host state. Before approval, verify replay and
+review the proposed fixture. Land it with an ordinary regression test in a
+follow-up change once the release ships so the candidate stays immutable.
+
+Keep only the bytes needed for replay and a public manifest identifying the
+release, source, binary, installation route, writer procedure and SHA-256
+hashes of the archive and its contents. Verify hashes before opening copies.
+Inspect decoded payloads, SQLite metadata and sidecars for private data.
+Exclude real documents, machine paths and raw reports. Discard temporary
+fixture evidence after verification. If an input contains private data,
+rerun the synthetic scenario in a clean environment and review it again.
+
 ## Future releases
 
 Clean declared-architecture builds plus applicable OS behavioral/native tests

@@ -28,17 +28,39 @@ import XCTest
         if !condition { throw Fixture.FixtureError(message) }
     }
 
+    static func unpackInstalled(_ route: String, to root: URL) throws {
+        #if SWIFT_PACKAGE
+        let manifest = Bundle.module.url(forResource: "baseline-provenance", withExtension: "json",
+                                         subdirectory: "Fixtures/baseline-0.2.0")
+        #else
+        let manifest = Bundle(for: HistoryMigrationTests.self).url(forResource: "baseline-provenance",
+                                                                   withExtension: "json")
+        #endif
+        let url = try XCTUnwrap(manifest)
+        let data = try Data(contentsOf: url)
+        let expected = "66055758ce48b6c4741baea2a0739b04614694e7c311fcaa7e66314e726d05bb"
+        try check(hash(data) == expected, "Installed history manifest changed")
+        try unpack(route, fixtures: url.deletingLastPathComponent(), manifestData: data, to: root)
+    }
+
     static func unpack(_ profile: String, fixtures: URL, to root: URL) throws {
+        let sealFile = profile == "linear" ? "linear-provenance.json" : "provenance.json"
+        let data = try Data(contentsOf: fixtures.appendingPathComponent(sealFile))
+        try unpack(profile, fixtures: fixtures, manifestData: data, to: root)
+    }
+
+    private static func hash(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func unpack(_ profile: String, fixtures: URL, manifestData: Data, to root: URL) throws {
         struct Profile: Decodable { let originalsSHA256: [String: String]; let compressedSHA256: String }
         struct Manifest: Decodable { let profiles: [String: Profile] }
-        let sealFile = profile == "linear" ? "linear-provenance.json" : "provenance.json"
-        let manifest = try JSONDecoder().decode(
-            Manifest.self, from: Data(contentsOf: fixtures.appendingPathComponent(sealFile)))
+        let manifest = try JSONDecoder().decode(Manifest.self, from: manifestData)
         guard let seal = manifest.profiles[profile] else {
             throw Fixture.FixtureError("Missing fixture provenance")
         }
         let compressed = try Data(contentsOf: fixtures.appendingPathComponent(profile + ".lzfse"))
-        func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
         try check(hash(compressed) == seal.compressedSHA256, "Fixture file differs from its seal")
         let decoded = try (compressed as NSData).decompressed(using: .lzfse) as Data
         let files = try PropertyListDecoder().decode([String: Data].self, from: decoded)

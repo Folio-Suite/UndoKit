@@ -118,15 +118,19 @@ semantic validation, authoritative receipts and recovery evidence.
 
 ## Verifying a 0.2.0 upgrade
 
-The [release baseline check](../scripts/migration/README.md#original-release-fixtures)
-reopens copies of the four histories sealed at 0.2.0 qualification with the
-published reader. These preserve the original grouped edits and host receipts.
+The Swift migration suite runs on disposable copies of the
+[four original installations](../UndoKitTests/Fixtures/baseline-0.2.0).
+It checks the two-member edit, its receipts and grouped Undo and Redo
+across conversion and reopen. The separate
+[ten migration fixtures](../UndoKitTests/Fixtures/migration-0.2.0)
+exercise multiple scopes, checkpoints, holds, resources, interruption,
+recovery and long histories. On macOS a child process exits at four
+handoff boundaries and a fresh process finishes the upgrade.
 
-The migration suite starts from nine separate sealed histories created by the tagged
-0.2.0 writer. It compares persistent receipts, grouped Undo and Redo, checkpoints,
-holds and resource references after conversion. On macOS it also ends the
-migrating process at four handoff boundaries and finishes each upgrade in a
-fresh process. [Fixture provenance and reproduction](../scripts/migration/README.md)
+The [migration guide](../scripts/migration/README.md) also describes how
+to reopen the original installations with the published 0.2.0 reader.
+Use the [release policy](release-qualification.md#installed-history-compatibility-evidence)
+when adding a new baseline.
 
 A live iCloud Drive check transferred a newly created history and a migrated
 0.2.0 history from Mac to iPhone and back. Each device verified document receipts

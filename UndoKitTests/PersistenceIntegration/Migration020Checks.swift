@@ -38,7 +38,7 @@ import XCTest
         #endif
         let url = try XCTUnwrap(manifest)
         let data = try Data(contentsOf: url)
-        let expected = "66055758ce48b6c4741baea2a0739b04614694e7c311fcaa7e66314e726d05bb"
+        let expected = "a297c27740e0d99b037c5695e0a272dcd831890d22ee49c63570109c0c094a80"
         try check(hash(data) == expected, "Installed history manifest changed")
         try unpack(route, fixtures: url.deletingLastPathComponent(), manifestData: data, to: root)
     }
@@ -70,6 +70,27 @@ import XCTest
             try FileManager.default.createDirectory(
                 at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
             try bytes.write(to: path, options: .withoutOverwriting)
+        }
+    }
+
+    static func assertOriginalsRetired(
+        _ files: [String: Data], source: URL,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let manager = FileManager.default
+        let root = source.deletingLastPathComponent()
+        for (name, data) in files {
+            let original = root.appendingPathComponent(name)
+            if [
+                source.lastPathComponent, source.lastPathComponent + "-wal", source.lastPathComponent + "-shm",
+                source.lastPathComponent + "-journal",
+            ].contains(name) {
+                XCTAssertFalse(manager.fileExists(atPath: original.path), file: file, line: line)
+                let archive = source.appendingPathExtension("retired").appendingPathComponent(name)
+                XCTAssertEqual(try Data(contentsOf: archive), data, name, file: file, line: line)
+            } else {
+                XCTAssertEqual(try Data(contentsOf: original), data, name, file: file, line: line)
+            }
         }
     }
 

@@ -14,7 +14,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE.parents[1] / "UndoKitTests/Fixtures/baseline-0.2.0"
-PROVENANCE_SHA256 = "66055758ce48b6c4741baea2a0739b04614694e7c311fcaa7e66314e726d05bb"
+PROVENANCE_SHA256 = "a297c27740e0d99b037c5695e0a272dcd831890d22ee49c63570109c0c094a80"
 REVISION = "8d3ab774379413e9f330ce198aa27cb91eb4b74b"
 ARCHIVE_SHA256 = "245f5df38fadf55b9113e767b68aa4edbae6c2f2c88b12725dfb01fbc119f211"
 # Public release identity from UndoKit-0.2.0-qualification.json.

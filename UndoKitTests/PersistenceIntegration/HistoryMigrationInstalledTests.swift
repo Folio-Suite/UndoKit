@@ -18,15 +18,22 @@ import XCTest
             let source = legacy.appendingPathComponent("History.sqlite")
             let destination = root.appendingPathComponent("Current.sqlite")
             let state = legacy.appendingPathComponent("HostState.json")
-            let original = try Data(contentsOf: state)
+            let originals = try Migration020Checks.originalFiles(legacy)
             try await HistoryStore.migrate(from: source, to: destination, workingIdentity: working)
-            XCTAssertEqual(try Data(contentsOf: state), original, route)
-            try await exercise(destination, state: state, route: route, undo: true)
-            try await exercise(destination, state: state, route: route, undo: false)
+            try Migration020Checks.assertOriginalsRetired(originals, source: source)
+            for stage in Stage.allCases {
+                try await exercise(destination, state: state, route: route, stage: stage)
+            }
         }
     }
 
-    private func exercise(_ url: URL, state: URL, route: String, undo: Bool) async throws {
+    private enum Stage: Int, CaseIterable {
+        case migrated = 3
+        case undone = 4
+        case redone = 5
+    }
+
+    private func exercise(_ url: URL, state: URL, route: String, stage: Stage) async throws {
         let sessions = HistorySessions()
         let lease = ConsumerHostLease(url: state)
         let configuration = HistorySessionConfiguration(
@@ -40,12 +47,21 @@ import XCTest
         do {
             XCTAssertEqual(session.status.phase, .ready, route)
             let host = try XCTUnwrap(lease.host)
-            try await verify(session, host: host, deliveries: undo ? 3 : 4, route: route)
-            let result = undo ? await session.undo() : await session.redo()
-            guard case .accepted = result else {
-                throw Migration020Fixture.FixtureError("Grouped operation failed for \(route): \(result)")
+            try await verify(session, host: host, stage: stage, route: route)
+            switch stage {
+            case .migrated:
+                guard case .accepted = await session.undo() else {
+                    throw Migration020Fixture.FixtureError("Grouped Undo failed for \(route)")
+                }
+                try await verify(session, host: host, stage: .undone, route: route)
+            case .undone:
+                guard case .accepted = await session.redo() else {
+                    throw Migration020Fixture.FixtureError("Grouped Redo failed for \(route)")
+                }
+                try await verify(session, host: host, stage: .redone, route: route)
+            case .redone:
+                break
             }
-            try await verify(session, host: host, deliveries: undo ? 4 : 5, route: route)
         } catch {
             await session.close()
             throw error
@@ -54,22 +70,24 @@ import XCTest
         XCTAssertEqual(session.status.phase, .closed, route)
     }
 
-    private func verify(_ session: HistorySession, host: DurableHost, deliveries: Int, route: String) async throws {
+    private func verify(_ session: HistorySession, host: DurableHost, stage: Stage, route: String) async throws {
+        let deliveries = stage.rawValue
         let state = await host.snapshot()
         let identity = try session.advanced.readIdentity()
         let entries = try session.advanced.historyPage(limit: 10).sorted { $0.sequence < $1.sequence }
         XCTAssertEqual(entries.map(\.kind), Array([.command, .undo, .redo, .undo, .redo].prefix(deliveries)), route)
-        XCTAssertEqual(state.value, deliveries == 4 ? "" : "alpha-beta", route)
-        XCTAssertEqual(session.snapshot.canUndo, deliveries != 4, route)
-        XCTAssertEqual(session.snapshot.canRedo, deliveries == 4, route)
+        XCTAssertEqual(state.value, stage == .undone ? "" : "alpha-beta", route)
+        XCTAssertEqual(session.snapshot.canUndo, stage != .undone, route)
+        XCTAssertEqual(session.snapshot.canRedo, stage == .undone, route)
         XCTAssertEqual(state.appliedDeliveries, deliveries, route)
         XCTAssertEqual(state.appliedMembers, deliveries * 2, route)
         XCTAssertEqual(state.outcomes.count, deliveries, route)
         var receipts = [StoredOutcome]()
         for entry in entries {
-            let key = "\(scope):\(identity.generation):\(entry.sequence):\(entry.groupID)"
+            let token = HistoryToken(scope: scope, generation: identity.generation,
+                                     sequence: entry.sequence, command: entry.groupID)
             XCTAssertEqual(entry.memberCount, 2, route)
-            let receipt = try XCTUnwrap(state.outcomes[key], route)
+            let receipt = try XCTUnwrap(state.outcomes[DurableHost.key(token)], route)
             XCTAssertEqual(receipt.effects.count, 2, route)
             receipts.append(receipt)
         }
@@ -151,7 +169,7 @@ private actor DurableHost: HistoryOperationHandler {
 
     func snapshot() -> HostState { state }
 
-    private static func key(_ token: HistoryToken) -> String {
+    static func key(_ token: HistoryToken) -> String {
         "\(token.scope.uuidString):\(token.generation.uuidString):\(token.sequence):\(token.command.uuidString)"
     }
 

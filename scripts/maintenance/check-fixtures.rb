@@ -58,7 +58,7 @@ Dir.mktmpdir('undokit-maintenance-fixtures-') do |temporary_root|
   expect_cli_result(prose, 'broken prose link', 1, 'missing.md', '--prose')
 
   clean = prepare_fixture(temporary_root, 'clean')
-  File.write(File.join(clean, 'docs/README.md'), <<~MARKDOWN)
+  File.write(File.join(clean, 'docs/README.md'), notice + <<~MARKDOWN)
     [inline](target.md)
     [anchored](target.md#section)
     [guide][g]
@@ -70,8 +70,8 @@ Dir.mktmpdir('undokit-maintenance-fixtures-') do |temporary_root|
     [section]: #target
     [target](assets/)
   MARKDOWN
-  File.write(File.join(clean, 'docs/target.md'), "# Target\n")
-  File.write(File.join(clean, 'docs/file with spaces.md'), "# Guide\n")
+  File.write(File.join(clean, 'docs/target.md'), notice + "# Target\n")
+  File.write(File.join(clean, 'docs/file with spaces.md'), notice + "# Guide\n")
   FileUtils.mkdir_p(File.join(clean, 'docs/assets'))
   artifact = File.join(clean, 'docs/imported-design/sample.txt')
   File.write(artifact, "fixture artifact\n")
@@ -79,6 +79,8 @@ Dir.mktmpdir('undokit-maintenance-fixtures-') do |temporary_root|
     'sample.txt' => Digest::SHA256.file(artifact).hexdigest
   ) + "\n")
   expect_cli_result(clean, 'clean fixture with inline, reference, spaced, directory, and checksum destinations', 0)
+  File.write(File.join(clean, 'README.md'), "# Missing notice\n")
+  expect_cli_result(clean, 'full CI also rejects a missing project notice', 1, 'README.md: missing Folio Project')
 
   lint = prepare_fixture(temporary_root, 'new-lint')
   File.write(File.join(lint, 'UndoKit/Fixture.swift'), "let fixtureLine = \"#{'x' * 130}\"\n")

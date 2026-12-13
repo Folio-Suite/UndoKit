@@ -141,7 +141,7 @@ Dir.mktmpdir('undokit-ci-changes-') do |temporary_root|
 
   candidate = result_with_args(root, '--event', 'pull_request', '--base', examples_start,
                                '--head', examples_head, '--release-candidate')
-  expect('release candidate', candidate, 'full', ['full'], 'release-candidate')
+  expect('release candidate', candidate, 'full', %w[full docc guide-examples], 'release-candidate')
 
   new_branch = result(root, 'push', '0' * 40, examples_head)
   expect('new branch', new_branch, 'full', ['full'], 'untrusted-range')

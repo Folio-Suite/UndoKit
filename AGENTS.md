@@ -36,3 +36,14 @@ qualifies a release.
 When adding or changing project-owned files, follow the copyright
 and SPDX conventions in CONTRIBUTING.md under “Licensing”.
 Preserve imported authorship and license terms.
+
+## Release decisions
+
+Use the [release approval CLI](docs/maintenance/release-approval.md) for
+Codex-assisted releases. Present the entire review, including the five hashes,
+limitations, public changes and Latest designation. Stop for the maintainer's
+explicit decision for that exact review. PR approval, certificate approval,
+successful checks and general permission to work on tickets confer no release
+authority. Record only the decision and its reference with `--channel codex`.
+Keep reports and conversations private. Require separate authorization for the
+exact public audit comment and verify the current decision before publication.

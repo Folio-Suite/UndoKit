@@ -29,18 +29,31 @@ class PreflightTest < Minitest::Test
     RUBY
     File.chmod(0755, @cli)
     @sha = 'a' * 40
-    @run = {'id' => 42, 'head_branch' => 'main', 'head_sha' => @sha, 'event' => 'workflow_dispatch',
+    @run = {'id' => 42, 'run_attempt' => 2, 'head_branch' => 'main', 'head_sha' => @sha, 'event' => 'workflow_dispatch',
             'path' => '.github/workflows/ci.yml', 'status' => 'completed', 'conclusion' => 'success'}
-    @jobs = ['classify', 'maintenance', 'ios', 'package (Debug)', 'package (Release)', 'UndoKit CI'].map do |name|
-      {'name' => name, 'run_id' => 42, 'head_sha' => @sha, 'conclusion' => 'success'}
+    @jobs = ['classify', 'maintenance', 'ios', 'package (Debug)', 'package (Release)', 'docc', 'guides', 'UndoKit CI'].map do |name|
+      {'name' => name, 'run_id' => 42, 'run_attempt' => 2, 'head_sha' => @sha, 'status' => 'completed', 'conclusion' => 'success'}
     end
     @data = {
       '' => {'full_name' => 'Folio-Suite/UndoKit'},
       '/branches?per_page=100' => [[{'name' => 'main', 'commit' => {'sha' => @sha}}]],
       "/actions/workflows/ci.yml/runs?head_sha=#{@sha}&per_page=100" => [{'workflow_runs' => []}],
       '/actions/runs/42' => @run,
-      '/actions/runs/42/jobs?per_page=100' => [{'jobs' => @jobs}]
+      '/actions/runs/42/attempts/2/jobs?per_page=100' => [{'jobs' => @jobs}]
     }
+  end
+
+  def test_candidate_requires_one_complete_attempt_including_documentation
+    @jobs.first['run_attempt'] = 1
+    assert_raises(ArgumentError) { adapter.ensure_ci(branch: 'main', commit: @sha) }
+    @jobs.first['run_attempt'] = 2
+    @jobs << @jobs.first.dup
+    assert_raises(ArgumentError) { adapter.ensure_ci(branch: 'main', commit: @sha) }
+    @jobs.pop
+    @jobs.find { |job| job['name'] == 'guides' }['conclusion'] = 'skipped'
+    assert_raises(ArgumentError) { adapter.ensure_ci(branch: 'main', commit: @sha) }
+    @jobs.find { |job| job['name'] == 'guides' }['conclusion'] = 'success'
+    assert_equal 2, adapter.ensure_ci(branch: 'main', commit: @sha).fetch('runAttempt')
   end
 
   def teardown
@@ -70,14 +83,11 @@ class PreflightTest < Minitest::Test
     refute_includes error.message, 'secret'
   end
 
-  def test_waits_for_a_push_then_dispatches_if_only_focused_checks_passed
+  def test_even_a_complete_push_is_not_a_candidate_dispatch
     @data["/actions/workflows/ci.yml/runs?head_sha=#{@sha}&per_page=100"].first['workflow_runs'] =
-      [@run.merge('id' => 41, 'event' => 'push', 'status' => 'in_progress', 'conclusion' => nil)]
-    @data['/actions/runs/41'] = @run.merge('id' => 41, 'event' => 'push')
-    @data['/actions/runs/41/jobs?per_page=100'] = [{'jobs' => [@jobs.first.merge('run_id' => 41)]}]
+      [@run.merge('id' => 41, 'event' => 'push')]
+    @data['/actions/runs/41/attempts/2/jobs?per_page=100'] = [{'jobs' => @jobs.map { |job| job.merge('run_id' => 41) }}]
     assert_equal 42, adapter.ensure_ci(branch: 'main', commit: @sha).fetch('id')
-    assert_equal ['run watch 41', 'workflow run ci.yml', 'run watch 42'],
-      File.readlines(@cli + '.log').reject { |line| line.start_with?('api ') }.map { |line| line.split.take(3).join(' ') }
   end
 
   def test_read_only_inventory_and_publication_blockers

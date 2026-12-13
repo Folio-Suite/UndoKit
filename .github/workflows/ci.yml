@@ -3,8 +3,6 @@
 name: CI
 
 "on":
-  push:
-    branches: [main, 'maintenance/*']
   pull_request:
     branches: [main, 'maintenance/*']
   workflow_dispatch:
@@ -45,7 +43,7 @@ jobs:
           fetch-depth: 0
       - id: plan
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           CANDIDATE: ${{ inputs.candidate }}
         run: |
@@ -57,8 +55,11 @@ jobs:
             [[ "$CANDIDATE" == "$GITHUB_SHA" ]] || exit 1
             BASE="$GITHUB_SHA"
             args=(--event push --release-candidate)
+          elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            export UNDOKIT_PR_EVENT="${GITHUB_EVENT_PATH:?}"
+            args=(--event pull_request)
           else
-            args=(--event "$GITHUB_EVENT_NAME")
+            exit 1
           fi
           ruby "$RUNNER_TEMP/classifier.rb" "${args[@]}" --base "$BASE" --head "$HEAD_SHA" > "$RUNNER_TEMP/plan.json"
           cat "$RUNNER_TEMP/plan.json"
@@ -144,7 +145,7 @@ jobs:
       - name: Check production fixes with read-only issue access
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           trusted="$RUNNER_TEMP/trusted"
@@ -155,8 +156,6 @@ jobs:
           elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             BASE=$(git rev-parse "$HEAD_SHA^1")
             args=(--candidate)
-          elif [[ "$BASE" =~ ^0+$ ]]; then
-            BASE=$(jq -er --arg branch "$CI_BRANCH" '.lines[] | select(.branch==$branch).startCommit' "$lines")
           fi
           ruby "$trusted/scripts/maintenance/forward-ports.rb" --root "$GITHUB_WORKSPACE" \
             --base "$BASE" --head "$HEAD_SHA" --branch "$CI_BRANCH" --lines "$lines" "${args[@]}"

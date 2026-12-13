@@ -25,7 +25,10 @@ Report suspected security vulnerabilities privately through the process in
 in all project spaces.
 
 For pull requests, explain the user need, summarize the change, link related
-issues, and list the checks performed and any remaining validation limits.
+issues, and record local QA on the proposed revision with commands, results
+and any remaining validation limits. The maintainer reviews this evidence
+before merging. Routine internal changes rely on local product tests. See
+[CI decisions](docs/testing.md#ci-decisions) for hosted requirements.
 For a production fix, link its [maintenance record](docs/maintenance/forward-ports.md)
 and identify the regression each affected release must cover.
 

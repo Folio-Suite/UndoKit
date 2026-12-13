@@ -36,9 +36,12 @@ against retained release evidence. The build must match the selected commit’s
 `--reviewed-inventory "$DIGEST" --state "$STATE"`, using the reviewed
 `inventoryDigest` from preview. Only the observation time is excluded from
 that digest. A change requires another review. Use a new directory under an existing parent outside the
-checkout and retained inputs. Preparation obtains full CI on the selected SHA
-after the other preflight checks pass. If a run is needed, it dispatches the
-full CI workflow for the selected branch and waits for the result.
+checkout and retained inputs. Preparation requires a [candidate dispatch](../testing.md#full-candidate-check)
+on the selected branch and SHA. It can reuse a complete dispatch for those
+inputs. PR and push results cannot qualify a build. If needed, preparation
+dispatches the workflow after preflight and waits for the result. All required
+jobs must pass in the same attempt, including DocC, guides and, on a patch
+branch, production records. After a partial rerun, rerun the entire workflow.
 
 Preparation assembles the unsigned XCFramework with the pinned producer
 under the [shared build root](../../CONTRIBUTING.md#build-and-validation).

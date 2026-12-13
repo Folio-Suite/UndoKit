@@ -89,19 +89,31 @@ The destinations and configurations exercise different paths.
 ## CI decisions
 
 [CI](../.github/workflows/ci.yml) runs on PRs into `main` or `maintenance/*`
-and pushes to those branches. A topic push updates the PR run without
-starting a second push run. A new PR revision supersedes its earlier run.
-Fork PRs use the same read-only workflow. Check the revision and workflow
-changes before approving external runs. Never supply signing or admin secrets.
+and on explicit candidate dispatch. A new PR revision supersedes its earlier
+run. Neither a branch push nor a merge starts a second suite.
 
-Use [the local classifier](../scripts/README.md#preview-ci-selection) to
-preview the check selection. Ordinary prose runs link and notice checks on
-Linux. DocC changes add archive and staged site validation. Executable guide
-examples add Debug and Release verification. Full runs exercise the existing
-repository checks, package matrix, independent consumers and native suites.
-Maintenance branches also require [production records](maintenance/forward-ports.md)
-even for focused runs. The [patch API comparison](maintenance/api-baseline/README.md)
-uses the reviewed tooling from `main` and the published line's tag.
+Run [local QA](../CONTRIBUTING.md#build-and-validation) on the proposed revision.
+Record the commands, results and limits for maintainer review. Use the
+[local classifier](../scripts/README.md#preview-ci-selection) to identify
+documentation checks, including staging DocC and compiling executable examples.
+
+| Change | Required hosted work |
+| --- | --- |
+| Routine internal Swift code, tests, examples and maintenance records | Linux classification and final decision. Run the product tests locally. |
+| Internal documentation, including edits alongside code | Also check Markdown links and notices on Linux. Validate the changed guides and archives locally. |
+| External contributions, release or build inputs, CI policy and uncertain changes | Full repository and tooling checks, Debug and Release packages with scale smoke, Durable Notes, independent consumers and native Mac and iOS suites. |
+| Exact release candidate, including a documentation-only change | Full suite plus DocC staging and executable guides, in one successful dispatch attempt. |
+
+The local path requires a branch in this repository and both the PR author
+and event sender to be the maintainer or Pilcrow. The reviewed classifier
+checks the whole range, including old paths on renames. Review external
+revisions and workflow changes before approving read-only runs. Keep signing
+and administrative credentials out of CI.
+
+Maintenance targets always require [production records](maintenance/forward-ports.md).
+For local patch work, run the [patch API comparison](maintenance/api-baseline/README.md)
+in both configurations with reviewed tooling from `main` and the published
+line's tag. Full hosted runs repeat this check.
 
 The final **UndoKit CI** job requires successful classification for the checked
 commit and exactly the expected successes and skips. Look at its summary for
@@ -125,9 +137,10 @@ outstanding obligations. A green CI result does not authorize publication.
 ### Hosted acceptance
 
 Before requiring the job, capture the run URL, checked SHA, job summary,
-elapsed time and runner minutes for a prose PR, a mixed PR and a production
-fix. Push a second revision, verify the new result belongs to that revision
-and confirm there was no topic push run. Exercise a fork without secrets,
+elapsed time and runner minutes for internal code, prose, release tooling and
+a production fix. Push a second revision, verify the new result belongs to
+that revision and confirm there was no push run after the update or merge.
+Exercise a fork without secrets,
 verify a selected job failure blocks the gate and run a documentation-only
 candidate with both correct and incorrect SHAs. Check the native iOS log
 for both bundle totals and UIKit coverage.

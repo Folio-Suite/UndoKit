@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+require 'minitest/autorun'
+require 'tmpdir'
+require_relative 'preflight'
+
+class PreflightTest < Minitest::Test
+  def setup
+    @directory = Dir.mktmpdir
+    @responses = File.join(@directory, 'responses')
+    @cli = File.join(@directory, 'gh')
+    File.write(@cli, <<~'RUBY')
+      #!/usr/bin/env ruby
+      require 'json'
+      File.open(__FILE__ + '.log', 'a') { |log| log.puts ARGV.join(' ') }
+      responses = JSON.parse(File.read(File.join(__dir__, 'responses')))
+      case ARGV.first
+      when 'api'
+        puts JSON.generate(responses.fetch(ARGV.last.sub('repos/Folio-Suite/UndoKit', '')))
+      when 'workflow'
+        puts 'https://github.com/Folio-Suite/UndoKit/actions/runs/42'
+      when 'run'
+        exit 0
+      else
+        abort
+      end
+    RUBY
+    File.chmod(0755, @cli)
+    @sha = 'a' * 40
+    @run = {'id' => 42, 'head_branch' => 'main', 'head_sha' => @sha, 'event' => 'workflow_dispatch',
+            'path' => '.github/workflows/ci.yml', 'status' => 'completed', 'conclusion' => 'success'}
+    @jobs = ['classify', 'maintenance', 'ios', 'package (Debug)', 'package (Release)', 'UndoKit CI'].map do |name|
+      {'name' => name, 'run_id' => 42, 'head_sha' => @sha, 'conclusion' => 'success'}
+    end
+    @data = {
+      '' => {'full_name' => 'Folio-Suite/UndoKit'},
+      '/branches?per_page=100' => [[{'name' => 'main', 'commit' => {'sha' => @sha}}]],
+      "/actions/workflows/ci.yml/runs?head_sha=#{@sha}&per_page=100" => [{'workflow_runs' => []}],
+      '/actions/runs/42' => @run,
+      '/actions/runs/42/jobs?per_page=100' => [{'jobs' => @jobs}]
+    }
+  end
+
+  def teardown
+    FileUtils.remove_entry(@directory)
+  end
+
+  def adapter
+    File.write(@responses, JSON.generate(@data))
+    ReleasePreflight.new(gh: @cli)
+  end
+
+  def test_dispatch_requires_full_success_on_the_selected_head
+    assert adapter.ensure_ci(branch: 'main', commit: @sha).fetch('full')
+    assert_includes File.read(@cli + '.log'), "--ref main -f candidate=#{@sha}"
+    @jobs.pop
+    assert_raises(ArgumentError) { adapter.ensure_ci(branch: 'main', commit: @sha) }
+    @run['head_sha'] = 'b' * 40
+    assert_raises(ArgumentError) { adapter.ensure_ci(branch: 'main', commit: @sha) }
+  end
+
+  def test_waits_for_a_push_then_dispatches_if_only_focused_checks_passed
+    @data["/actions/workflows/ci.yml/runs?head_sha=#{@sha}&per_page=100"].first['workflow_runs'] =
+      [@run.merge('id' => 41, 'event' => 'push', 'status' => 'in_progress', 'conclusion' => nil)]
+    @data['/actions/runs/41'] = @run.merge('id' => 41, 'event' => 'push')
+    @data['/actions/runs/41/jobs?per_page=100'] = [{'jobs' => [@jobs.first.merge('run_id' => 41)]}]
+    assert_equal 42, adapter.ensure_ci(branch: 'main', commit: @sha).fetch('id')
+    assert_equal ['run watch 41', 'workflow run ci.yml', 'run watch 42'],
+      File.readlines(@cli + '.log').reject { |line| line.start_with?('api ') }.map { |line| line.split.take(3).join(' ') }
+  end
+
+  def test_read_only_inventory_and_publication_blockers
+    git = lambda do |*args|
+      output, status = Open3.capture2e('git', '-C', @directory, '-c', 'user.name=Fixture',
+        '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', *args)
+      raise output unless status.success?
+      output.strip
+    end
+    git.call('init', '-q')
+    File.write(File.join(@directory, 'Project.xcconfig'), "MARKETING_VERSION = 1.0.0\nCURRENT_PROJECT_VERSION = 5\n")
+    git.call('add', 'Project.xcconfig')
+    git.call('commit', '-qm', 'fixture')
+    git.call('tag', '-a', '1.0.0', '-m', 'release')
+    @data['/git/matching-refs/tags/?per_page=100'] = [
+      [{'ref' => 'refs/tags/1.0.0', 'object' => {'sha' => git.call('rev-parse', 'refs/tags/1.0.0')}}],
+      [{'ref' => 'refs/tags/1.1.0', 'object' => {'sha' => @sha}}]
+    ]
+    @data['/releases/latest'] = {'id' => 1}
+    asset = {'name' => 'UndoKit-1.0.0-build5.xcframework.zip', 'digest' => "sha256:#{'b' * 64}"}
+    @data['/releases?per_page=100'] = [[{'id' => 1, 'draft' => false, 'prerelease' => false,
+                                      'tag_name' => '1.0.0', 'assets' => [asset]}]]
+    @data['/milestones?state=open&per_page=100'] = [[{'title' => '1.1.0', 'number' => 3, 'id' => 4}]]
+    @data['/issues?milestone=3&state=open&labels=release-blocker&per_page=100'] = [[{'number' => 77}]]
+    args = {branch: 'main', commit: @sha, version: '1.1.0', source: @directory}
+    result = adapter.snapshot(**args)
+    assert_equal '5', result.fetch('inventory').fetch('published').first.fetch('frameworkBuildNumber')
+    assert_includes result.fetch('blockers').join, '#77'
+    assert_includes result.fetch('blockers').join, 'tag'
+    assert File.readlines(@cli + '.log').all? { |line| line.start_with?('api ') }
+    issues = @data.keys.find { |path| path.start_with?('/issues?') }
+    @data[issues] = []
+    assert_raises(ArgumentError) { adapter.snapshot(**args) }
+    @data[issues] = [[]]
+    asset.delete('digest')
+    assert_raises(ArgumentError) { adapter.snapshot(**args) }
+  end
+end

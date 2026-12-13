@@ -10,6 +10,10 @@ Use this procedure for stable releases and maintenance patches under the
 qualification. Publication starts after explicit maintainer approval of that
 candidate. The 1.0.0 approval is recorded at [R1](https://github.com/Folio-Suite/UndoKit/issues/92).
 
+For a new candidate, start with the [local preparation command](maintenance/candidate-preparation.md).
+Preview the release inputs, then prepare or resume the same candidate.
+Keep the resulting evidence for qualification and the separate publication decision.
+
 Signed preparation requires approved Apple Distribution publisher and certificate
 details and protected access to the private key. The maintainer-approved publisher is
 Justin Croonenberghs under team `FT9KDL728H`. The

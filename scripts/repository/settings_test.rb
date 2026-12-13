@@ -146,6 +146,20 @@ class RepositorySettingsTest < Minitest::Test
     assert_equal ['POST repos/Folio-Suite/UndoKit/rulesets'], mutation_endpoints
   end
 
+  def test_branch_update_cannot_remove_an_unmanaged_required_check
+    arguments = %w[--activate branch-rules --ci-run 101 --ci-run 102]
+    current = JSON.parse(File.read(config_path('settings'))).fetch('branchRuleset')
+    rule = current.fetch('rules').find { |item| item['type'] == 'required_status_checks' }
+    rule.dig('parameters', 'required_status_checks') << { 'context' => 'External audit' }
+    edit_state do |state|
+      state['rulesets'] << current.merge('id' => 201, 'source' => REPOSITORY, 'source_type' => 'Repository')
+    end
+    _, stderr, status = cli('apply', '--plan', save_preview(*arguments))
+    refute status.success?
+    assert_match(/unmanaged controls/, stderr)
+    assert_empty mutations
+  end
+
   def test_fork_approval_activation_changes_only_the_repository_policy
     arguments = %w[--activate fork-approvals]
     assert_applied(save_preview(*arguments))
@@ -174,6 +188,29 @@ class RepositorySettingsTest < Minitest::Test
     assert_applied(review)
     assert_empty preview(*arguments).fetch('changes')
     assert_equal ['PUT repos/Folio-Suite/UndoKit/immutable-releases'], mutation_endpoints
+  end
+
+  def test_draft_rehearsal_rejects_plaintext_in_place_of_the_framework_zip
+    report = draft_rehearsal(framework: 'Not a ZIP')
+    assert_invalid_rehearsal(report, /framework ZIP/i)
+  end
+
+  def test_draft_rehearsal_rejects_plaintext_in_place_of_the_documentation_archive
+    report = draft_rehearsal(documentation: 'Not a compressed tar archive')
+    assert_invalid_rehearsal(report, /documentation archive/i)
+  end
+
+  def test_draft_rehearsal_rejects_empty_or_different_candidate_qualification
+    variants = [
+      {},
+      { 'releaseVersion' => '1.2.4' },
+      { 'frameworkBuildNumber' => '10' },
+      { 'archiveSHA256' => 'a' * 64 }
+    ]
+    variants.each do |qualification|
+      report = draft_rehearsal(qualification: qualification)
+      assert_invalid_rehearsal(report, /simulated qualification/i)
+    end
   end
 
   def test_unknown_permissions_fail_before_interpreting_an_immutable_404
@@ -271,17 +308,51 @@ class RepositorySettingsTest < Minitest::Test
     assert_empty JSON.parse(stdout).fetch('changes')
   end
 
-  def draft_rehearsal
+  def assert_invalid_rehearsal(report, message)
+    _, stderr, status = cli('preview', '--activate', 'immutable-releases', '--draft-readiness', report)
+    refute status.success?
+    assert_match message, stderr
+    assert_empty mutations
+  end
+
+  def archive_fixtures
+    directory = File.join(@checkout, 'asset-fixtures')
+    %w[UndoKit.xcframework archive site].each { |path| FileUtils.mkdir_p(File.join(directory, path)) }
+    File.write(File.join(directory, 'UndoKit.xcframework/Info.plist'), '<plist><dict/></plist>')
+    File.write(File.join(directory, 'archive/archive-data'), 'docc fixture')
+    File.write(File.join(directory, 'site/index.html'), '<html><body>site</body></html>')
+    %w[producer.json manifest.json].each { |path| File.write(File.join(directory, path), '{"schemaVersion":1}') }
+    [
+      %w[zip -qr framework.zip UndoKit.xcframework],
+      %w[tar -czf documentation.tar.gz archive site producer.json manifest.json]
+    ].each do |command|
+      output, status = Open3.capture2e(*command, chdir: directory)
+      assert status.success?, output
+    end
+    %w[framework.zip documentation.tar.gz].map { |name| File.binread(File.join(directory, name)) }
+  end
+
+  def draft_rehearsal(framework: nil, documentation: nil, qualification: nil)
     archive = 'UndoKit-1.2.3-build9.xcframework.zip'
-    archive_sha = Digest::SHA256.hexdigest('framework fixture')
+    fixture_zip, fixture_tar = archive_fixtures
+    framework ||= fixture_zip
+    archive_sha = Digest::SHA256.hexdigest(framework)
+    manifest = JSON.generate(
+      'releaseVersion' => '1.2.3', 'frameworkBuildNumber' => '9', 'archivePath' => archive, 'archiveSHA256' => archive_sha
+    )
+    simulated = {
+      'schemaVersion' => 1, 'mode' => 'simulated', 'result' => 'passed',
+      'releaseVersion' => '1.2.3', 'frameworkBuildNumber' => '9', 'archiveSHA256' => archive_sha,
+      'manifestSHA256' => Digest::SHA256.hexdigest(manifest),
+      'checks' => { 'verify complete draft assets' => 'passed' }
+    }
+    simulated = qualification == {} ? {} : simulated.merge(qualification || {})
     assets = {
-      archive => 'framework fixture',
+      archive => framework,
       'SHA256SUMS' => "#{archive_sha}  #{archive}\n",
-      'UndoKit-1.2.3-manifest.json' => JSON.generate(
-        'releaseVersion' => '1.2.3', 'frameworkBuildNumber' => '9', 'archivePath' => archive, 'archiveSHA256' => archive_sha
-      ),
-      'UndoKit-1.2.3-documentation.tar.gz' => 'site fixture',
-      'UndoKit-1.2.3-qualification.json' => '{}'
+      'UndoKit-1.2.3-manifest.json' => manifest,
+      'UndoKit-1.2.3-documentation.tar.gz' => documentation || fixture_tar,
+      'UndoKit-1.2.3-qualification.json' => JSON.generate(simulated)
     }
     assets.each { |name, contents| File.binwrite(File.join(@checkout, name), contents) }
     report = File.join(@checkout, 'rehearsal.json')

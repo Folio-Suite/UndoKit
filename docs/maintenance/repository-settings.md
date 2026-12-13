@@ -87,8 +87,15 @@ rehearsal assets next to the record.
 - `UndoKit-<version>-qualification.json`
 - `UndoKit-<version>-documentation.tar.gz`
 
-The CLI verifies all five hashes and checks the manifest and checksum sidecar
-against the framework archive. Retain the full rehearsal report for review.
+Use `unzip`, `gzip` and `tar` to verify archive integrity and list the expected
+XCFramework and DocC entries. The CLI also verifies all five hashes and checks
+the manifest and checksum sidecar against the framework archive.
+
+The rehearsal qualification JSON uses `schemaVersion` `1`, `mode` `simulated`,
+and `result` `passed`. Its `releaseVersion` and `frameworkBuildNumber` match the
+rehearsal, and its `archiveSHA256` and `manifestSHA256` match the packaged ZIP
+and manifest. Its `checks` object maps at least one named rehearsal check to
+`passed`. Retain the full rehearsal report for review.
 Enabling the setting affects future publication. [GitHub immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 
 After each activation, repeat `preview --activate` for the same setting and

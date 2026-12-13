@@ -37,9 +37,10 @@ module RepositorySettings
 
       archive = "UndoKit-#{version}-build#{build}.xcframework.zip"
       manifest_name = "UndoKit-#{version}-manifest.json"
+      qualification_name = "UndoKit-#{version}-qualification.json"
+      documentation_name = "UndoKit-#{version}-documentation.tar.gz"
       assets = report.fetch('assets')
-      expected = [archive, 'SHA256SUMS', manifest_name, "UndoKit-#{version}-qualification.json",
-                  "UndoKit-#{version}-documentation.tar.gz"]
+      expected = [archive, 'SHA256SUMS', manifest_name, qualification_name, documentation_name]
       unless assets.is_a?(Hash) && assets.keys.sort == expected.sort
         raise Error, 'The draft rehearsal must identify exactly the five expected UndoKit release assets.'
       end
@@ -59,10 +60,53 @@ module RepositorySettings
         raise Error, 'The draft rehearsal manifest or checksum sidecar does not identify the framework archive.'
       end
 
+      verify_archives(File.join(directory, archive), File.join(directory, documentation_name))
+      qualification = JSON.parse(File.read(File.join(directory, qualification_name)))
+      verify_qualification(qualification, version, build, assets.fetch(archive), assets.fetch(manifest_name))
+
       [[report.merge('reportSHA256' => Digest::SHA256.hexdigest(contents))], []]
     end
 
     private
+
+    def verify_archives(framework, documentation)
+      framework_name = 'framework ZIP'
+      archive_output(%w[unzip -tqq], framework, framework_name)
+      framework_entries = archive_output(%w[unzip -Z1], framework, framework_name).lines(chomp: true)
+      unless framework_entries.include?('UndoKit.xcframework/Info.plist')
+        raise Error, 'Draft rehearsal framework ZIP is missing the XCFramework Info.plist.'
+      end
+
+      documentation_name = 'documentation archive'
+      archive_output(%w[gzip -t], documentation, documentation_name)
+      documentation_entries = archive_output(%w[tar -tzf], documentation, documentation_name).lines(chomp: true)
+      unless (%w[manifest.json producer.json site/index.html] - documentation_entries).empty? &&
+             documentation_entries.any? { |entry| entry.start_with?('archive/') && entry != 'archive/' }
+        raise Error, 'Draft rehearsal documentation archive is missing its manifest, producer, DocC archive or site.'
+      end
+    end
+
+    def archive_output(command, path, description)
+      environment = {
+        'UNZIP' => nil, 'UNZIPOPT' => nil, 'ZIPINFO' => nil, 'ZIPINFOOPT' => nil, 'GZIP' => nil, 'TAR_OPTIONS' => nil
+      }
+      stdout, _, status = Open3.capture3(environment, *command, path)
+      raise Error, "Draft rehearsal #{description} failed the archive integrity check." unless status.success?
+
+      stdout
+    rescue Errno::ENOENT
+      raise Error, "Install #{command.first} to verify the draft rehearsal #{description}."
+    end
+
+    def verify_qualification(qualification, version, build, archive_sha, manifest_sha)
+      expected = [1, 'simulated', 'passed', version, build, archive_sha, manifest_sha]
+      fields = %w[schemaVersion mode result releaseVersion frameworkBuildNumber archiveSHA256 manifestSHA256]
+      checks = qualification['checks'] if qualification.is_a?(Hash)
+      unless checks.is_a?(Hash) && !checks.empty? && checks.all? { |name, result| !name.strip.empty? && result == 'passed' } &&
+             qualification.values_at(*fields) == expected
+        raise Error, 'Draft rehearsal simulated qualification must identify the exact version, build, manifest and archive and record passing checks.'
+      end
+    end
 
     def passing_run(id, check)
       unless id.is_a?(Integer) && id.positive?

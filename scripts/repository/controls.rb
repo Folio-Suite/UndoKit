@@ -69,9 +69,19 @@ module RepositorySettings
       new_rules = desired.fetch('rules').to_h { |rule| [rule.fetch('type'), rule] }
       removes_rules = old.fetch('rules').any? do |rule|
         new_rule = new_rules[rule.fetch('type')]
-        !new_rule || !(rule.fetch('parameters', {}).keys - new_rule.fetch('parameters', {}).keys).empty?
+        next true unless new_rule
+
+        previous = rule.fetch('parameters', {})
+        replacement = new_rule.fetch('parameters', {})
+        next true unless (previous.keys - replacement.keys).empty?
+
+        old_checks = previous.fetch('required_status_checks', [])
+        new_checks = replacement.fetch('required_status_checks', [])
+        !(old_checks - new_checks).empty?
       end
-      if old.fetch('target') != 'branch' || removes_rules ||
+      old_refs = old.dig('conditions', 'ref_name', 'include') || []
+      new_refs = desired.dig('conditions', 'ref_name', 'include')
+      if old.fetch('target') != 'branch' || removes_rules || !(old_refs - new_refs).empty? ||
          !(old.fetch('conditions').keys - desired.fetch('conditions').keys).empty?
         return ['The managed ruleset contains unmanaged controls. Review them independently before replacing it.']
       end

@@ -65,7 +65,10 @@ the decision. Keep this directory private and intact.
 
 Retrying identical arguments returns the existing decision. Obtain a new
 review digest for a later decision. A refusal blocks promotion, including
-attempts to reuse an earlier approval.
+attempts to reuse an earlier approval. Preserve the numbered records together
+with `$STATE/decision-head.sha256`. A missing record, broken predecessor
+hash or mismatched head stops verification. Restore the complete retained
+history before continuing.
 
 ## Verify before publication
 
@@ -78,7 +81,10 @@ use the latest decision's independently retained digest and the original inputs.
 
 Continue only on success with `status` equal to `approved`. Verification
 rechecks the signed candidate, frozen assets, CI, branch tips, milestone,
-published inventory, build availability and obligations. A new observation
+published inventory, build availability and obligations. It checks the
+runtime metadata, waivers and required recovery profile against policy.
+Inspect private receipts and observations during qualification. Approval
+uses the frozen public report and does not rerun device tests. A new observation
 time alone is harmless. Changed notes, public targets or evidence require
 review again. If the prepared inputs have changed, prepare and qualify a
 fresh candidate. Preserve the old records. The command never creates a tag,

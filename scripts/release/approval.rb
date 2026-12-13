@@ -5,6 +5,7 @@
 require_relative 'prepare'
 require_relative 'assets'
 require_relative 'approval-entry'
+require_relative 'qualification-evidence'
 
 class ReleaseApproval
   class Invalid < StandardError; end
@@ -56,11 +57,12 @@ class ReleaseApproval
     @state = options.fetch(:state)
     @package = options.fetch(:package)
     @history = File.join(@state, 'decisions')
+    @head = File.join(@state, 'decision-head.sha256')
   end
 
   def execute(command)
-    ReleasePreparation.new(state: @state).with_publication_snapshot do |candidate, ci, preflight|
-      plan = release_plan(candidate, ci, preflight)
+    ReleasePreparation.new(state: @state).with_publication_snapshot do |candidate, ci, preflight, latest|
+      plan = release_plan(candidate, ci, preflight, latest)
       current = latest_decision
       review = digest([plan, current && current['recordSHA256']])
       case command
@@ -86,17 +88,27 @@ class ReleaseApproval
   end
 
   def latest_decision
-    raise Invalid, 'invalid decision directory' if File.symlink?(@history)
-    return unless File.directory?(@history)
+    raise Invalid, 'invalid decision storage' if File.symlink?(@history) || File.symlink?(@head)
+    return unless File.exist?(@history) || File.exist?(@head)
 
-    files = Dir.children(@history).sort
-    return if files.empty?
-
-    path = File.join(@history, format('%08d.json', files.length))
-    raise Invalid, 'incomplete decision history' unless File.file?(path) && !File.symlink?(path)
-
-    bytes = File.binread(path)
-    {'record' => JSON.parse(bytes), 'recordSHA256' => Digest::SHA256.hexdigest(bytes)}
+    previous = nil
+    Dir.children(@history).sort.each_with_index do |name, index|
+      path = File.join(@history, name)
+      unless name == format('%08d.json', index + 1) && File.file?(path) && !File.symlink?(path)
+        raise Invalid, 'incomplete decision history'
+      end
+      bytes = File.binread(path)
+      record = JSON.parse(bytes)
+      expected = previous && previous.fetch('recordSHA256')
+      unless record.fetch('previousSHA256') == expected && record.fetch('reviewSHA256') == digest([record.fetch('release'), expected])
+        raise Invalid, 'broken decision history'
+      end
+      previous = {'record' => record, 'recordSHA256' => Digest::SHA256.hexdigest(bytes)}
+    end
+    unless previous && File.read(@head).strip == previous.fetch('recordSHA256')
+      raise Invalid, 'missing or altered latest decision, recover the retained records'
+    end
+    previous
   end
 
   def validate_decision!(record)
@@ -139,40 +151,45 @@ class ReleaseApproval
       file.write(JSON.pretty_generate(record) + "\n")
       file.fsync
     end
+    Tempfile.create('decision-head-', @state) do |head|
+      head.puts Digest::SHA256.file(path).hexdigest
+      head.fsync
+      File.rename(head.path, @head)
+    end
     latest_decision
   end
 
-  def release_plan(candidate, ci, preflight)
-    inventory = ReleaseAssets.new(@package).verified_inventory(@options.fetch(:inventory_sha256))
+  def release_plan(candidate, ci, preflight, latest)
+    inventory, qualification, manifest_sha = ReleaseAssets.new(@package).verified_package(@options.fetch(:inventory_sha256))
     version = inventory.fetch('releaseVersion')
-    assets = inventory.fetch('assets')
     audit = preflight.fetch('forwardPortAudit')
-    qualification = UndoKitCandidate.json(File.join(@package, 'assets', "UndoKit-#{version}-qualification.json"))
     branch = qualification.fetch('candidate').fetch('branch')
-    unless assets["UndoKit-#{version}-manifest.json"] == candidate.fetch('manifestSHA256') &&
+    unless manifest_sha == candidate.fetch('manifestSHA256') &&
            inventory.fetch('candidateID') == candidate.fetch('candidateID') &&
            audit.fetch('candidate') == {'branch' => branch, 'version' => version, 'commit' => inventory.fetch('sourceCommit')}
       raise Invalid, 'frozen package differs from the prepared candidate'
     end
     issue = @options[:issue]
     raise Invalid, 'use a positive UndoKit issue number' if issue && !/\A[1-9]\d*\z/.match?(issue)
-    latest = preflight.fetch('inventory').fetch('published').map { |item| ReleaseLines.version_key(item.fetch('version')) }.max
-    promote = (ReleaseLines.version_key(version) <=> latest).positive?
+    promote = (ReleaseLines.version_key(version) <=> ReleaseLines.version_key(latest)).positive?
     raise Invalid, 'Latest designation conflicts with the published line' unless @options[:latest] == (promote ? 'yes' : 'no')
 
     @notes = File.read(@options.fetch(:notes))
     raise Invalid, 'supply reviewed release notes' if @notes.strip.empty?
     checks = qualification.fetch('checks')
-    unless qualification['forwardPorts'] == QualificationPolicy.sanitized_audit(audit) &&
-           checks.include?(QualificationPolicy::INTEL_WAIVER)
+    QualificationEvidence.verify_report!(qualification)
+    profile = qualification.fetch('profile')
+    unless profile == QualificationPolicy.required_profile(audit, branch, profile) &&
+           qualification['forwardPorts'] == QualificationPolicy.sanitized_audit(audit)
       raise Invalid, 'qualification differs from the live obligations or accepted runtime limits'
     end
     fixes = audit.fetch('fixes')
     inventory.slice(*ReleaseAssets::IDENTITY, 'assets').merge(
       'repository' => 'Folio-Suite/UndoKit', 'branch' => branch, 'tag' => version, 'latest' => promote,
-      'issue' => issue, 'notesSHA256' => Digest::SHA256.hexdigest(@notes),
+      'previousLatest' => latest, 'issue' => issue, 'notesSHA256' => Digest::SHA256.hexdigest(@notes),
       'inventorySHA256' => @options.fetch(:inventory_sha256), 'preflightSHA256' => digest(preflight),
-      'ci' => ci.slice('id', 'runAttempt'), 'profile' => qualification.fetch('profile'),
+      'ci' => ci.slice('id', 'runAttempt'), 'profile' => profile,
+      'currentRuntimes' => qualification.fetch('currentRuntimes'),
       'fixes' => fixes.map { |fix| fix.fetch('source').slice('branch', 'issue', 'commit', 'publishedIn') },
       'openObligations' => pending(fixes),
       'qualifications' => checks.to_h { |check| [check.fetch('check'), check.fetch('status')] },

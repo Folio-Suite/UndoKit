@@ -85,7 +85,8 @@ class ReleasePreparation
       check_preflight!(check_identity: false)
       raise Blocked, 'full candidate CI is required' unless @ci_passed
 
-      yield record, @remote.fetch('ci'), @state.fetch('preflight')
+      latest = @remote.fetch('releases').find { |item| item.fetch('isLatest') }.fetch('tagName')
+      yield record, @remote.fetch('ci'), @state.fetch('preflight'), latest
     end
   end
 

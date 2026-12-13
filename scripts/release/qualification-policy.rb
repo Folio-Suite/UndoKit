@@ -59,6 +59,14 @@ module QualificationPolicy
 
   module_function
 
+  def required_profile(audit, branch, requested)
+    recovery = audit.fetch('fixes').any? do |fix|
+      source = fix.fetch('source')
+      source['issue'] == 127 && source['publishedIn'].nil? && source['branch'] == branch
+    end
+    recovery ? 'recovery-patch' : requested
+  end
+
   def sanitized_audit(audit)
     destinations = audit.fetch('fixes').flat_map do |fix|
       source_issue = fix.fetch('source').fetch('issue')

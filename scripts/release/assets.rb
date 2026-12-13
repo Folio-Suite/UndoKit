@@ -96,11 +96,11 @@ class ReleaseAssets
   end
 
   def verify(inventory_sha)
-    verified_inventory(inventory_sha)
+    verified_package(inventory_sha)
     puts "Verified five assets. Inventory SHA-256: #{inventory_sha}"
   end
 
-  def verified_inventory(inventory_sha)
+  def verified_package(inventory_sha)
     check_digest(@inventory, inventory_sha)
     inventory = UndoKitCandidate.json(@inventory)
     names = filenames(inventory.fetch('releaseVersion'), inventory.fetch('frameworkBuildNumber'))
@@ -116,9 +116,10 @@ class ReleaseAssets
            File.binread(File.join(@assets, names[:checksums])) == "#{hashes.fetch(names[:zip])}  #{names[:zip]}\n"
       raise 'package identity differs from the candidate manifest or ZIP checksum'
     end
-    check_qualification(UndoKitCandidate.json(File.join(@assets, names[:qualification])), manifest, hashes.fetch(names[:manifest]))
+    qualification = UndoKitCandidate.json(File.join(@assets, names[:qualification]))
+    check_qualification(qualification, manifest, hashes.fetch(names[:manifest]))
     UndoKitDocumentationReleaseAsset.verify_archive!(File.join(@assets, names[:docs]), File.join(@assets, names[:manifest]))
-    inventory
+    [inventory, qualification, hashes.fetch(names[:manifest])]
   end
 
   private

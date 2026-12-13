@@ -21,6 +21,9 @@ class ReleaseApprovalTest < Minitest::Test
     @env['GITHUB_ACTIONS'] = nil
     @tools = File.dirname(@options.fetch(:command))
     @snapshot = @env.fetch('UNDOKIT_PREFLIGHT_FIXTURE')
+  end
+
+  def prepare_release
     output, status = prepare_command('prepare', @options, @state, @env)
     assert status.success?, output
     @prepared = JSON.parse(output)
@@ -32,6 +35,7 @@ class ReleaseApprovalTest < Minitest::Test
   end
 
   def test_review_presents_the_exact_plan_without_deciding
+    prepare_release
     review = success('review')
     plan = review.fetch('release')
     assert_equal ['0.2.0', '9', @options[:commit], @prepared['candidateID']],
@@ -47,24 +51,78 @@ class ReleaseApprovalTest < Minitest::Test
     assert_empty Dir.glob(File.join(@state, 'decisions', '*.json'))
   end
 
+  def test_latest_advances_relative_to_the_stable_release_even_with_a_newer_preview
+    git(@options, 'checkout', '-qb', 'preview')
+    File.write(File.join(@options[:source], 'Project.xcconfig'), "MARKETING_VERSION = 0.3.0\nCURRENT_PROJECT_VERSION = 8\n")
+    git_commit(@options, 'Preview release')
+    preview = git(@options, 'rev-parse', 'HEAD')
+    git(@options, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'tag', '-am', 'Preview', '0.3.0')
+    git(@options, 'checkout', '-q', 'main')
+    data = JSON.parse(File.read(@snapshot))
+    data['releases'] << {'tagName' => '0.3.0', 'isPrerelease' => true, 'isLatest' => false, 'isDraft' => false}
+    data['inventory']['published'] << {'version' => '0.3.0', 'frameworkBuildNumber' => '8',
+                                       'sourceCommit' => preview, 'archiveSHA256' => 'c' * 64}
+    File.write(@snapshot, JSON.generate(data))
+    @options[:reviewed_inventory] = Digest::SHA256.hexdigest(JSON.generate(data['inventory'].reject { |k, _| k == 'observedAtUTC' }))
+    prepare_release
+    assert_equal true, success('review').dig('release', 'latest')
+  end
+
+  def test_unpublished_recovery_fix_needs_both_recovery_checks_and_lists_the_future_obligation
+    branch = 'maintenance/0.2'
+    start = @options.fetch(:commit)
+    git(@options, 'checkout', '-qb', branch)
+    record = File.join(@options[:source], '.github/maintenance/0.2/127.json')
+    FileUtils.mkdir_p(File.dirname(record))
+    File.write(record, JSON.generate(line: '0.2', issue: 127,
+               forward_ports: [{required_by: '0.3.0', issue: 130, regression: 'Preserve History.'}]))
+    git_commit(@options, 'Fix history recovery')
+    @options.merge!(branch: branch, commit: git(@options, 'rev-parse', 'HEAD'))
+    git(@options, 'update-ref', "refs/remotes/origin/#{branch}", @options[:commit])
+    git(@options, 'checkout', '-q', 'main')
+    registry = File.join(@options[:source], '.github/repository/release-lines.json')
+    lines = JSON.parse(File.read(registry))
+    lines['lines'][1].merge!('branch' => branch, 'state' => 'qualifying', 'startCommit' => start)
+    lines['lines'] << {'line' => '0.3', 'branch' => 'main', 'state' => 'development', 'targetVersion' => '0.3.0'}
+    File.write(registry, JSON.generate(lines))
+    git_commit(@options, 'Cut qualification branch')
+    main = git(@options, 'rev-parse', 'HEAD')
+    git(@options, 'update-ref', 'refs/remotes/origin/main', main)
+    git(@options, 'checkout', '-q', branch)
+    data = JSON.parse(File.read(@snapshot))
+    data['branchTips'].merge!('main' => main, branch => @options[:commit])
+    data['ci'].merge!('headBranch' => branch, 'headSha' => @options[:commit])
+    File.write(@snapshot, JSON.generate(data))
+    artifacts(@options)
+    prepare_release
+    plan = success('review').fetch('release')
+    assert_equal 127, plan.fetch('fixes').first.fetch('issue')
+    assert_equal '0.3.0', plan.fetch('openObligations').first.fetch('requiredBy')
+    assert_equal 'recovery-patch', plan.fetch('profile')
+    change_report do |report|
+      report['profile'] = 'standard'
+      report['checks'].reject! { |check| check['check'].start_with?('recovery-') }
+    end
+    blocked('review')
+  end
+
   def test_even_a_new_inventory_digest_cannot_hide_missing_limits_or_a_different_audit
-    inventory = JSON.parse(File.read(@inventory))
-    name = inventory.fetch('assets').keys.find { |key| key.end_with?('-qualification.json') }
-    path = File.join(@package, 'assets', name)
-    original = File.read(path)
-    [lambda { |report| report.fetch('forwardPorts')['destinations'] = [{'status' => 'pending'}] },
+    prepare_release
+    [lambda { |report| report.delete('currentRuntimes') },
+     lambda { |report| report.fetch('checks').first.delete('environment') },
+     lambda { |report| report.fetch('checks').first['toolchain']['xcodeVersion'] = '25.0' },
+     lambda { |report| report.fetch('checks').find { |check| check['check'] == 'iphone-current' }['environment']['platform'] = 'macOS' },
+     lambda { |report| report.fetch('checks').find { |check| check['check'] == 'physical-behavior' }.merge!(
+       'status' => 'waived', 'required' => false, 'authority' => 'invalid', 'limitation' => 'unknown') },
+     lambda { |report| report.fetch('forwardPorts')['destinations'] = [{'status' => 'pending'}] },
      lambda { |report| report.fetch('checks').find { |check| check['check'] == 'intel-runtime' }.delete('limitation') }].each do |change|
-      report = JSON.parse(original)
-      change.call(report)
-      File.write(path, JSON.generate(report))
-      inventory['assets'][name] = Digest::SHA256.file(path).hexdigest
-      File.write(@inventory, JSON.generate(inventory))
-      @digest = Digest::SHA256.file(@inventory).hexdigest
+      change_report(&change)
       blocked('review')
     end
   end
 
   def test_explicit_decisions_share_the_plan_but_preserve_channel_and_do_not_duplicate
+    prepare_release
     review = success('review')
     first = success('decide', *decision(review, 'cli'))
     assert_equal first, success('decide', *decision(review, 'cli'))
@@ -83,9 +141,15 @@ class ReleaseApprovalTest < Minitest::Test
     assert_equal 2, files.size
     assert_equal 0o600, File.stat(files.last).mode & 0o777
     assert_equal second.fetch('recordSHA256'), Digest::SHA256.file(files.last).hexdigest
+    success('decide', *decision(success('review'), 'codex', 'refuse'))
+    File.rename(files.first, File.join(@root, 'lost.json'))
+    blocked('verify', '--record-sha256', second.fetch('recordSHA256'))
+    File.write(files.first, JSON.generate(first.fetch('record').merge('decision' => 'refuse')))
+    blocked('review')
   end
 
   def test_verification_requires_the_current_explicit_approval_and_refusal_revokes_it
+    prepare_release
     review = success('review')
     blocked('verify', '--record-sha256', '0' * 64)
     blocked('decide', *decision(review, 'cli', ''))
@@ -103,6 +167,7 @@ class ReleaseApprovalTest < Minitest::Test
   end
 
   def test_rechecks_target_files_ci_inventory_and_history_before_publication
+    prepare_release
     request = success('review')
     approval = success('decide', *decision(request, 'cli'))
     flags = ['--record-sha256', approval.fetch('recordSHA256')]
@@ -148,6 +213,7 @@ class ReleaseApprovalTest < Minitest::Test
   end
 
   def test_sanitized_entry_requires_separate_consent_and_recovers_a_lost_response
+    prepare_release
     comments = File.join(@root, 'comments.json')
     File.write(comments, '[]')
     @env['COMMENTS'] = comments
@@ -207,17 +273,46 @@ class ReleaseApprovalTest < Minitest::Test
      '--approver', 'ctwelve', '--channel', channel, '--evidence', EVIDENCE]
   end
 
+  def change_report
+    inventory = JSON.parse(File.read(@inventory))
+    name = inventory.fetch('assets').keys.find { |key| key.end_with?('-qualification.json') }
+    path = File.join(@package, 'assets', name)
+    @original ||= File.read(path)
+    report = JSON.parse(@original)
+    yield report
+    File.write(path, JSON.generate(report))
+    inventory['assets'][name] = Digest::SHA256.file(path).hexdigest
+    File.write(@inventory, JSON.generate(inventory))
+    @digest = Digest::SHA256.file(@inventory).hexdigest
+  end
+
   def qualify_and_freeze
     output = File.join(@root, 'qualification')
-    options = @options.merge(branch: 'main', candidate: @prepared.fetch('candidate'), output: output,
+    options = @options.merge(branch: @options.fetch(:branch, 'main'), candidate: @prepared.fetch('candidate'), output: output,
                              manifest_sha256: @prepared.fetch('manifestSHA256'), environment: @env)
-    _, error, status = qualify_command(options)
+    releases = File.join(@root, 'releases.json')
+    File.write(releases, JSON.generate(JSON.parse(File.read(@snapshot)).fetch('releases')))
+    _, error, status = qualify_command(options, '--releases', releases, '--reviews', File.join(@root, 'reviews.json'),
+                                      '--current-macos', '27.2', '--current-ios', '27.2', '--current-ipados', '27.2')
     assert_equal 1, status.exitstatus, error
     # Only the outcomes are synthetic. Retain the actual CLI identities and archive bytes.
     report = qualification_report(options)
     report['readyForApproval'] = true
-    report['forwardPorts']['status'] = 'pass'
-    report['checks'].each { |check| check['status'] = 'passed' if check['required'] }
+    assert_equal 'pass', report.dig('forwardPorts', 'status')
+    report['checks'].each do |check|
+      next unless check['required']
+
+      name = check.fetch('check')
+      platform = case name
+                 when /\Aipad/ then 'iPadOS'
+                 when /\Aiphone/, 'native-ios-debug', 'mobile-interruption', 'scale-ios' then 'iOS'
+                 else 'macOS'
+                 end
+      version = name.end_with?('-floor') ? (platform == 'macOS' ? '14.7' : '17.5') : '27.2'
+      check.merge!('status' => 'passed', 'toolchain' => report.dig('candidate', 'toolchain'),
+                   'environment' => {'platform' => platform, 'osVersion' => version, 'osBuild' => '27B52',
+                                     'execution' => 'hardware', 'architecture' => 'arm64'})
+    end
     qualification = File.join(output, 'qualification.json')
     File.write(qualification, JSON.pretty_generate(report))
     text, result = Open3.capture2e(@env, RbConfig.ruby, File.join(@tools, 'assets.rb'), 'freeze',

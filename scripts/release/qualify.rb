@@ -71,7 +71,7 @@ class ReleaseQualification
     Dir.mkdir(@private, 0o700)
     local_results = run_checks(requested.uniq)
     audit = forward_port_audit
-    profile = recovery_patch?(audit) ? 'recovery-patch' : @options.fetch(:profile)
+    profile = QualificationPolicy.required_profile(audit, @candidate.fetch('branch'), @options.fetch(:profile))
     checks = QualificationEvidence.new(candidate: @candidate, checks: QualificationPolicy.checks(profile),
                                        targets: targets, private_directory: @private, reviewed_waiver: @options[:reviewed_waiver])
                                   .collect(@options[:evidence], local_results)
@@ -137,13 +137,6 @@ class ReleaseQualification
                                 reviews: @options.fetch(:reviews)).check
     UndoKitCandidate.write_json(File.join(@private, 'forward-port-audit.json'), audit)
     audit
-  end
-
-  def recovery_patch?(audit)
-    audit.fetch('fixes').any? do |fix|
-      source = fix.fetch('source')
-      source['issue'] == 127 && source['publishedIn'].nil? && source['branch'] == @candidate['branch']
-    end
   end
 
   def candidate_identity!

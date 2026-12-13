@@ -15,7 +15,7 @@ module CandidateFixture
     File.write(File.join(source, 'UndoKitPersistence', 'Resources', 'PrivacyInfo.xcprivacy'), 'privacy-v1')
     system('git', 'init', '-q', source, exception: true)
     system('git', '-C', source, 'add', '.', exception: true)
-    system('git', '-C', source, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    system('git', '-C', source, '-c', 'commit.gpgsign=false', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
            'commit', '-qm', 'fixture', exception: true)
     commit = Open3.capture2('git', '-C', source, 'rev-parse', 'HEAD').first.strip
     tree = Open3.capture2('git', '-C', source, 'rev-parse', 'HEAD^{tree}').first.strip
@@ -86,7 +86,11 @@ module CandidateFixture
     File.write(File.join(assembly, 'provenance.json'), JSON.generate(provenance))
     docs = options[:docs]
     FileUtils.mkdir_p(File.join(docs, 'archive'))
-    FileUtils.mkdir_p(File.join(docs, 'site'))
+    %w[js index documentation/undokit].each { |path| FileUtils.mkdir_p(File.join(docs, 'site', path)) }
+    File.write(File.join(docs, 'site/js/search.js'), 'search')
+    File.write(File.join(docs, 'site/index/index.json'), '{"path":"/documentation/undokit/"}')
+    File.write(File.join(docs, 'site/index/navigator.index'), 'index')
+    File.write(File.join(docs, 'site/documentation/undokit/index.html'), '<html>UndoKit</html>')
     File.write(File.join(docs, 'archive', 'data'), 'original documentation archive')
     File.write(File.join(docs, 'site', 'index.html'), 'retained documentation output')
     tree_hash = lambda do |root|

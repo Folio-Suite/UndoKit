@@ -1,0 +1,49 @@
+{
+  "sourceCommit": "8d3ab774379413e9f330ce198aa27cb91eb4b74b",
+  "candidateID": "0f418528a0ef5f8da9b7855ab4f5867f88bccc86177864f9f0fa7e4d6ce9c8c9",
+  "manifestSHA256": "a37248e6920cc1c61fbc1fba7fe155ad1eb7dccccde0134887715523d7a365c6",
+  "archiveSHA256": "245f5df38fadf55b9113e767b68aa4edbae6c2f2c88b12725dfb01fbc119f211",
+  "publicQualificationSHA256": "7c1661db8b7571c6f220d628daff3325221a3f852d92d13795c8e8e6c3efda84",
+  "profiles": {
+    "mac-shared": {
+      "originalsSHA256": {
+        "History.sqlite": "a946b36f4a631d69b077ff5b37bcaa3d5689d0da8a2b047fefd3e0547fa448b2",
+        "History.sqlite-shm": "434a40539a4a6802f76ca1c0f61ff57e661cd20ce0574eacbcdc1b50c09e29e9",
+        "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "HostState.json": "466db0a3260eed35f3a431ee1dcde21d45779c40a28fd49256d33d381a08b9b5"
+      },
+      "compressedSHA256": "ecc565368fdcbe4b302f1552382fcbc03eb72fb6634661c5537b112054755358"
+    },
+    "mac-embedded": {
+      "originalsSHA256": {
+        "History.sqlite": "741f7ce0f41b3a0999b4e616b4a6b9524c795656bb00cb20179b653c628185d3",
+        "History.sqlite-shm": "01c597f118bd6b5537eb128e76678c2d8586e2c10ce93f8201636db1d16b209a",
+        "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "HostState.json": "fb8bd5807a0e588146e6a1b609dd6c64d782e4724997d5e0f5501ffe9bfe2e9c"
+      },
+      "compressedSHA256": "baaa55557abcfd9fbe3153141484136fcc2a0a4a2de9df50be4996b0f0d9a64c"
+    },
+    "mac-export": {
+      "originalsSHA256": {
+        "History.sqlite": "506a2bca4f1da358aaccab7974c581d811d040d1e7ae2dbbbc11aafd098d813b",
+        "History.sqlite-shm": "7b7b4455de822d8255ed87c1ce609f1440010b05f7ab15640e7bc4b43aa12816",
+        "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "HostState.json": "658128ea5ec8fad2b30d57ae7dc4c7f3ddf82796ef547107a463395b7a010ef4"
+      },
+      "compressedSHA256": "6f43655f190aaf423316ea4605944d4d22f1dc262f731b0c8fdec3422d9c97d5"
+    },
+    "ipad-17.5": {
+      "originalsSHA256": {
+        "History.sqlite": "d935bd90906ee0963e5a5e5395143b700230953bdc4384e8bea09a5381e471f3",
+        "History.sqlite-shm": "2b92238ed2dcc4ccb6a553d336cef9e84477f83d7fbdc2b9c630c27733e5e2e4",
+        "History.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "History.sqlite.owner": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "HostState.json": "5ed94d6b05b78722dd979b0063706b2463105893727683b6e1ef90aedf931f69"
+      },
+      "compressedSHA256": "ef553307dd93d70de9876dd1a96c3107f3a5b3dcd84d2fe18e353ae9cd228b5c"
+    }
+  }
+}

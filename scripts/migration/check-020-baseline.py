@@ -7,11 +7,14 @@
 import argparse
 import hashlib
 import json
+import plistlib
 from pathlib import Path
 import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+FIXTURES = HERE.parents[1] / "UndoKitTests/Fixtures/baseline-0.2.0"
+PROVENANCE_SHA256 = "66055758ce48b6c4741baea2a0739b04614694e7c311fcaa7e66314e726d05bb"
 REVISION = "8d3ab774379413e9f330ce198aa27cb91eb4b74b"
 ARCHIVE_SHA256 = "245f5df38fadf55b9113e767b68aa4edbae6c2f2c88b12725dfb01fbc119f211"
 # Public release identity from UndoKit-0.2.0-qualification.json.
@@ -49,36 +52,37 @@ def build_reader(archive, work):
     return reader
 
 
-def verified_copies(evidence, work):
-    # The local qualification record is the trust anchor for the private seal.
-    record = json.loads((evidence / "Qualification.json").read_bytes())
-    data = (evidence / "BaselineFixtures.json").read_bytes()
-    check_digest(data, record["evidenceSHA256"]["BaselineFixtures.json"], "BaselineFixtures.json")
+def verified_copies(work):
+    manifest = FIXTURES / "baseline-provenance.json"
+    data = manifest.read_bytes()
+    check_digest(data, PROVENANCE_SHA256, manifest.name)
     seal = json.loads(data)
     for key, expected in RELEASE.items():
-        if record[key] != expected or seal[key] != expected:
+        if seal[key] != expected:
             raise ValueError(f"Wrong 0.2.0 release identity: {key}")
-    if len(seal["fixtures"]) != len(ROUTES):
-        raise ValueError("Expected four sealed histories")
+    if set(seal["profiles"]) != set(ROUTES):
+        raise ValueError("Expected all four installed histories")
 
-    # Ignore absolute writer paths. Only the fixed names below can enter a disposable copy.
-    for route, fixture in zip(ROUTES, seal["fixtures"]):
-        hashes = fixture["files"]
-        if set(hashes) != READER_FILES | {"ConsumerReport.json"}:
-            raise ValueError(f"Incomplete or unexpected seal for {route}")
+    for route in ROUTES:
+        profile = seal["profiles"][route]
+        packed = (FIXTURES / f"{route}.lzfse").read_bytes()
+        check_digest(packed, profile["compressedSHA256"], route)
+        files = plistlib.loads(subprocess.check_output(
+            ["compression_tool", "-decode", "-a", "lzfse"], input=packed))
+        hashes = profile["originalsSHA256"]
+        if set(files) != READER_FILES or set(hashes) != READER_FILES:
+            raise ValueError(f"Incomplete or unexpected files for {route}")
         copy = work / route
         copy.mkdir()
-        for name, digest in hashes.items():
-            content = (evidence / route / name).read_bytes()
-            check_digest(content, digest, f"{route}/{name}")
-            if name in READER_FILES:
-                (copy / name).write_bytes(content)
+        for name in READER_FILES:
+            check_digest(files[name], hashes[name], f"{route}/{name}")
+            (copy / name).write_bytes(files[name])
 
 
-def verify(archive, evidence):
+def verify(archive):
     with tempfile.TemporaryDirectory(prefix="undokit-baseline-") as directory:
         work = Path(directory)
-        verified_copies(evidence, work)
+        verified_copies(work)
         reader = build_reader(archive, work)
         for route in ROUTES:
             subprocess.run([reader, work / route], check=True)
@@ -88,6 +92,4 @@ def verify(archive, evidence):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path, help="published UndoKit-0.2.0-build2.xcframework.zip")
-    parser.add_argument("evidence", type=Path, help="trusted private evidence directory described in README.md")
-    args = parser.parse_args()
-    verify(args.archive, args.evidence)
+    verify(parser.parse_args().archive)

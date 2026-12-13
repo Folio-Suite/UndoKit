@@ -5,12 +5,10 @@ SPDX-License-Identifier: MIT
 
 # Preparing and publishing an UndoKit release
 
-Use this procedure for `1.0.0` and for later releases, including fixes for the
-latest stable version under the [support policy](support.md). The current
-published beta is [`0.2.2`, framework build `4`](https://github.com/Folio-Suite/UndoKit/releases/tag/0.2.2).
-Preparation produces a fixed candidate for qualification. Publication starts
-after explicit maintainer approval of that candidate. For 1.0, record this
-approval at [R1](https://github.com/Folio-Suite/UndoKit/issues/92).
+Use this procedure for stable releases and maintenance patches under the
+[support policy](support.md). Preparation produces a fixed candidate for
+qualification. Publication starts after explicit maintainer approval of that
+candidate. The 1.0.0 approval is recorded at [R1](https://github.com/Folio-Suite/UndoKit/issues/92).
 
 Signed preparation requires approved Apple Distribution publisher and certificate
 details and protected access to the private key. The maintainer-approved publisher is
@@ -31,6 +29,82 @@ Check the toolchain against the selected checkout with
 `ruby scripts/check-toolchain.rb`. If the source, producer or documentation
 changes, assemble a new candidate and repeat the affected checks.
 
+## Maintain the release lines
+
+Review changes to [release-lines.json](../.github/repository/release-lines.json)
+on `main`. Each versioned line has an exact branch, state and, where work is
+planned, a target version. Published lines record their latest stable version
+and framework build. Maintenance branches record their original starting
+commit. The next patch number in the registry is a planning target. The
+maintainer still approves the work, timing and exact release candidate.
+
+1. Bootstrap `maintenance/1.0` in [M09](https://github.com/Folio-Suite/UndoKit/issues/146).
+   Verify the signed [`1.0.0` tag](https://github.com/Folio-Suite/UndoKit/releases/tag/1.0.0)
+   against the trusted signing key. It must peel to
+   `e77cb0969bf62cac0e577af2b0f3a1b15a92c132`, framework build `5`. Create
+   the protected branch at that exact commit and verify its ref and effective
+   branch rules in GitHub. Use the reviewed M09 setup and activation order.
+   Remove `pendingBranchCreation` when recording the verified bootstrap.
+2. At final qualification, record the chosen commit from `main` and cut the
+   protected `maintenance/MAJOR.MINOR` branch directly at that commit. At the
+   cut, verify the ref equals the approved commit and confirm effective rules
+   and required checks before accepting changes. If a branch already exists
+   at a different commit, stop and inspect the history and review record with
+   the maintainer. Move the exact target version to the `qualifying` state
+   and record the new development target on `main`. For example, `1.1.0`
+   moves to `maintenance/1.1` while `main` advances to `1.2.0`.
+3. Keep routine fixes on the supported line until stable publication. Verify
+   the published version, tag, build and GitHub Latest selection. In one
+   reviewed metadata change, mark the qualifying line as `supported`, record
+   its publication and next patch target, and mark the previous supported
+   line as `inactive`. Clear the inactive line's routine patch target.
+
+A fix pending at the cut keeps its intended version and deadline. Move its
+work to the qualification branch if the cut omitted it, then rerun the
+regression on the eventual candidate. Check the same regression independently
+on the new `main`. Link the evidence and track a forward-port for the new
+target if the bug is present or the fix is missing there. A late 1.0 patch can
+ship while 1.1 and 1.2 work is open. Each affected line must prove resolution
+before its own release.
+
+For an exceptional backport, the maintainer approves the inactive line,
+exact patch version and scope in a review record before changes target the
+branch. Record the patch in `targetVersion` and the trusted review reference
+in `exceptionalBackportApproval`. Use a sanitized reference for private
+security cases and follow the [private reporting procedure](../SECURITY.md).
+Qualify and approve the patch separately. Record its published version and
+build, then clear the finished target and approval. The line stays inactive
+and the supported line retains the GitHub Latest selection.
+
+### Validate a line snapshot
+
+In a trusted checkout with current branch refs and tags, collect a fresh
+GitHub release inventory. Include all releases by choosing a limit above
+the total number of releases. Use independent Git tags for version, build and
+ancestry checks.
+
+```sh
+gh release list --repo Folio-Suite/UndoKit --limit 100 \
+  --json tagName,isDraft,isPrerelease,isLatest > /tmp/undokit-github-releases.json
+ruby scripts/maintenance/release-lines.rb --releases /tmp/undokit-github-releases.json
+```
+
+For a transition, pass the proposed registry with `--metadata PATH` and the
+previous reviewed registry with `--previous PATH`. Validate a branch cut
+before accepting work that advances the new branch tip. The checker uses
+`refs/remotes/origin` by default. Use `--ref-prefix refs/heads` for local
+branches in a fixture checkout. For a change targeting an inactive line,
+pass `--target-branch maintenance/MAJOR.MINOR` against the reviewed registry
+to verify that an exceptional patch is open. The reviewer verifies that the
+change falls within that approval. The validator reads the supplied inputs
+and prints the supported, qualifying and development line identities as JSON.
+Confirm tag signatures, live branch protection and approval authenticity
+separately.
+
+Run `ruby scripts/maintenance/release-lines_test.rb` to exercise qualification,
+publication, backports and bootstrap refusals using local tags, branches and
+synthetic GitHub release records.
+
 ## Choose the version and write release notes
 
 Use a plain `MAJOR.MINOR.PATCH` annotated Git tag and matching framework marketing
@@ -42,12 +116,11 @@ original and a validated replacement. [History compatibility](history-compatibil
 defines the supported migration and recovery contract.
 
 Advance the published framework build integer independently of the marketing
-version. As of 2026-12-11, GitHub's release inventory and the annotated tags record
-`0.1.0` (source-only build `1`) and betas `0.2.0`, `0.2.1` and `0.2.2` (binary
-builds `2`, `3` and `4`). Build `5` is the next available build if that inventory
-still holds. Refresh it before preparation and verify it again before approval
-and promotion. Unpublished attempts can share a proposed version and build, each
-with its own candidate identity and ZIP hash.
+version. The annotated tags record `0.1.0` (source-only build `1`), betas
+`0.2.0`, `0.2.1` and `0.2.2` (binary builds `2`, `3` and `4`), and stable
+`1.0.0` (build `5`). Refresh the complete inventory before preparation and
+verify it again before approval and promotion. Unpublished attempts can share a
+proposed version and build, each with its own candidate identity and ZIP hash.
 
 Draft notes for the actual change and review them against the exact candidate.
 Include the version/build, supported platform and toolchain, source and binary

@@ -1,11 +1,15 @@
 # SPDX-FileCopyrightText: 2026 the Folio Project
 # SPDX-License-Identifier: MIT
 
+require_relative 'candidate'
+
 module QualificationPolicy
   LOCAL_CHECKS = {
     'candidate-integrity' => ['inspection', 'candidate-archive', 'Release', 'Verify the signature, ZIP contents and staged DocC against the original manifest.'],
     'history-package-debug' => ['runtime', 'source-package', 'Debug', 'Exercise History Transaction and Undo Group atomicity, reconstruction, retention, refusal and recovery in the Debug package.'],
     'history-package-release' => ['runtime', 'source-package', 'Release', 'Exercise production History, retained state and receipt behavior in the Release package.'],
+    'native-mac-debug' => ['runtime', 'native-project', 'Debug', 'Run both native XCTest bundles on the current Mac.'],
+    'native-ios-debug' => ['runtime', 'native-project', 'Debug', 'Run both native XCTest bundles on the matched iOS simulator.'],
     'mac-interruption' => ['runtime', 'source-package', 'Debug', 'Exercise process interruption during preparation and after host acceptance.'],
     'docc-examples-debug' => ['build', 'documentation', 'Debug', 'Compile the DocC examples in Debug.'],
     'docc-examples-release' => ['build', 'documentation', 'Release', 'Compile the DocC examples in Release.']
@@ -31,7 +35,7 @@ module QualificationPolicy
     'distribution-archive' => ['runtime', 'binary-xcframework', 'Archive, export and launch the installed consumer using the exact distribution artifact.'],
     'symbolication' => ['inspection', 'candidate-archive', 'Verify useful symbolication with the candidate binary, dSYM and matching UUIDs.'],
     'docc-links-license' => ['inspection', 'documentation', 'Verify links, license and provenance in staged release DocC.'],
-    'hosted-documentation' => ['inspection', 'documentation', 'Inspect hosted documentation and version routing for the exact staged candidate.'],
+    'hosted-documentation' => ['inspection', 'documentation', 'Inspect the exact staged documentation on a private preview host at the numbered release route.'],
     'scale-performance' => ['advisory', 'source-package', 'Record latency, memory, storage and any larger scale measurements in the measured environment.']
   }.freeze
 
@@ -54,6 +58,12 @@ module QualificationPolicy
   }.freeze
 
   module_function
+
+  def toolchain(xcode, swift)
+    UndoKitCandidate.toolchain!(xcode, swift)
+    {'xcodeVersion' => xcode[/^Xcode ([\d.]+)$/, 1], 'xcodeBuild' => xcode[/^Build version (\w+)$/, 1],
+     'swiftVersion' => swift[/Apple Swift version ([\d.]+)/, 1]}
+  end
 
   def checks(profile)
     local = LOCAL_CHECKS.map do |name, (kind, route, configuration, description)|

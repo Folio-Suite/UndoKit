@@ -24,6 +24,7 @@ class ReleaseQualification
         flags.on("--#{name.to_s.tr('_', '-')} VALUE") { |value| options[name] = value }
       end
       flags.on('--run CHECK', 'Repeat for each selected check or use all.') { |value| options.fetch(:run) << value }
+      flags.on('--reviewed-waiver SHA256', 'Independently reviewed physical waiver decision digest.') { |value| options[:reviewed_waiver] = value }
       flags.on('-h', '--help') { puts flags; return 0 }
     end
     parser.parse!(argv)
@@ -31,6 +32,9 @@ class ReleaseQualification
     raise Invalid, "supply #{missing.map { |name| "--#{name.to_s.tr('_', '-')}" }.join(', ')}" unless missing.empty?
     raise Invalid, 'unexpected positional arguments' unless argv.empty?
     raise Invalid, 'profile must be standard or recovery-patch' unless PROFILES.include?(options[:profile])
+    if options[:reviewed_waiver] && !SHA.match?(options[:reviewed_waiver])
+      raise Invalid, '--reviewed-waiver must contain a lowercase SHA-256 digest'
+    end
 
     ENV['GIT_OPTIONAL_LOCKS'] = '0'
     ENV['GIT_NO_REPLACE_OBJECTS'] = '1'
@@ -69,7 +73,7 @@ class ReleaseQualification
     audit = forward_port_audit
     profile = recovery_patch?(audit) ? 'recovery-patch' : @options.fetch(:profile)
     checks = QualificationEvidence.new(candidate: @candidate, checks: QualificationPolicy.checks(profile),
-                                       targets: targets, private_directory: @private)
+                                       targets: targets, private_directory: @private, reviewed_waiver: @options[:reviewed_waiver])
                                   .collect(@options[:evidence], local_results)
     unless candidate_identity! == @candidate
       raise Invalid, 'retained candidate changed during qualification'
@@ -206,13 +210,9 @@ class ReleaseQualification
     toolchain = manifest.fetch('toolchain')
     xcode = toolchain.fetch('xcodebuildVersion').join("\n")
     swift = toolchain.fetch('swiftVersion').join("\n")
-    fields = {'xcodeVersion' => xcode[/^Xcode ([\d.]+)$/, 1],
-              'xcodeBuild' => xcode[/^Build version (\w+)$/, 1],
-              'swiftVersion' => swift[/Apple Swift version ([\d.]+)/, 1]}
-    unless QualificationEvidence::TOOLCHAIN_FIELDS.all? { |name, pattern| pattern.match?(fields[name]) }
-      raise Invalid, 'candidate manifest omits the pinned Xcode and Swift toolchain'
-    end
-    fields
+    QualificationPolicy.toolchain(xcode, swift)
+  rescue ArgumentError
+    raise Invalid, 'candidate manifest omits the pinned Xcode and Swift toolchain'
   end
 
   def source!

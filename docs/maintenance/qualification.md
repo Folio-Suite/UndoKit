@@ -36,10 +36,12 @@ Omit `--evidence` to list open manual checks. Use repeated `--run CHECK`
 arguments to select repeatable checks or omit `--run` to assess the manual
 packet and audit alone. The repeatable checks verify candidate integrity, run
 the Debug and Release package suites, exercise the macOS process interruption
-case, and compile the DocC examples in both configurations. These runs need
-the pinned toolchain. The candidate verifier reads the retained signed
-artifact and uses temporary storage to inspect it. The coordinator applies
-no signing operation and makes no network requests.
+case and compile the DocC examples in both configurations. With `--run all`,
+`native-mac-debug` and `native-ios-debug` also run both native test bundles
+on the Mac and the current iOS simulator. These Debug results leave the
+Release floor and current runtime checks open. Use the pinned toolchain. The candidate verifier reads the retained signed
+artifact and uses temporary storage to inspect it. The coordinator does
+not sign or publish. SwiftPM and Xcode may fetch dependencies.
 
 ## Retain manual evidence
 
@@ -97,9 +99,14 @@ hardware. A waiver requires a retained maintainer decision for the exact
 candidate. Use `status` `waived`, a GitHub issue or issue-comment URL in
 `authority`, the retained `artifact` and `observation`, and the accepted
 `limitation`. Use `file-protection`, `input-interaction`, `interruption` or
-`no-unresolved-physical-question` as applicable. The maintainer reviews
-authenticity and coverage before approval. Dedicated Intel execution is
-already waived by [ADR 0008](../adr/0008-os-behavioral-qualification.md).
+`no-unresolved-physical-question` as applicable.
+The retained decision JSON contains exactly `schemaVersion` 1,
+the same five-field `candidate` as the packet, the matching `authority` and
+`limitation`, a named `maintainer`, private `rationale` and `decision` set to
+`accepted`. Independently verify the decision maker’s authority and the
+scope at the linked issue, then pass the reviewed file’s SHA-256 as
+`--reviewed-waiver "$DIGEST"`. A file hash alone cannot authenticate its author.
+Dedicated Intel execution is already waived by [ADR 0008](../adr/0008-os-behavioral-qualification.md).
 
 ## Use the existing production runners
 
@@ -110,11 +117,18 @@ Run these from the candidate checkout and retain the original reports.
 | `scale-mac` | Run `ruby scripts/check-undokit-scale.rb --output "$MAC_SCALE"`. Reference the resulting `report.json` as the artifact. |
 | `scale-ios` | Follow [production scale](../production-scale.md) for the full simulator or physical procedure. Reference the JSON from `scripts/check-scale-device-evidence.rb` as the artifact. Supply `buildManifest` in the same format as `artifact`, pointing to the exact external build manifest used for the check. |
 | `scale-performance` | Use `status` `advisory`, record the observed environment and include applicable numeric `measurements` fields `groups`, `submissionP95Seconds`, `reopenP95Seconds`, `peakResidentBytes` or `peakOwnedAllocatedBytes`. |
-| `installed-package` and `installed-native` | Run `scripts/check-consumer.sh --route both --platform both --configuration Release --installation both --keep` and retain the separate route results. |
-| `installed-binary` | Run `scripts/check-binary-consumer.rb --xcframework "$CANDIDATE/UndoKit.xcframework"` with the signed candidate. Retain the installed consumer's result and runtime/resource identity. |
+| `installed-package` and `installed-native` | Run `scripts/check-consumer.sh --route both --platform both --configuration Release --installation both --keep`, repeat with `--configuration Debug` for integration changes and retain the separate route results. |
+| `installed-binary` | Run `scripts/check-binary-consumer.rb --xcframework "$CANDIDATE/UndoKit.xcframework" --platform both --installation both` with the signed candidate. Retain the installed consumer's result and runtime/resource identity. |
 | `distribution-archive` and `symbolication` | Retain archive, export and launch observations and verify the candidate dSYM resolves a useful frame. Match source, binary and dSYM UUIDs. |
 | `architecture-builds` | Review the exact candidate and producer provenance for all declared variants, compiler settings, interfaces, resources, deployment floors and binary/dSYM UUIDs. |
-| `docc-links-license` and `hosted-documentation` | Follow [DocC staging and hosting](../documentation-site.md#stage-a-release). Retain the link, license, provenance and versioned hosting results. |
+| `docc-links-license` and `hosted-documentation` | Follow [DocC staging and hosting](../documentation-site.md#stage-a-release). Retain the link, license, provenance and staged preview results. |
+
+Before approval, serve an unchanged copy of the candidate’s staged `site/`
+at `/UndoKit/versions/<version>/` on a private preview host. Verify the
+`siteTreeSHA256` from the manifest, direct navigation and refresh at
+`documentation/undokit/`, asset loading and search. Retain the observed
+preview routes and hash. Check the public numbered and Latest routes after
+[website publication](../release-preparation.md#publish-the-approved-candidate).
 
 Keep seeds 11–13, 10,000 groups per fixture and ten distinct fresh-process
 reopens per seed. Review declared resource guards, preserved state, controlled

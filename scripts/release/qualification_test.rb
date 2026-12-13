@@ -96,6 +96,53 @@ class ReleaseQualificationTest < Minitest::Test
     end
   end
 
+  def test_physical_waiver_requires_the_independently_reviewed_candidate_decision
+    Dir.mktmpdir('undokit-qualification-waiver-') do |directory|
+      options = qualification_fixture(directory)
+      authority = 'https://github.com/Folio-Suite/UndoKit/issues/149#issuecomment-1'
+      receipt = {'check' => 'physical-behavior', 'status' => 'waived', 'limitation' => 'file-protection',
+                 'authority' => authority, 'observation' => 'Candidate scope decision retained for review.'}
+      evidence = manual_evidence(directory, options, receipt, {'unreviewed' => true})
+      stdout, stderr, status = qualify_command(options, '--evidence', evidence)
+      assert_equal 1, status.exitstatus, stdout + stderr
+      check = qualification_report(options).fetch('checks').find { |row| row['check'] == 'physical-behavior' }
+      assert_equal %w[failed no-applicable-waiver-authority], check.values_at('status', 'reason')
+      assert check.fetch('required')
+
+      identity = JSON.parse(File.read(evidence)).fetch('candidate')
+      decision = {'schemaVersion' => 1, 'candidate' => identity, 'authority' => authority, 'limitation' => 'file-protection',
+                  'maintainer' => 'Private Reviewer', 'rationale' => 'Private decision details', 'decision' => 'accepted'}
+      evidence = manual_evidence(directory, options, receipt, decision.merge('candidate' => identity.merge('sourceCommit' => '0' * 40)))
+      digest = JSON.parse(File.read(evidence)).dig('checks', 0, 'artifact', 'sha256')
+      options[:output] = File.join(directory, 'stale-waiver')
+      stdout, stderr, status = qualify_command(options, '--evidence', evidence, '--reviewed-waiver', digest)
+      assert_equal 1, status.exitstatus, stdout + stderr
+      check = qualification_report(options).fetch('checks').find { |row| row['check'] == 'physical-behavior' }
+      assert_equal 'failed', check.fetch('status')
+
+      evidence = manual_evidence(directory, options, receipt, decision)
+      reviewed = JSON.parse(File.read(evidence)).dig('checks', 0, 'artifact', 'sha256')
+      options[:output] = File.join(directory, 'unreviewed-waiver')
+      stdout, stderr, status = qualify_command(options, '--evidence', evidence, '--reviewed-waiver', digest)
+      assert_equal 1, status.exitstatus, stdout + stderr
+      check = qualification_report(options).fetch('checks').find { |row| row['check'] == 'physical-behavior' }
+      assert_equal 'failed', check.fetch('status')
+
+      options[:output] = File.join(directory, 'reviewed-waiver')
+      stdout, stderr, status = qualify_command(options, '--evidence', evidence, '--reviewed-waiver', reviewed)
+      assert_equal 1, status.exitstatus, stdout + stderr
+      report = qualification_report(options)
+      check = report.fetch('checks').find { |row| row['check'] == 'physical-behavior' }
+      assert_equal 'waived', check.fetch('status')
+      assert_equal authority, check.fetch('authority')
+      refute check.fetch('required')
+      summary = File.read(File.join(options.fetch(:output), 'review-summary.md'))
+      assert_includes summary, authority
+      refute_includes JSON.generate(report) + summary, 'Private Reviewer'
+      refute_includes JSON.generate(report) + summary, 'Private decision details'
+    end
+  end
+
   def test_surfaces_advisory_measurements_without_private_diagnostics
     Dir.mktmpdir('undokit-qualification-advisory-') do |directory|
       options = qualification_fixture(directory)

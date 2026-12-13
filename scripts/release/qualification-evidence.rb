@@ -32,11 +32,12 @@ class QualificationEvidence
   }.freeze
   ADVISORY_FIELDS = %w[groups submissionP95Seconds reopenP95Seconds peakResidentBytes peakOwnedAllocatedBytes].freeze
 
-  def initialize(candidate:, checks:, targets:, private_directory:)
+  def initialize(candidate:, checks:, targets:, private_directory:, reviewed_waiver:)
     @candidate = candidate
     @checks = checks.to_h { |check| [check.fetch('check'), check] }
     @targets = targets
     @private = private_directory
+    @reviewed_waiver = reviewed_waiver
   end
 
   def collect(packet_path, local_receipts)
@@ -160,11 +161,33 @@ class QualificationEvidence
     limitation = PHYSICAL_LIMITATIONS[receipt['limitation']]
     authority = receipt['authority']
     if check.fetch('check') == 'physical-behavior' && limitation && authority.is_a?(String) && AUTHORITY.match?(authority) &&
-       observation_recorded?(receipt) && artifact_path(receipt['artifact'])
+       observation_recorded?(receipt) && reviewed_decision?(receipt)
       return check.merge('status' => 'waived', 'required' => false, 'limitation' => limitation, 'authority' => authority)
     end
 
     failed(check, 'no-applicable-waiver-authority')
+  end
+
+  def reviewed_decision?(receipt)
+    reference = receipt['artifact']
+    return false unless @reviewed_waiver && reference.is_a?(Hash) && reference['sha256'] == @reviewed_waiver
+
+    path = artifact_path(reference)
+    return false unless path
+
+    bytes = File.binread(path)
+    return false unless Digest::SHA256.hexdigest(bytes) == @reviewed_waiver
+
+    decision = JSON.parse(bytes)
+    expected = {'schemaVersion' => 1, 'candidate' => @candidate.slice(*IDENTITY_FIELDS), 'decision' => 'accepted',
+                'authority' => receipt.fetch('authority'), 'limitation' => receipt.fetch('limitation')}
+    return false unless decision.is_a?(Hash) && decision.reject { |key, _| %w[maintainer rationale].include?(key) } == expected
+    return false unless decision.values_at('maintainer', 'rationale').all? { |value| value.is_a?(String) && !value.strip.empty? }
+
+    File.binwrite(File.join(@private, 'physical-waiver.json'), bytes)
+    true
+  rescue JSON::ParserError, SystemCallError
+    false
   end
 
   def scale_complete?(name, receipt, artifact)

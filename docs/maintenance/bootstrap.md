@@ -91,11 +91,16 @@ are verified before accepting a production fix.
 ## Qualify and review activation
 
 On each target, record the infrastructure PR and its current head, checked-out
-commit, passing `UndoKit CI` check link and GitHub Actions run ID and attempt.
+merge commit, passing `UndoKit CI` check link and GitHub Actions run ID and
+attempt. Document the [lightweight and full selections](../testing.md#hosted-acceptance)
+and local QA for each case. After an update, verify the replacement check
+belongs to the new head. The reviewed workflow has no push trigger. Historical
+merge runs predate that decision.
 Exercise a selected job failure or controlled equivalent and record the failed
 aggregate decision, blocked merge and corrected result. The
 [workflow fixtures](../../scripts/maintenance/ci-workflow_test.rb) exercise
-the aggregate decision with controlled inputs. Check live mergeability
+selection and the [gate tests](../../scripts/maintenance/ci-gate_test.rb)
+check the aggregate decision with controlled inputs. Check live mergeability
 against the actual rule and latest PR check when enforcement is active.
 
 From the reviewed `main` commit, capture separate

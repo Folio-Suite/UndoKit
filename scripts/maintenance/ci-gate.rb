@@ -3,13 +3,9 @@
 
 require 'json'
 
-FOCUSED = {
-  'local-documentation' => %w[prose],
-  'plain-prose' => %w[prose],
-  'guide-example' => %w[prose guide-examples],
-  'docc-documentation' => %w[prose docc],
-  'docc-and-guide-example' => %w[prose docc guide-examples]
-}.freeze
+# Only hosted plans can satisfy this job. The local preview also names
+# individual documentation checks for contributors to run on their Mac.
+FULL_PR_RULES = %w[ci-policy release-inputs external-contribution mixed-or-uncertain untrusted-range].freeze
 
 def selection(outputs)
   expected = ENV.fetch('EXPECTED_SHA')
@@ -23,12 +19,14 @@ def selection(outputs)
       raise 'A candidate dispatch requires full release checks'
     end
     jobs = %w[maintenance package ios docc guides]
-  elsif outputs['mode'] == 'full' && checks == ['full'] && /\A[a-z][a-z0-9-]*\z/ === rule
+  elsif event != 'pull_request'
+    raise 'Unexpected CI event'
+  elsif outputs['mode'] == 'full' && checks == ['full'] && FULL_PR_RULES.include?(rule)
     jobs = %w[maintenance package ios]
-  elsif event == 'pull_request' && outputs['mode'] == 'local' && rule == 'local-qa' && checks == []
+  elsif outputs['mode'] == 'local' && rule == 'local-qa' && checks == []
     jobs = []
-  elsif outputs['mode'] == 'focused' && FOCUSED.key?(rule) && FOCUSED[rule] == checks
-    jobs = checks.map { |check| check == 'guide-examples' ? 'guides' : check }
+  elsif outputs['mode'] == 'focused' && rule == 'local-documentation' && checks == ['prose']
+    jobs = %w[prose]
   else
     raise 'Invalid classification rule or checks'
   end

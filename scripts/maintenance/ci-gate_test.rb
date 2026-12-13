@@ -12,7 +12,7 @@ class CIGateTest < Minitest::Test
   CLI = File.expand_path('ci-gate.rb', __dir__)
 
   def setup
-    @outputs = { 'sha' => SHA, 'mode' => 'focused', 'rule' => 'plain-prose', 'checks' => '["prose"]' }
+    @outputs = { 'sha' => SHA, 'mode' => 'focused', 'rule' => 'local-documentation', 'checks' => '["prose"]' }
     @needs = { 'classify' => { 'result' => 'success', 'outputs' => @outputs },
                'prose' => { 'result' => 'success' } }
     %w[docc guides maintenance package ios records].each { |job| @needs[job] = { 'result' => 'skipped' } }
@@ -46,7 +46,7 @@ class CIGateTest < Minitest::Test
       success, output = run_gate(summary: summary)
       assert success, output
       assert_equal output, File.read(summary)
-      assert_match(/package.*skipped.*plain-prose/, output)
+      assert_match(/package.*skipped.*local-documentation/, output)
     end
   end
 
@@ -65,13 +65,28 @@ class CIGateTest < Minitest::Test
     refute run_gate(patch: 'true').first
   end
 
-  def test_focused_guide_and_docc_require_both_jobs
+  def test_local_preview_rules_cannot_stand_in_for_hosted_classification
+    @outputs['rule'] = 'plain-prose'
+    refute run_gate.first
     @outputs.merge!('rule' => 'docc-and-guide-example', 'checks' => '["prose","docc","guide-examples"]')
-    refute run_gate.first
     @needs['docc']['result'] = 'success'
-    refute run_gate.first
     @needs['guides']['result'] = 'success'
-    assert run_gate.first
+    refute run_gate.first
+  end
+
+  def test_only_hosted_pr_rules_can_select_the_full_pr_suite
+    @outputs.merge!('mode' => 'full', 'checks' => '["full"]')
+    @needs['prose']['result'] = 'skipped'
+    %w[maintenance package ios].each { |job| @needs[job]['result'] = 'success' }
+    %w[external-contribution mixed-or-uncertain ci-policy release-inputs untrusted-range].each do |rule|
+      @outputs['rule'] = rule
+      assert run_gate.first, rule
+    end
+    refute run_gate(event: 'push').first
+    %w[release-candidate local-qa unknown].each do |rule|
+      @outputs['rule'] = rule
+      refute run_gate.first, rule
+    end
   end
 
   def test_release_also_requires_documentation_and_executable_guides

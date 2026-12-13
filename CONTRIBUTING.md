@@ -98,6 +98,16 @@ Beta consumers stay within a minor version. Pin an exact version for release
 engineering and commit the resolved dependencies at every stage. See the
 [support policy](docs/support.md) for source and history compatibility.
 
+Read the [reviewed release lines](.github/repository/release-lines.json) on
+`main` before preparing a fix. Target the supported maintenance branch for
+routine production fixes and `main` for new development. If the same bug
+affects newer releases, track the fix and regression evidence for each
+affected target version, including any version in final qualification. Work
+already due in a version keeps that deadline when the version moves from
+`main` to its qualification branch. Get maintainer approval before targeting
+an inactive branch. The [release guide](docs/release-preparation.md#maintain-the-release-lines)
+describes branch cuts, support handoff and exceptional backports.
+
 Before changing a public declaration, read the [API review procedure](docs/maintenance/api-baseline/README.md).
 The public API check compares Swift declarations and relationships. Review behavior,
 documentation, default values and compatibility with existing histories separately.

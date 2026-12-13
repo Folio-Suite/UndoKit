@@ -43,6 +43,28 @@ and an iOS simulator. To run one bundle at the command line, append
 xcodebuild test -project UndoKit.xcodeproj -scheme UndoKit -destination 'platform=macOS'
 ```
 
+Run both native XCTest bundles on the iOS runtime matched to the pinned
+Xcode SDK locally. Give the command a new evidence directory.
+
+```sh
+ruby scripts/test-native-ios.rb --output /tmp/undokit-native-ios-$(date +%Y%m%d-%H%M%S)
+```
+
+The runner creates a dedicated simulator while holding the shared simulator
+lock and removes it after the run. The evidence directory contains the
+`.xcresult`, Xcode log, XCTest summary and test tree, and a report with the
+selected device, runtime build, elapsed time, and per-bundle totals. The
+check requires passing cases in both bundles and in `HistoryUIKitBindingTests`.
+Install the matched image in Xcode Settings if CoreSimulator cannot find it.
+The separate local [consumer commands](../CONTRIBUTING.md#build-and-validation)
+can fall back to another installed iOS runtime.
+
+Exercise runtime selection, rejected results and cleanup with controlled tools.
+
+```sh
+ruby scripts/test-native-ios-fixtures.rb
+```
+
 The destinations and configurations exercise different paths.
 
 - SwiftPM Debug enables the Swift `DEBUG` failure injection hooks. The native

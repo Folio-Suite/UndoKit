@@ -11,7 +11,8 @@ require 'uri'
 
 OPTIONS = { root: Dir.pwd }
 OptionParser.new do |parser|
-  parser.banner = 'Usage: ruby scripts/maintenance/check.rb [--root PATH]'
+  parser.banner = 'Usage: ruby scripts/maintenance/check.rb [--root PATH] [--prose]'
+  parser.on('--prose', 'Check Markdown links and project notices without Xcode') { OPTIONS[:prose] = true }
   parser.on('--root PATH', 'Repository root to check (defaults to the current directory)') do |path|
     OPTIONS[:root] = File.expand_path(path)
   end
@@ -173,8 +174,30 @@ def lint_check
   $failures.empty?
 end
 
+def markdown_paths
+  return tracked_or_present_paths('**/*.md') unless OPTIONS[:prose] && File.exist?(File.join(ROOT, '.git'))
+
+  files, status = Open3.capture2('git', '-C', ROOT, 'ls-files', '-z', '--', '*.md')
+  raise 'Unable to enumerate tracked Markdown' unless status.success?
+
+  files.split("\0").map { |path| File.join(ROOT, path) }
+end
+
+def markdown_notices
+  markdown_paths.each do |source|
+    path = relative_path(source)
+    next if path == 'CODE_OF_CONDUCT.md' # Imported Contributor Covenant.
+
+    notice = File.read(source)[/<!--(.*?)-->/m, 1].to_s.lines.map(&:strip)
+    next if notice.include?('SPDX-License-Identifier: MIT') &&
+            notice.any? { |line| line.match?(/\ASPDX-FileCopyrightText: \d{4} the Folio Project\z/) }
+
+    fail_check("#{path}: missing Folio Project copyright or MIT SPDX notice")
+  end
+end
+
 def markdown_check
-  paths = tracked_or_present_paths('**/*.md')
+  paths = markdown_paths
   missing = []
   inline_link = /\[[^\]]*\]\((<[^>]*>|[^)\s]+)(?:\s+[^)]*)?\)/
   reference_use = /!?\[([^\]]+)\](?:\[([^\]]*)\])?/
@@ -291,6 +314,10 @@ checks = {
   'maintained script syntax' => method(:script_syntax_check),
   'preserved artifact checksums' => method(:checksum_check)
 }
+if OPTIONS[:prose]
+  checks = { 'local Markdown destinations' => method(:markdown_check),
+             'Markdown notices' => method(:markdown_notices) }
+end
 checks.each do |name, check|
   begin
     check.call
@@ -300,7 +327,7 @@ checks.each do |name, check|
 end
 
 if $failures.empty?
-  puts "Maintenance checks passed (SwiftLint #{SWIFTLINT_VERSION}; configured source/test inventory)."
+  puts OPTIONS[:prose] ? 'Prose checks passed.' : "Maintenance checks passed (SwiftLint #{SWIFTLINT_VERSION}; configured source/test inventory)."
   exit 0
 end
 

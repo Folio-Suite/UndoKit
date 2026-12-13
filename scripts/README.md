@@ -48,9 +48,11 @@ with `ruby scripts/<path>`.
 | Area | Checks |
 | --- | --- |
 | Maintenance diagnostics and symbol comparisons | `maintenance/check-fixtures.rb`, `consumer/public-api-inventory-test.rb` |
+| Issue templates, labels and release planning | `maintenance/intake_test.rb` |
 | Release line transitions and CI selection | `maintenance/release-lines_test.rb`, `maintenance/ci-changes-fixtures.rb` |
 | CI workflow and final decision | `maintenance/ci-workflow_test.rb`, `maintenance/ci-gate_test.rb` |
 | Production fixes and published API | `maintenance/forward-ports_test.rb`, `consumer/check-patch-test.rb` |
+| [Candidate forward-port audit](../docs/maintenance/forward-port-audit.md) | `release/forward-port-audit_test.rb` |
 | Native iOS test evidence and simulator cleanup | `test-native-ios-fixtures.rb` |
 | Native and scale runners | `test-uikit-runner.rb`, `test-scale-simulator.rb`, `test-scale-runner.rb` |
 | DocC staging and release assets | `documentation/tests/site_test.rb`, `documentation/release_asset_test.rb` |

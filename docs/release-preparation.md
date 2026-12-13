@@ -320,6 +320,13 @@ Inspect and preserve original inputs and failure evidence before cleanup.
 
 ## Qualify and obtain approval
 
+Run the [forward-port audit](maintenance/forward-port-audit.md) against the
+exact candidate and refreshed maintenance histories. Retain its report with
+the qualification evidence. Resolve every obligation due for this version.
+Record work due on later lines separately so a pending minor fix does not
+delay a qualified patch. Issue closure and milestone changes cannot clear
+an obligation.
+
 Record results against the exact source commit, `candidateID`, manifest and ZIP
 SHA-256, and staged documentation hashes. Include the actual toolchain,
 environment, configuration, installation route, commands and observations.
@@ -340,6 +347,12 @@ resolve the failure before returning for approval. Any changed source, artifact
 or documentation input needs a new candidate, affected checks and fresh approval.
 
 ## Publish the approved candidate
+
+Immediately before publishing, refresh the source histories and rerun the
+[forward-port audit](maintenance/forward-port-audit.md) against the approved
+evidence. Stop if a source is missing, a late fix changes the approved
+obligations or the evidence no longer matches. Repeat qualification and
+obtain fresh approval for a changed candidate or obligation set.
 
 1. Refresh the published identity inventory and reverify the approved candidate
    and hashes. For 1.0, record publication in [R2](https://github.com/Folio-Suite/UndoKit/issues/93).

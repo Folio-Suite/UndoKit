@@ -18,11 +18,26 @@ class CIGateTest < Minitest::Test
     %w[docc guides maintenance package ios records].each { |job| @needs[job] = { 'result' => 'skipped' } }
   end
 
-  def run_gate(patch: 'false', summary: nil)
+  def run_gate(patch: 'false', summary: nil, event: 'pull_request')
     env = { 'NEEDS_JSON' => JSON.generate(@needs), 'EXPECTED_SHA' => SHA,
-            'PATCH' => patch, 'GITHUB_STEP_SUMMARY' => summary }
+            'PATCH' => patch, 'GITHUB_STEP_SUMMARY' => summary, 'GITHUB_EVENT_NAME' => event }
     output, status = Open3.capture2e(env, RbConfig.ruby, CLI)
     [status.success?, output]
+  end
+
+  def test_local_qa_keeps_patch_records_and_may_never_satisfy_a_candidate_dispatch
+    @outputs.merge!('mode' => 'local', 'rule' => 'local-qa', 'checks' => '[]')
+    @needs['prose']['result'] = 'skipped'
+    assert run_gate.first
+    refute run_gate(event: 'workflow_dispatch').first
+    refute run_gate(patch: 'true').first
+    @needs['records']['result'] = 'success'
+    assert run_gate(patch: 'true').first
+    @outputs.merge!('mode' => 'focused', 'rule' => 'local-documentation', 'checks' => '["prose"]')
+    refute run_gate(patch: 'true').first
+    @needs['prose']['result'] = 'success'
+    assert run_gate(patch: 'true').first
+    refute run_gate(patch: 'true', event: 'workflow_dispatch').first
   end
 
   def test_prose_reports_deliberate_skips
@@ -57,6 +72,17 @@ class CIGateTest < Minitest::Test
     refute run_gate.first
     @needs['guides']['result'] = 'success'
     assert run_gate.first
+  end
+
+  def test_release_also_requires_documentation_and_executable_guides
+    @outputs.merge!('mode' => 'full', 'rule' => 'release-candidate', 'checks' => '["full"]')
+    @needs['prose']['result'] = 'skipped'
+    %w[maintenance package ios].each { |job| @needs[job]['result'] = 'success' }
+    refute run_gate(event: 'workflow_dispatch').first
+    @needs['docc']['result'] = 'success'
+    refute run_gate(event: 'workflow_dispatch').first
+    @needs['guides']['result'] = 'success'
+    assert run_gate(event: 'workflow_dispatch').first
   end
 
   def test_invalid_classification_cannot_pass

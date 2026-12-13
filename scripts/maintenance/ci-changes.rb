@@ -30,6 +30,27 @@ def full(rule, paths = [])
   answer('full', ['full'], rule, paths)
 end
 
+# GitHub account IDs for ctwelve and pilcrow-pennyproof[bot]. A fork, an
+# external author or an update from another account always gets full CI.
+INTERNAL = [2736774, 368341868].freeze
+REPOSITORY = 1410872205
+
+def internal_pr?(event, base, head)
+  pr = event.fetch('pull_request')
+  INTERNAL.include?(pr.dig('user', 'id')) && INTERNAL.include?(event.dig('sender', 'id')) &&
+    pr.dig('base', 'repo', 'id') == REPOSITORY && pr.dig('head', 'repo', 'id') == REPOSITORY &&
+    pr.dig('base', 'sha') == base && pr.dig('head', 'sha') == head
+rescue KeyError, TypeError
+  false
+end
+
+def development_path?(path)
+  return true if path.match?(%r{\A\.github/maintenance/\d+\.\d+/[1-9]\d*\.json\z})
+
+  path.start_with?('UndoKit/', 'UndoKitPersistence/', 'UndoKitTests/', 'UndoKitPersistenceTests/', 'Examples/') &&
+    path.end_with?('.swift')
+end
+
 root = File.expand_path(OPTIONS.fetch(:root))
 unless OPTIONS[:event] && OPTIONS[:base] && OPTIONS[:head] && File.directory?(root)
   full('untrusted-range')
@@ -133,20 +154,34 @@ if %w[.github/workflows/ci.yml scripts/maintenance/ci-changes.rb scripts/mainten
 end
 
 release_inputs = paths.any? do |path|
-  path.start_with?('docs/imported-design/') || path.start_with?('docs/maintenance/api-baseline/') ||
-    path.start_with?('scripts/release/') || path.start_with?('Release/') ||
-    path.match?(%r{\Adocs/(?:release-[^/]+|documentation-site\.md)\z}) ||
-    %w[Package.swift Package.resolved].include?(File.basename(path))
+  path.start_with?('docs/imported-design/', 'docs/maintenance/', 'scripts/', 'Release/',
+                   '.github/workflows/', '.github/repository/', 'UndoKit.xcodeproj/') ||
+    path.match?(%r{\Adocs/(?:release-[^/]+|(?:signing-identity|binary-distribution|documentation-site|support)\.md)\z}) ||
+    path == 'Project.xcconfig' || File.basename(path).match?(/\APackage(?:\.resolved|(?:@[^\/]+)?\.swift)\z/)
 end
 if release_inputs
   full('release-inputs')
   exit 0
 end
 
+hosted = ENV.key?('UNDOKIT_PR_EVENT')
+if hosted
+  event = JSON.parse(File.read(ENV.fetch('UNDOKIT_PR_EVENT')))
+  unless OPTIONS[:event] == 'pull_request' && internal_pr?(event, base, head)
+    full('external-contribution', paths)
+    exit 0
+  end
+  if paths.all? { |path| development_path?(path) }
+    answer('local', [], 'local-qa', paths)
+    exit 0
+  end
+end
+
 docc = paths.any? { |path| path.start_with?('UndoKit/UndoKit.docc/') }
 markdown_paths = paths.select { |path| path.end_with?('.md') }
 docc_images = paths.select { |path| path.start_with?('UndoKit/UndoKit.docc/Resources/') && path.end_with?('.svg') }
 non_markdown = paths - markdown_paths - docc_images
+non_markdown.reject! { |path| development_path?(path) } if hosted
 known_markdown = markdown_paths.all? do |path|
   %w[README.md CONTEXT.md].include?(path) || path.start_with?('docs/', 'UndoKit/UndoKit.docc/')
 end
@@ -178,6 +213,11 @@ markdown_paths.each do |path|
     markdown_contents[[revision, path]] = content
   end
 end
+if hosted
+  answer('focused', ['prose'], 'local-documentation', paths)
+  exit 0
+end
+
 has_guide_example = markdown_paths.any? do |path|
   path_revisions.fetch(path, []).uniq.any? do |revision|
     markdown_contents.fetch([revision, path]).match?(/^\s*```(?:swift|swiftui|objective-c|objc)\b/i)

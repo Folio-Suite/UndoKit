@@ -4,6 +4,7 @@
 require 'json'
 
 FOCUSED = {
+  'local-documentation' => %w[prose],
   'plain-prose' => %w[prose],
   'guide-example' => %w[prose guide-examples],
   'docc-documentation' => %w[prose docc],
@@ -16,8 +17,15 @@ def selection(outputs)
 
   rule = outputs.fetch('rule')
   checks = JSON.parse(outputs.fetch('checks'))
+  event = ENV.fetch('GITHUB_EVENT_NAME')
+  if event == 'workflow_dispatch' && rule != 'release-candidate'
+    raise 'A candidate dispatch requires full release checks'
+  end
   if outputs['mode'] == 'full' && checks == ['full'] && /\A[a-z][a-z0-9-]*\z/ === rule
     jobs = %w[maintenance package ios]
+    jobs.concat(%w[docc guides]) if rule == 'release-candidate'
+  elsif event == 'pull_request' && outputs['mode'] == 'local' && rule == 'local-qa' && checks == []
+    jobs = []
   elsif outputs['mode'] == 'focused' && FOCUSED.key?(rule) && FOCUSED[rule] == checks
     jobs = checks.map { |check| check == 'guide-examples' ? 'guides' : check }
   else

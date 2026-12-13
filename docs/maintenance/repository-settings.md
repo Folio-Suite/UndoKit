@@ -58,6 +58,11 @@ ruby scripts/repository/settings.rb preview --activate fork-approvals > "$REVIEW
 Capture each successful pull request workflow run ID from the review on its
 target branch. The CLI verifies a successful `UndoKit CI` job from the GitHub
 Actions app for every active branch in the [release line plan](../../.github/repository/release-lines.json).
+After merge, a run can lose its PR link. The preview accepts a single merged
+PR matching the internal head repository, branch and exact commit, and reads
+its target from that PR. Missing or ambiguous evidence leaves activation blocked.
+The [CI decision](../testing.md#ci-decisions) permits local QA for routine
+internal changes. Release preparation independently requires candidate CI.
 The [ruleset](../../.github/repository/settings.json) covers `main` and
 `maintenance/*`. It requires up-to-date PRs, resolved discussions and the one
 aggregate check. It prevents force pushes and branch deletion, with zero

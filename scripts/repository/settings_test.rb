@@ -160,6 +160,22 @@ class RepositorySettingsTest < Minitest::Test
     assert_empty mutations
   end
 
+  def test_after_merge_only_one_exact_pr_can_recover_a_missing_run_association
+    arguments = %w[--activate branch-rules --ci-run 101 --ci-run 102]
+    pr = { 'number' => 42, 'merged_at' => '2026-12-13T05:16:23Z',
+           'head' => { 'sha' => 'a' * 40, 'ref' => 'codex/topic', 'repo' => { 'id' => 123 } },
+           'base' => { 'ref' => 'main', 'repo' => { 'id' => 123 } } }
+    edit_state { |state| state['commit_prs'] = [pr] }
+    assert_empty preview(*arguments).fetch('blockers')
+    [[pr, pr.merge('number' => 43)], [pr.merge('merged_at' => nil)],
+     [pr.merge('head' => pr['head'].merge('sha' => 'b' * 40))],
+     [pr.merge('head' => pr['head'].merge('repo' => { 'id' => 999 }))]].each do |matches|
+      edit_state { |state| state['commit_prs'] = matches }
+      refute_empty preview(*arguments).fetch('blockers')
+    end
+    assert_empty mutations
+  end
+
   def test_fork_approval_activation_changes_only_the_repository_policy
     arguments = %w[--activate fork-approvals]
     assert_applied(save_preview(*arguments))
@@ -455,9 +471,14 @@ class RepositorySettingsTest < Minitest::Test
       when %r{\Arepos/Folio-Suite/UndoKit/actions/runs/(10[12])\z}
         run = Regexp.last_match(1).to_i
         branch = run == 101 ? 'main' : 'maintenance/1.0'
+        prs = [{ 'base' => { 'ref' => branch, 'repo' => { 'id' => 123 } } }]
+        prs = [] if run == 101 && state.key?('commit_prs')
         { 'id' => run, 'repository' => { 'id' => 123 }, 'path' => '.github/workflows/ci.yml@refs/pull/42/merge',
           'event' => 'pull_request', 'status' => 'completed', 'conclusion' => 'success', 'run_attempt' => 1,
-          'head_sha' => 'a' * 40, 'pull_requests' => [{ 'base' => { 'ref' => branch, 'repo' => { 'id' => 123 } } }] }
+          'head_sha' => 'a' * 40, 'head_branch' => 'codex/topic', 'head_repository' => { 'id' => 123 },
+          'pull_requests' => prs }
+      when %r{\Arepos/Folio-Suite/UndoKit/commits/a{40}/pulls\?per_page=100\z}
+        [state.fetch('commit_prs')]
       when %r{\Arepos/Folio-Suite/UndoKit/actions/runs/(10[12])/attempts/1/jobs\?per_page=100\z}
         run = Regexp.last_match(1).to_i
         [{ 'jobs' => [{ 'name' => 'Early job', 'status' => 'completed', 'conclusion' => 'success' }] },

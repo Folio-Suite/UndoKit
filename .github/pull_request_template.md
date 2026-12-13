@@ -13,7 +13,10 @@ Describe the user need and the change.
 
 ## Checks performed
 
-List the checks you ran, their results and any remaining validation gaps.
+Record the revision tested locally, the commands you ran, their results and
+any remaining validation gaps. Refresh this evidence when the PR changes.
+See [CI decisions](https://github.com/Folio-Suite/UndoKit/blob/main/docs/testing.md#ci-decisions)
+for the hosted checks that apply.
 
 ## Production maintenance
 

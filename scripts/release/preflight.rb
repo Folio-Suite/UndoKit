@@ -7,7 +7,8 @@ require 'time'
 
 class ReleasePreflight
   REPO = 'Folio-Suite/UndoKit'
-  REQUIRED = ['classify', 'maintenance', 'ios', 'package (Debug)', 'package (Release)', 'UndoKit CI'].freeze
+  REQUIRED = ['classify', 'maintenance', 'ios', 'package (Debug)', 'package (Release)',
+              'docc', 'guides', 'UndoKit CI'].freeze
 
   def initialize(gh: 'gh')
     @gh = gh
@@ -170,25 +171,28 @@ class ReleasePreflight
     workflow = '.github/workflows/ci.yml'
     paths = [workflow, "#{workflow}@#{branch}", "#{workflow}@refs/heads/#{branch}", "#{workflow}@#{commit}"]
     run['head_branch'] == branch && run['head_sha'] == commit &&
-      paths.include?(run['path']) && %w[push workflow_dispatch].include?(run['event'])
+      paths.include?(run['path']) && run['event'] == 'workflow_dispatch'
   end
 
   def evidence(run, branch, commit)
     return unless matches?(run, branch, commit)
 
     id = Integer(run.fetch('id'))
+    attempt = run['run_attempt']
+    raise ArgumentError, "CI run #{id} has no valid attempt" unless attempt.is_a?(Integer) && attempt.positive?
+
     full = false
     if run['status'] == 'completed' && run['conclusion'] == 'success'
-      jobs = pages("actions/runs/#{id}/jobs?per_page=100", 'jobs')
+      jobs = pages("actions/runs/#{id}/attempts/#{attempt}/jobs?per_page=100", 'jobs').group_by { |job| job['name'] }
       required = branch == 'main' ? REQUIRED : REQUIRED + ['records']
       full = required.all? do |name|
-        jobs.any? do |job|
-          job['name'] == name && job['conclusion'] == 'success' &&
-            job['run_id'] == id && job['head_sha'] == commit
-        end
+        matches = jobs.fetch(name, [])
+        job = matches.first
+        matches.size == 1 && job['status'] == 'completed' && job['conclusion'] == 'success' &&
+          job['run_id'] == id && job['run_attempt'] == attempt && job['head_sha'] == commit
       end
     end
-    {'id' => id, 'headSha' => commit, 'headBranch' => branch, 'status' => run.fetch('status'),
+    {'id' => id, 'runAttempt' => attempt, 'headSha' => commit, 'headBranch' => branch, 'status' => run.fetch('status'),
      'conclusion' => run['conclusion'], 'full' => full}
   end
 end

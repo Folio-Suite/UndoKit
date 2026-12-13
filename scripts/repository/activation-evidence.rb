@@ -141,11 +141,27 @@ module RepositorySettings
         raise Error, "CI run #{id} must report the required check from the GitHub Actions app."
       end
 
-      branches = run.fetch('pull_requests').map { |pr| pr.dig('base', 'ref') if pr.dig('base', 'repo', 'id') == @repository_id }
+      prs = run.fetch('pull_requests')
+      prs = merged_prs(run) if prs.empty?
+      pr = prs.first if prs.size == 1
+      branch = pr.dig('base', 'ref') if pr && pr.dig('base', 'repo', 'id') == @repository_id
       {
         'runID' => id, 'runAttempt' => attempt, 'headSHA' => run.fetch('head_sha'),
-        'checkRunURL' => job.fetch('check_run_url'), 'branches' => branches.compact.uniq.sort
+        'checkRunURL' => job.fetch('check_run_url'), 'branches' => [branch].compact
       }
+    end
+
+    # The run can lose its PR association after merge. Only recover evidence
+    # for an internal branch whose exact head uniquely identifies a merged PR.
+    def merged_prs(run)
+      sha = run.fetch('head_sha')
+      return [] unless /\A[0-9a-f]{40}\z/ === sha && run.dig('head_repository', 'id') == @repository_id
+
+      matches = @api.list("#{REPO_PATH}/commits/#{sha}/pulls?per_page=100").select do |pr|
+        pr.dig('head', 'sha') == sha && pr.dig('head', 'ref') == run.fetch('head_branch') &&
+          pr.dig('head', 'repo', 'id') == @repository_id && pr.dig('base', 'repo', 'id') == @repository_id
+      end
+      matches.size == 1 && matches.first['merged_at'] ? matches : []
     end
   end
 end

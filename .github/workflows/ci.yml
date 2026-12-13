@@ -2,9 +2,17 @@
 # SPDX-License-Identifier: MIT
 name: CI
 
-on:
+"on":
   push:
+    branches: [main, 'maintenance/*']
   pull_request:
+    branches: [main, 'maintenance/*']
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Full commit SHA at the selected main or maintenance branch tip
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,14 +22,148 @@ defaults:
     shell: bash
 
 env:
+  CI_BRANCH: ${{ github.base_ref || github.ref_name }}
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name != 'pull_request' && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      mode: ${{ steps.plan.outputs.mode }}
+      checks: ${{ steps.plan.outputs.checks }}
+      rule: ${{ steps.plan.outputs.rule }}
+      policy: ${{ steps.plan.outputs.policy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          policy=$(git rev-parse refs/remotes/origin/main)
+          git show "$policy:scripts/maintenance/ci-changes.rb" > "$RUNNER_TEMP/classifier.rb"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/maintenance/* ]] || exit 1
+            [[ "$CANDIDATE" == "$GITHUB_SHA" ]] || exit 1
+            BASE="$GITHUB_SHA"
+            args=(--event push --release-candidate)
+          else
+            args=(--event "$GITHUB_EVENT_NAME")
+          fi
+          ruby "$RUNNER_TEMP/classifier.rb" "${args[@]}" --base "$BASE" --head "$HEAD_SHA" > "$RUNNER_TEMP/plan.json"
+          cat "$RUNNER_TEMP/plan.json"
+          {
+            echo "sha=$GITHUB_SHA"
+            echo "policy=$policy"
+            jq -er '"mode=\(.mode)","checks=\(.checks | tojson)","rule=\(.rule)"' "$RUNNER_TEMP/plan.json"
+          } >> "$GITHUB_OUTPUT"
+
+  prose:
+    needs: classify
+    if: contains(fromJSON(needs.classify.outputs.checks), 'prose')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ruby scripts/maintenance/check.rb --prose
+
+  guides:
+    needs: classify
+    if: contains(fromJSON(needs.classify.outputs.checks), 'guide-examples')
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          ruby scripts/check-toolchain.rb
+          ruby scripts/check-documentation-examples.rb --configuration Debug
+          ruby scripts/check-documentation-examples.rb --configuration Release
+
+  docc:
+    needs: classify
+    if: contains(fromJSON(needs.classify.outputs.checks), 'docc')
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          ruby scripts/check-toolchain.rb
+          dd="$HOME/Library/Developer/Xcode/DerivedData/UndoKit/Documentation"
+          ruby scripts/documentation/site.rb build --source . --derived-data "$dd" --producer-output "$RUNNER_TEMP/producer.json"
+          version=$(awk '$1=="MARKETING_VERSION" {print $3}' Project.xcconfig)
+          ruby scripts/documentation/site.rb stage --archive "$dd/Build/Products/Debug/UndoKit.doccarchive" \
+            --producer "$RUNNER_TEMP/producer.json" --output "$RUNNER_TEMP/site" --version "$version" \
+            --channel development --base-path "/UndoKit/development/$GITHUB_SHA/"
+
+  ios:
+    needs: classify
+    if: needs.classify.outputs.mode == 'full'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ruby scripts/test-native-ios.rb --output "$RUNNER_TEMP/native-ios"
+
+  records:
+    needs: classify
+    if: startsWith(github.base_ref || github.ref_name, 'maintenance/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Extract the reviewed policy from main
+        env:
+          POLICY: ${{ needs.classify.outputs.policy }}
+        run: |
+          mkdir "$RUNNER_TEMP/trusted"
+          git archive "$POLICY" | tar -x -C "$RUNNER_TEMP/trusted"
+      - name: Check production fixes with read-only issue access
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          trusted="$RUNNER_TEMP/trusted"
+          lines="$trusted/.github/repository/release-lines.json"
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            BASE=$(git merge-base "$BASE" "$HEAD_SHA")
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            BASE=$(git rev-parse "$HEAD_SHA^1")
+            args=(--candidate)
+          elif [[ "$BASE" =~ ^0+$ ]]; then
+            BASE=$(jq -er --arg branch "$CI_BRANCH" '.lines[] | select(.branch==$branch).startCommit' "$lines")
+          fi
+          ruby "$trusted/scripts/maintenance/forward-ports.rb" --root "$GITHUB_WORKSPACE" \
+            --base "$BASE" --head "$HEAD_SHA" --branch "$CI_BRANCH" --lines "$lines" "${args[@]}"
+
   maintenance:
+    needs: classify
+    if: needs.classify.outputs.mode == 'full'
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
@@ -36,6 +178,15 @@ jobs:
         run: ruby scripts/maintenance/check.rb
       - name: Verify maintenance gate diagnostics with controlled fixtures
         run: ruby scripts/maintenance/check-fixtures.rb
+      - name: Check maintenance policy and CI decisions
+        run: |
+          ruby scripts/maintenance/release-lines_test.rb
+          ruby scripts/maintenance/ci-changes-fixtures.rb
+          ruby scripts/maintenance/ci-gate_test.rb
+          ruby scripts/maintenance/ci-workflow_test.rb
+          ruby scripts/maintenance/forward-ports_test.rb
+          ruby scripts/consumer/check-patch-test.rb
+          ruby scripts/test-native-ios-fixtures.rb
       - name: Verify simulator scale runner with controlled tools
         run: ruby scripts/test-scale-simulator.rb
       - name: Verify UIKit scene runner with controlled tools
@@ -49,7 +200,9 @@ jobs:
           ruby scripts/xcframework/contract_test.rb
           ruby scripts/release/candidate_test.rb
 
-  swift-package:
+  package:
+    needs: classify
+    if: needs.classify.outputs.mode == 'full'
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
@@ -60,8 +213,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify producer toolchain
-        run: ruby scripts/check-toolchain.rb
+          fetch-depth: 0
+      - name: Extract the reviewed policy from main
+        if: startsWith(github.base_ref || github.ref_name, 'maintenance/')
+        env:
+          POLICY: ${{ needs.classify.outputs.policy }}
+        run: |
+          mkdir "$RUNNER_TEMP/trusted"
+          git archive "$POLICY" | tar -x -C "$RUNNER_TEMP/trusted"
       - name: Validate pinned SwiftLint build plugin
         run: |
           ruby -rjson <<'RUBY'
@@ -73,6 +232,17 @@ jobs:
             pin && pin.fetch("state").fetch("revision") == revision &&
             pin.fetch("location") == "https://github.com/SimplyDanny/SwiftLintPlugins"
           RUBY
+      - name: Verify patch consumers against the trusted release
+        if: startsWith(github.base_ref || github.ref_name, 'maintenance/')
+        env:
+          CONFIGURATION: ${{ matrix.configuration }}
+        run: |
+          trusted="$RUNNER_TEMP/trusted"
+          ruby "$trusted/scripts/check-toolchain.rb"
+          ruby "$trusted/scripts/consumer/check-patch.rb" --root "$GITHUB_WORKSPACE" --branch "$CI_BRANCH" \
+            --lines "$trusted/.github/repository/release-lines.json" --configuration "$CONFIGURATION"
+      - name: Verify producer toolchain
+        run: ruby scripts/check-toolchain.rb
       - name: Test package
         env:
           UNDOKIT_SCALE_SMOKE: "1"
@@ -85,19 +255,7 @@ jobs:
           xcodebuild test -quiet -project UndoKit.xcodeproj -scheme UndoKit -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/UndoKitNativeTests" \
             -resultBundlePath "$results" -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO
-          xcrun xcresulttool get test-results tests --path "$results" > "$RUNNER_TEMP/tests.json"
-          ruby -rjson - "$RUNNER_TEMP/tests.json" <<'RUBY'
-          def passed_cases(node)
-            return 1 if node["nodeType"] == "Test Case" && node["result"] == "Passed"
-            node.fetch("children", []).sum { |child| passed_cases(child) }
-          end
-          bundles = JSON.parse(File.read(ARGV.first)).fetch("testNodes").flat_map { |plan| plan.fetch("children") }
-          %w[UndoKitTests UndoKitPersistenceTests].each do |name|
-            bundle = bundles.find { |item| item["nodeType"] == "Unit test bundle" && item["name"] == name }
-            abort "No passing tests in #{name}" unless bundle && passed_cases(bundle).positive?
-            puts "#{name} ran #{passed_cases(bundle)} tests"
-          end
-          RUBY
+          ruby scripts/test-native-ios-results.rb "$results"
       - name: Test Durable Notes sessions, document saves and recovery
         env:
           CONFIGURATION: ${{ matrix.configuration }}
@@ -107,4 +265,54 @@ jobs:
             --configuration "$(echo "$CONFIGURATION" | tr '[:upper:]' '[:lower:]')" \
             --skip 'Notes(AppKitBinding|SwiftUIAppKit)Tests'
       - name: Run independent package and native consumers on macOS and iOS simulator
+        if: ${{ !startsWith(github.base_ref || github.ref_name, 'maintenance/') }}
         run: scripts/check-consumer.sh --route both --platform both --configuration ${{ matrix.configuration }}
+
+  gate:
+    name: UndoKit CI
+    if: always()
+    needs: [classify, prose, docc, guides, maintenance, package, ios, records]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Evaluate this run's selected jobs
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+          PATCH: ${{ startsWith(github.base_ref || github.ref_name, 'maintenance/') }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          POLICY: ${{ needs.classify.outputs.policy }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          # Even a failed classifier must produce a complete dependency report.
+          policy=${POLICY:-$(git rev-parse refs/remotes/origin/main)}
+          # Only the bootstrap revision predates the trusted gate.
+          if [[ "$policy" == 8c33c07ba38ae045b9e060edbbd5f33992d55018 ]]; then
+            echo 'dc32eac7513430471da89dfbf8bd0f625d9a574302978bad1186b0f240baaa3c  scripts/maintenance/ci-gate.rb' | sha256sum -c -
+            ruby scripts/maintenance/ci-gate.rb
+          else
+            git show "$policy:scripts/maintenance/ci-gate.rb" > "$RUNNER_TEMP/gate.rb"
+            ruby "$RUNNER_TEMP/gate.rb"
+          fi
+          test -n "$POLICY"
+      - name: Record completed job times
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -r '
+              [.jobs[] | select(.completed_at and .started_at and .conclusion != "skipped")
+               | .start = (.started_at | fromdateiso8601)
+               | .end = (.completed_at | fromdateiso8601)
+               | .seconds = (.end - .start)] |
+              ( .[] | "- \(.name) — \(.conclusion), \(.seconds)s" ),
+              "Elapsed through dependencies: \((map(.end)|max) - (map(.start)|min))s",
+              "Runner minutes (unrounded, excluding gate): \(map(.seconds)|add / 60)"
+            ' >> "$GITHUB_STEP_SUMMARY"

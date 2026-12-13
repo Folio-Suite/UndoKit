@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+require 'json'
+require 'minitest/autorun'
+require 'open3'
+require 'rbconfig'
+require 'tmpdir'
+
+class CIGateTest < Minitest::Test
+  SHA = 'a' * 40
+  CLI = File.expand_path('ci-gate.rb', __dir__)
+
+  def setup
+    @outputs = { 'sha' => SHA, 'mode' => 'focused', 'rule' => 'plain-prose', 'checks' => '["prose"]' }
+    @needs = { 'classify' => { 'result' => 'success', 'outputs' => @outputs },
+               'prose' => { 'result' => 'success' } }
+    %w[docc guides maintenance package ios records].each { |job| @needs[job] = { 'result' => 'skipped' } }
+  end
+
+  def run_gate(patch: 'false', summary: nil)
+    env = { 'NEEDS_JSON' => JSON.generate(@needs), 'EXPECTED_SHA' => SHA,
+            'PATCH' => patch, 'GITHUB_STEP_SUMMARY' => summary }
+    output, status = Open3.capture2e(env, RbConfig.ruby, CLI)
+    [status.success?, output]
+  end
+
+  def test_prose_reports_deliberate_skips
+    Dir.mktmpdir do |dir|
+      summary = File.join(dir, 'summary')
+      success, output = run_gate(summary: summary)
+      assert success, output
+      assert_equal output, File.read(summary)
+      assert_match(/package.*skipped.*plain-prose/, output)
+    end
+  end
+
+  def test_full_patch_requires_all_native_and_package_checks_and_records
+    @outputs.merge!('mode' => 'full', 'rule' => 'mixed-or-uncertain', 'checks' => '["full"]')
+    @needs['prose']['result'] = 'skipped'
+    %w[maintenance package ios records].each { |job| @needs[job]['result'] = 'success' }
+    success, output = run_gate(patch: 'true')
+    assert success, output
+    %w[failure skipped cancelled].each do |result|
+      @needs['package']['result'] = result
+      refute run_gate(patch: 'true').first, result
+    end
+    @needs['package']['result'] = 'success'
+    @needs['records']['result'] = 'skipped'
+    refute run_gate(patch: 'true').first
+  end
+
+  def test_focused_guide_and_docc_require_both_jobs
+    @outputs.merge!('rule' => 'docc-and-guide-example', 'checks' => '["prose","docc","guide-examples"]')
+    refute run_gate.first
+    @needs['docc']['result'] = 'success'
+    refute run_gate.first
+    @needs['guides']['result'] = 'success'
+    assert run_gate.first
+  end
+
+  def test_invalid_classification_cannot_pass
+    { 'mode' => 'unknown', 'checks' => '[]', 'rule' => 'guide-example', 'sha' => 'b' * 40 }.each do |key, value|
+      previous = @outputs[key]
+      @outputs[key] = value
+      refute run_gate.first, key
+      @outputs[key] = previous
+    end
+    refute run_gate(patch: '').first
+    @needs['classify']['result'] = 'failure'
+    refute run_gate.first
+    @needs.delete('classify')
+    success, output = run_gate
+    refute success
+    assert_match(/missing.*classify/i, output)
+  end
+
+  def test_missing_dependency_is_reported_even_when_another_job_failed
+    @needs.delete('prose')
+    success, output = run_gate
+    refute success
+    assert_match(/prose.*missing/, output)
+    @needs['maintenance']['result'] = 'failure'
+    _success, output = run_gate
+    assert_match(/maintenance.*failure/, output)
+    assert_match(/prose.*missing/, output)
+  end
+
+  def test_failure_before_classification_reports_each_job
+    @needs['classify'] = { 'result' => 'failure', 'outputs' => {} }
+    @needs['prose']['result'] = 'skipped'
+    success, output = run_gate
+    refute success
+    assert_match(/classify.*failure/, output)
+    assert_match(/prose.*skipped/, output)
+  end
+end

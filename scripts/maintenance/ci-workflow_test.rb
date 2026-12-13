@@ -1,0 +1,135 @@
+# SPDX-FileCopyrightText: 2026 the Folio Project
+# SPDX-License-Identifier: MIT
+
+require 'yaml'
+require 'tmpdir'
+require 'fileutils'
+require 'open3'
+require 'minitest/autorun'
+
+class WorkflowTest < Minitest::Test
+  WORKFLOW = YAML.load_file(File.expand_path('../../.github/workflows/ci.yml', __dir__))
+  EVENTS = WORKFLOW['on'] || WORKFLOW[true]
+
+  def test_only_protected_targets_trigger_automatic_runs
+    assert_equal %w[pull_request push workflow_dispatch], EVENTS.keys.sort
+    %w[pull_request push].each do |event|
+      assert_equal({ 'branches' => %w[main maintenance/*] }, EVENTS[event])
+    end
+    assert EVENTS.dig('workflow_dispatch', 'inputs', 'candidate', 'required')
+  end
+
+  def test_one_unconditional_decision_covers_every_job
+    jobs = WORKFLOW.fetch('jobs')
+    gate = jobs.fetch('gate')
+    assert_equal 'UndoKit CI', gate.fetch('name')
+    assert_equal 'always()', gate.fetch('if')
+    assert_equal (jobs.keys - ['gate']).sort, gate.fetch('needs').sort
+    assert_equal %w[Debug Release], jobs.dig('package', 'strategy', 'matrix', 'configuration')
+    assert_equal 'read', WORKFLOW.dig('permissions', 'contents')
+    ([WORKFLOW] + jobs.values).each do |scope|
+      assert_empty scope.fetch('permissions', {}).values - ['read']
+    end
+  end
+
+  def test_dispatch_requires_the_exact_checked_out_candidate
+    plan('workflow_dispatch') do |env, command|
+      output, status = Open3.capture2e(env.merge('CANDIDATE' => '0' * 40), *command)
+      refute status.success?, output
+      output, status = Open3.capture2e(env.merge('CANDIDATE' => env.fetch('GITHUB_SHA')), *command)
+      assert status.success?, output
+      assert_includes File.read(env.fetch('GITHUB_OUTPUT')), "rule=release-candidate\n"
+    end
+  end
+
+  def test_prose_pull_request_and_mixed_push
+    %w[pull_request push].each do |event|
+      plan(event) do |env, command|
+        dir = env.fetch('RUNNER_TEMP')
+        File.write(File.join(dir, 'README.md'), '# Guide')
+        File.write(File.join(dir, 'code.swift'), 'import Foundation') if event == 'push'
+        git(dir, 'add', '.')
+        git(dir, 'commit', '-qm', 'change')
+        head = git(dir, 'rev-parse', 'HEAD')
+        output, status = Open3.capture2e(env.merge('BASE' => env['GITHUB_SHA'], 'GITHUB_SHA' => head,
+                                                  'HEAD_SHA' => head), *command)
+        assert status.success?, output
+        result = File.read(env.fetch('GITHUB_OUTPUT')).lines.map { |line| line.strip.split('=', 2) }.to_h
+        assert_equal head, result['sha']
+        assert_equal(event == 'push' ? '["full"]' : '["prose"]', result['checks'])
+      end
+    end
+  end
+
+  def test_pr_cannot_classify_itself_as_prose
+    plan('pull_request') do |env, command|
+      dir = env.fetch('RUNNER_TEMP')
+      File.write(File.join(dir, 'scripts/maintenance/ci-changes.rb'), 'abort "executed the proposed classifier"')
+      git(dir, 'commit', '-qam', 'replace classifier')
+      head = git(dir, 'rev-parse', 'HEAD')
+      output, status = Open3.capture2e(env.merge('BASE' => env['GITHUB_SHA'], 'GITHUB_SHA' => head,
+                                                'HEAD_SHA' => head), *command)
+      assert status.success?, output
+      assert_includes File.read(env.fetch('GITHUB_OUTPUT')), "mode=full\n"
+    end
+  end
+
+  def test_classification_failure_still_reports_all_dependencies
+    plan('pull_request') do |env, _|
+      dir = env.fetch('RUNNER_TEMP')
+      FileUtils.cp(File.join(__dir__, 'ci-gate.rb'), File.join(dir, 'scripts/maintenance/ci-gate.rb'))
+      git(dir, 'add', '.')
+      git(dir, 'commit', '-qm', 'trusted gate')
+      git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+      File.write(File.join(dir, 'scripts/maintenance/ci-gate.rb'), 'exit 0')
+      gate = WORKFLOW.fetch('jobs').fetch('gate')
+      command = gate.fetch('steps').find { |step| step.dig('env', 'NEEDS_JSON') }.fetch('run')
+      env.merge!('EXPECTED_SHA' => git(dir, 'rev-parse', 'HEAD'), 'POLICY' => '',
+                 'NEEDS_JSON' => '{"classify":{"result":"failure","outputs":{}}}',
+                 'GITHUB_STEP_SUMMARY' => File.join(dir, 'summary'))
+      output, status = Open3.capture2e(env, 'bash', '-eo', 'pipefail', '-c', command, chdir: dir)
+      refute status.success?, output
+      gate.fetch('needs').each { |name| assert_includes output, "- #{name} " }
+    end
+  end
+
+  def test_completed_job_minutes_exclude_waiting_and_count_parallel_jobs
+    script = WORKFLOW.fetch('jobs').fetch('gate').fetch('steps').last.fetch('run')
+    Dir.mktmpdir do |dir|
+      summary = File.join(dir, 'summary')
+      input = '{"jobs":[{"name":"first","started_at":"2026-01-01T00:00:00Z","completed_at":"2026-01-01T00:01:00Z"},
+                        {"name":"second","started_at":"2026-01-01T00:00:00Z","completed_at":"2026-01-01T00:02:00Z"}]}'
+      out, status = Open3.capture2e({ 'GITHUB_STEP_SUMMARY' => summary }, 'bash', '-eo', 'pipefail',
+                                   '-c', "gh() { cat; }\n" + script, stdin_data: input)
+      assert status.success?, out
+      assert_includes File.read(summary), '120s'
+      assert_includes File.read(summary), 'excluding gate): 3'
+    end
+  end
+
+  def plan(event)
+    Dir.mktmpdir do |dir|
+      git(dir, 'init', '-q')
+      path = 'scripts/maintenance/ci-changes.rb'
+      FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+      FileUtils.cp(File.join(__dir__, 'ci-changes.rb'), File.join(dir, path))
+      git(dir, 'add', '.')
+      git(dir, 'commit', '-qm', 'base')
+      sha = git(dir, 'rev-parse', 'HEAD')
+      git(dir, 'update-ref', 'refs/remotes/origin/main', sha)
+      env = { 'GITHUB_EVENT_NAME' => event, 'GITHUB_REF' => 'refs/heads/main',
+              'GITHUB_SHA' => sha, 'HEAD_SHA' => sha, 'BASE' => '', 'RUNNER_TEMP' => dir,
+              'GITHUB_OUTPUT' => File.join(dir, 'output') }
+      script = WORKFLOW.fetch('jobs').fetch('classify').fetch('steps').find { |step| step['id'] == 'plan' }.fetch('run')
+      yield env, ['bash', '-eo', 'pipefail', '-c', script, { chdir: dir }]
+    end
+  end
+
+  def git(dir, *args)
+    out, status = Open3.capture2e('git', '-C', dir, '-c', 'commit.gpgsign=false',
+                                 '-c', 'user.name=Fixture', '-c', 'user.email=ci@example.invalid', *args)
+    raise out unless status.success?
+
+    out.strip
+  end
+end

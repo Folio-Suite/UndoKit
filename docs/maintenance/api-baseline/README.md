@@ -72,6 +72,41 @@ The check covers the public declarations and relationships emitted by
 default expressions, synthesized APIs, behavior, ABI and persisted history
 separately. An unchanged graph cannot establish any of those contracts.
 
+## Verify a maintenance patch
+
+Use a clean candidate checkout with the upstream release tags. Set
+`TRUSTED` to a separate checkout or export of reviewed `main` and `BRANCH`
+to the target branch, for example `maintenance/1.0`. Verify the tag and
+publication using the [release procedure](../../release-preparation.md#maintain-the-release-lines).
+Run from the candidate checkout.
+
+```sh
+for config in Debug Release; do
+  ruby "$TRUSTED/scripts/consumer/check-patch.rb" \
+    --root "$PWD" --branch "$BRANCH" \
+    --lines "$TRUSTED/.github/repository/release-lines.json" \
+    --configuration "$config" || exit 1
+done
+```
+
+For a published line, the trusted runner reads all three inventories from
+the annotated tag named by the reviewed registry. It rejects edits to the
+candidate inventories, then compares the compiled package and native APIs
+on Mac and iOS Simulator against temporary copies of the tagged inventories.
+Only SwiftPM Debug includes the tagged failure methods. Review the platform
+and symbol diff. A patch must preserve declarations and relationships,
+including additions. Schedule compatible additions for a minor release.
+On a qualifying line awaiting its first stable release, the runner uses the
+proposed minor inventory and the review procedure below.
+
+Keep the full package and native suites for changes to behavior, persistence
+or supported upgrades. The [migration suite](../../../scripts/migration/README.md#migration-and-recovery-fixtures)
+opens disposable copies of 0.2.0 fixtures, verifies refusal preserves the
+original files, then exercises explicit migration and recovery. Review
+documented behavior, host authorization, original retention, receipt and
+Undo/Redo semantics separately. Keep private release evidence outside CI
+and repeat the required platform and release qualification.
+
 ## Verify or propose an update
 
 From the repository root, run the independent consumers in both configurations.

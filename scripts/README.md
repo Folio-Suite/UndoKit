@@ -35,7 +35,9 @@ Run `prose` with `ruby scripts/maintenance/check.rb --prose`. For `docc`,
 build and stage the archive. For `guide-examples`, compile the examples in
 Debug and Release. Follow the [documentation checks](../docs/documentation-site.md)
 for both. Run the complete suite on `full`, malformed output or classifier
-failure. This preview does not change the jobs in GitHub Actions.
+failure. GitHub Actions uses the reviewed classifier from `main`.
+See [CI decisions and candidate runs](../docs/testing.md#ci-decisions) and
+[production fix records](../docs/maintenance/forward-ports.md).
 
 ## Check the tools themselves
 
@@ -47,6 +49,8 @@ with `ruby scripts/<path>`.
 | --- | --- |
 | Maintenance diagnostics and symbol comparisons | `maintenance/check-fixtures.rb`, `consumer/public-api-inventory-test.rb` |
 | Release line transitions and CI selection | `maintenance/release-lines_test.rb`, `maintenance/ci-changes-fixtures.rb` |
+| CI workflow and final decision | `maintenance/ci-workflow_test.rb`, `maintenance/ci-gate_test.rb` |
+| Production fixes and published API | `maintenance/forward-ports_test.rb`, `consumer/check-patch-test.rb` |
 | Native iOS test evidence and simulator cleanup | `test-native-ios-fixtures.rb` |
 | Native and scale runners | `test-uikit-runner.rb`, `test-scale-simulator.rb`, `test-scale-runner.rb` |
 | DocC staging and release assets | `documentation/tests/site_test.rb`, `documentation/release_asset_test.rb` |

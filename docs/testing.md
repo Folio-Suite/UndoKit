@@ -80,11 +80,57 @@ The destinations and configurations exercise different paths.
   AppKit tests also require a Mac. The iOS logic tests run UIKit delegates,
   marked text and SwiftUI action routing offscreen. Run the installed examples
   separately for first-responder routing and window lifecycle.
-- CI runs the package in both configurations, checks both native bundles on
-  macOS in Debug and runs the headless Durable Notes cases. For the two window
+- Full CI runs the package in both configurations, checks both native bundles on
+  macOS and iOS in Debug and runs the headless Durable Notes cases. For the two window
   binding suites run the complete sample tests in an interactive Mac session.
   The installed AppKit checks send commands through the key window. Leave
   keyboard focus with the fixture while it runs.
+
+## CI decisions
+
+[CI](../.github/workflows/ci.yml) runs on PRs into `main` or `maintenance/*`
+and pushes to those branches. A topic push updates the PR run without
+starting a second push run. A new PR revision supersedes its earlier run.
+Fork PRs use the same read-only workflow. Check the revision and workflow
+changes before approving external runs. Never supply signing or admin secrets.
+
+Use [the local classifier](../scripts/README.md#preview-ci-selection) to
+preview the check selection. Ordinary prose runs link and notice checks on
+Linux. DocC changes add archive and staged site validation. Executable guide
+examples add Debug and Release verification. Full runs exercise the existing
+repository checks, package matrix, independent consumers and native suites.
+Maintenance branches also require [production records](maintenance/forward-ports.md)
+even for focused runs. The [patch API comparison](maintenance/api-baseline/README.md)
+uses the reviewed tooling from `main` and the published line's tag.
+
+The final **UndoKit CI** job requires successful classification for the checked
+commit and exactly the expected successes and skips. Look at its summary for
+the selection rule, results and, when the jobs API is available, elapsed time
+and summed runner minutes for completed dependencies. Parallel jobs overlap.
+These durations exclude the gate itself and are not billing estimates.
+
+### Full candidate check
+
+Select the protected branch holding the reviewed candidate. Supply the
+independently recorded full SHA. If the branch has moved, the run fails.
+
+```sh
+gh workflow run ci.yml --ref "$BRANCH" -f candidate="$CANDIDATE_SHA"
+```
+
+The dispatch checks the candidate against its first parent for production
+records. Release preparation must separately reconcile earlier fixes and
+outstanding obligations. A green CI result does not authorize publication.
+
+### Hosted acceptance
+
+Before requiring the job, capture the run URL, checked SHA, job summary,
+elapsed time and runner minutes for a prose PR, a mixed PR and a production
+fix. Push a second revision, verify the new result belongs to that revision
+and confirm there was no topic push run. Exercise a fork without secrets,
+verify a selected job failure blocks the gate and run a documentation-only
+candidate with both correct and incorrect SHAs. Check the native iOS log
+for both bundle totals and UIKit coverage.
 
 ## Measure framework coverage
 

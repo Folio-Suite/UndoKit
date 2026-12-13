@@ -88,9 +88,11 @@ The destinations and configurations exercise different paths.
 
 ## CI decisions
 
-[CI](../.github/workflows/ci.yml) runs on PRs into `main` or `maintenance/*`
-and on explicit candidate dispatch. A new PR revision supersedes its earlier
-run. Neither a branch push nor a merge starts a second suite.
+[ADR 0011](adr/0011-release-focused-ci.md) explains why review and release
+require different evidence. [CI](../.github/workflows/ci.yml) runs on PRs
+into `main` or `maintenance/*` and on explicit candidate dispatch. A new PR
+revision supersedes its earlier run. Neither a branch push nor a merge starts
+a second suite.
 
 Run [local QA](../CONTRIBUTING.md#build-and-validation) on the proposed revision.
 Record the commands, results and limits for maintainer review. Use the
@@ -99,16 +101,25 @@ documentation checks, including staging DocC and compiling executable examples.
 
 | Change | Required hosted work |
 | --- | --- |
-| Routine internal Swift code, tests, examples and maintenance records | Linux classification and final decision. Run the product tests locally. |
-| Internal documentation, including edits alongside code | Also check Markdown links and notices on Linux. Validate the changed guides and archives locally. |
+| Recognized internal Swift sources, tests, examples and numbered maintenance records | Linux classification and final decision (`local-qa`). Run the product tests locally. |
+| Recognized internal documentation, alone or alongside routine code | Also check Markdown links and notices on Linux (`local-documentation`). Validate the changed guides and archives locally. |
 | External contributions, release or build inputs, CI policy and uncertain changes | Full repository and tooling checks, Debug and Release packages with scale smoke, Durable Notes, independent consumers and native Mac and iOS suites. |
 | Exact release candidate, including a documentation-only change | Full suite plus DocC staging and executable guides, in one successful dispatch attempt. |
 
 The local path requires a branch in this repository and both the PR author
-and event sender to be the maintainer or Pilcrow. The reviewed classifier
-checks the whole range, including old paths on renames. Review external
-revisions and workflow changes before approving read-only runs. Keep signing
-and administrative credentials out of CI.
+and event sender to be the maintainer or Pilcrow. The workflow takes the
+[classifier](../scripts/maintenance/ci-changes.rb) and
+[final decision](../scripts/maintenance/ci-gate.rb) from the same reviewed
+`main` revision. Classification covers the full PR diff from the merge base,
+including old paths on renames. Review external revisions and workflow
+changes before approving read-only runs. Keep signing and administrative
+credentials out of CI.
+
+For example, an internal edit to this page selects prose. Adding a Swift
+test keeps prose on Linux and the test on the contributor's Mac. Adding
+`scripts/release/prepare.rb` or changing a release procedure under
+`docs/maintenance/` selects full CI even in a documentation PR. The local
+preview has no PR identity and can recommend more work than the hosted run.
 
 Maintenance targets always require [production records](maintenance/forward-ports.md).
 For local patch work, run the [patch API comparison](maintenance/api-baseline/README.md)
@@ -116,23 +127,35 @@ in both configurations with reviewed tooling from `main` and the published
 line's tag. Full hosted runs repeat this check.
 
 The final **UndoKit CI** job requires successful classification for the checked
-commit and exactly the expected successes and skips. Look at its summary for
+commit and exactly the expected successes and skips. An unexpected skip,
+failure, cancellation or missing result blocks a passing decision. Verify
+[effective branch rules](maintenance/repository-settings.md) separately
+before relying on GitHub to prevent a merge. Look at the job summary for
 the selection rule, results and, when the jobs API is available, elapsed time
 and summed runner minutes for completed dependencies. Parallel jobs overlap.
 These durations exclude the gate itself and are not billing estimates.
 
 ### Full candidate check
 
-Select the protected branch holding the reviewed candidate. Supply the
-independently recorded full SHA. If the branch has moved, the run fails.
+For every version and build, select the branch holding the reviewed candidate.
+Verify protection and supply the independently recorded full SHA. A checkout
+that differs from the request fails classification.
 
 ```sh
 gh workflow run ci.yml --ref "$BRANCH" -f candidate="$CANDIDATE_SHA"
 ```
 
-The dispatch checks the candidate against its first parent for production
-records. Release preparation must separately reconcile earlier fixes and
-outstanding obligations. A green CI result does not authorize publication.
+Require `classify`, `maintenance`, both `package` configurations, `ios`,
+`docc`, `guides` and `UndoKit CI` to pass together. Maintenance targets
+also require `records`, comparing the candidate with its first parent.
+The full maintenance job includes prose validation. The standalone `prose`
+job is skipped. Rerun the entire workflow if a partial retry leaves evidence
+split across attempts.
+
+[Release preparation](release-preparation.md) checks the selected branch tip
+again and reconciles earlier fixes and outstanding obligations. PR checks,
+local tests and a separate documentation staging run cannot replace this
+dispatch. A green CI result does not authorize publication.
 
 ### Hosted acceptance
 

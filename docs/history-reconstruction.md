@@ -74,5 +74,7 @@ lifetime. Retention adds tests for explicit gaps and active-plan preservation.
 
 For current measurements, follow the [production scale protocol](production-scale.md).
 The Mac runner uses a durable host and checks reopen in fresh processes. The
-bounded 100-group package test checks reopen in the same process. Its CI run
-does not qualify the 10,000-group workload.
+bounded 100-group package test checks reopen in the same process. Enable it
+locally with `UNDOKIT_SCALE_SMOKE=1`. [Full hosted CI](testing.md#ci-decisions)
+also runs it in both configurations. The 10,000-group workload requires
+separate qualification.

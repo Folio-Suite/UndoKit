@@ -14,7 +14,7 @@ require "rbconfig"
 require_relative "build-support"
 require_relative "standard-simulator"
 
-Options = Struct.new(:route, :platform, :configuration, :installation, :keep, keyword_init: true)
+Options = Struct.new(:route, :platform, :configuration, :installation, :keep, :source_root, :api_baseline, keyword_init: true)
 options = Options.new(route: "package", platform: "macos", configuration: "Debug", installation: "embedded", keep: false)
 OptionParser.new do |parser|
   parser.banner = "Usage: scripts/check-consumer.sh [options]"
@@ -22,6 +22,8 @@ OptionParser.new do |parser|
   parser.on("--platform PLATFORM", %w[macos ios-simulator both], "macos, ios-simulator, or both (default macos)") { |v| options.platform = v }
   parser.on("--configuration CONFIG", %w[Debug Release], "Debug or Release (default Debug)") { |v| options.configuration = v }
   parser.on("--installation MODE", %w[embedded shared-macos both], "embedded, shared-macos, or both (default embedded)") { |v| options.installation = v }
+  parser.on("--source-root PATH", "Build this source checkout with the current runner") { |v| options.source_root = File.expand_path(v) }
+  parser.on("--api-baseline PATH", "Compare against this extracted API inventory directory") { |v| options.api_baseline = File.expand_path(v) }
   parser.on("--keep", "retain generated projects, builds, stores, and reports") { options.keep = true }
   parser.on("-h", "--help") { puts parser; exit 0 }
 end.parse!
@@ -29,7 +31,8 @@ abort "--installation shared-macos requires --platform macos or both" if options
 abort "--installation both requires --platform macos or both" if options.installation == "both" && options.platform == "ios-simulator"
 installation_names = options.installation == "both" ? %w[embedded shared-macos] : [options.installation]
 
-ROOT = File.expand_path("..", __dir__)
+ROOT = options.source_root || File.expand_path("..", __dir__)
+API_BASELINE = options.api_baseline || File.join(ROOT, "docs", "maintenance", "api-baseline")
 FIXTURE = File.join(__dir__, "consumer", "HostFixture.swift")
 route_names = options.route == "both" ? %w[package native] : [options.route]
 platform_names = options.platform == "both" ? %w[macos ios-simulator] : [options.platform]
@@ -119,7 +122,7 @@ def verify_public_surface!(products, route, platform, module_cache, configuratio
   script = File.join(__dir__, "consumer", "check-public-surface.rb")
   search_flag = route == "native" ? "-F" : "-I"
   architecture = platform == "ios-simulator" ? "arm64" : `uname -m`.strip
-  baseline = File.join(ROOT, "docs", "maintenance", "api-baseline", "#{platform}.tsv")
+  baseline = File.join(API_BASELINE, "#{platform}.tsv")
   verify = lambda do |path|
     run!(RbConfig.ruby, script, platform, search_flag, products, architecture, "--check-api-inventory", path,
          env: {"CLANG_MODULE_CACHE_PATH" => module_cache}, label: "Public Swift surface: #{route} #{platform}")

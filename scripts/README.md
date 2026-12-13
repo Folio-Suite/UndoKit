@@ -14,6 +14,7 @@ toolchain, shared DerivedData directory, simulator selection and cache locks.
 | Question | Command or procedure |
 | --- | --- |
 | Do the package tests pass? | `scripts/test-package.sh` and `scripts/test-package.sh -c release` |
+| Do the tracked Markdown files have working local links and project notices? | `ruby scripts/maintenance/check.rb --prose` runs without Xcode. It excludes the imported Contributor Covenant from the project notice check. |
 | Which test bundles run and how do I measure coverage? | [Test targets, platform differences and combined coverage](../docs/testing.md) |
 | Do Debug and Release clients see the reviewed API? | [Independent package and native consumers](../docs/maintenance/api-baseline/README.md#verify-or-propose-an-update) |
 | Can a host recover after process death? | On Mac run `scripts/test-package.sh --filter HistoryTransactionCrashTests` and repeat with `-c release`. The writer exits deliberately. A new process checks the same host and history. |
@@ -22,6 +23,21 @@ toolchain, shared DerivedData directory, simulator selection and cache locks.
 | Do the installed examples work? | [Durable Notes](../Examples/DurableNotes/README.md) includes the AppKit, UIKit and SwiftUI runners. |
 | Are links, source style, script syntax and import checksums intact? | `ruby scripts/maintenance/check.rb` |
 | Does the workload fit the declared resource limits? | [Production scale procedure](../docs/production-scale.md). Start with `UNDOKIT_SCALE_SMOKE=1 scripts/test-package.sh --filter HistoryScaleTests` for the smaller fixture. |
+
+## Preview CI selection
+
+Run `ruby scripts/maintenance/ci-changes.rb --event pull_request --base "$BASE" --head "$HEAD_SHA"`
+with the current base and PR head commit IDs in a full checkout. For a push,
+use `--event push` with the before and after IDs. Pass `--release-candidate`
+for every candidate. The JSON names the rule and required checks.
+
+Run `prose` with `ruby scripts/maintenance/check.rb --prose`. For `docc`,
+build and stage the archive. For `guide-examples`, compile the examples in
+Debug and Release. Follow the [documentation checks](../docs/documentation-site.md)
+for both. Run the complete suite on `full`, malformed output or classifier
+failure. GitHub Actions uses the reviewed classifier from `main`.
+See [CI decisions and candidate runs](../docs/testing.md#ci-decisions) and
+[production fix records](../docs/maintenance/forward-ports.md).
 
 ## Check the tools themselves
 
@@ -32,6 +48,12 @@ with `ruby scripts/<path>`.
 | Area | Checks |
 | --- | --- |
 | Maintenance diagnostics and symbol comparisons | `maintenance/check-fixtures.rb`, `consumer/public-api-inventory-test.rb` |
+| Issue templates, labels and release planning | `maintenance/intake_test.rb` |
+| [Repository settings](../docs/maintenance/repository-settings.md) | `repository/settings_test.rb` |
+| Release line transitions and CI selection | `maintenance/release-lines_test.rb`, `maintenance/ci-changes-fixtures.rb` |
+| CI workflow and final decision | `maintenance/ci-workflow_test.rb`, `maintenance/ci-gate_test.rb` |
+| Production fixes and published API | `maintenance/forward-ports_test.rb`, `consumer/check-patch-test.rb` |
+| Native iOS test evidence and simulator cleanup | `test-native-ios-fixtures.rb` |
 | Native and scale runners | `test-uikit-runner.rb`, `test-scale-simulator.rb`, `test-scale-runner.rb` |
 | DocC staging and release assets | `documentation/tests/site_test.rb`, `documentation/release_asset_test.rb` |
 | Assembly and release verification | `xcframework/contract_test.rb`, `release/candidate_test.rb` |

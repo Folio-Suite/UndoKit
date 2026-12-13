@@ -5,12 +5,20 @@ SPDX-License-Identifier: MIT
 
 # UndoKit support policy
 
-Maintenance and security fixes target the latest stable release on a best-effort
-basis. Until the first stable release ships, the latest published beta receives
-that support. Older releases receive upgrade guidance as practical. Response
-times and backports are at maintainer discretion. Use the [release list](https://github.com/Folio-Suite/UndoKit/releases)
-and the matching release notes to identify the current version, supported
-environments and known limitations.
+Maintenance and security fixes target the latest stable line on a best-effort
+basis. That line retains routine support while the next version is in beta or
+final qualification. Support transfers when the next stable version is
+published. Older lines receive upgrade guidance as practical and backports at
+maintainer discretion. Use the [reviewed release lines](../.github/repository/release-lines.json)
+on `main` to find the supported line, any line in final qualification, and the
+version under development. Use the [release list](https://github.com/Folio-Suite/UndoKit/releases)
+and matching release notes to find the published artifacts, supported
+environments, and known limitations.
+
+Prepare a patch immediately for a critical risk. Include related compatible
+fixes only if they add no material delay or risk. Expedite high-priority fixes
+when their impact warrants it, batch normal work, and schedule low-priority
+fixes for a suitable release. Maintainers approve each release separately.
 
 ## Plan an upgrade
 

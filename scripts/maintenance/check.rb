@@ -174,8 +174,8 @@ def lint_check
   $failures.empty?
 end
 
-def markdown_paths
-  return tracked_or_present_paths('**/*.md') unless OPTIONS[:prose] && File.exist?(File.join(ROOT, '.git'))
+def markdown_paths(tracked_only: OPTIONS[:prose])
+  return tracked_or_present_paths('**/*.md') unless tracked_only && File.exist?(File.join(ROOT, '.git'))
 
   files, status = Open3.capture2('git', '-C', ROOT, 'ls-files', '-z', '--', '*.md')
   raise 'Unable to enumerate tracked Markdown' unless status.success?
@@ -184,7 +184,7 @@ def markdown_paths
 end
 
 def markdown_notices
-  markdown_paths.each do |source|
+  markdown_paths(tracked_only: true).each do |source|
     path = relative_path(source)
     next if path == 'CODE_OF_CONDUCT.md' # Imported Contributor Covenant.
 
@@ -311,13 +311,11 @@ end
 checks = {
   'SwiftLint baseline' => method(:lint_check),
   'local Markdown destinations' => method(:markdown_check),
+  'Markdown notices' => method(:markdown_notices),
   'maintained script syntax' => method(:script_syntax_check),
   'preserved artifact checksums' => method(:checksum_check)
 }
-if OPTIONS[:prose]
-  checks = { 'local Markdown destinations' => method(:markdown_check),
-             'Markdown notices' => method(:markdown_notices) }
-end
+checks = checks.slice('local Markdown destinations', 'Markdown notices') if OPTIONS[:prose]
 checks.each do |name, check|
   begin
     check.call

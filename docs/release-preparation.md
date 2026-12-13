@@ -140,8 +140,8 @@ does not establish those results. If revised release documentation affects
 qualification, prepare a new candidate rather than changing retained bytes.
 
 Select an exact clean source commit containing the intended release changes.
-For [1.0 assembly](https://github.com/Folio-Suite/UndoKit/issues/87), verify
-that CI passed on that SHA. Retain the run ID with the evidence.
+For each version and build, verify the [full candidate dispatch](testing.md#full-candidate-check)
+passed on that branch and SHA. Retain the run ID and attempt with the evidence.
 Use the pinned Xcode 27.2 (27B52), Apple Swift 6.4.2 producer. The commands below
 use `1.0.0` as the example. Supply the selected build after refreshing the inventory.
 

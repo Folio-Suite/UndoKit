@@ -27,15 +27,19 @@ toolchain, shared DerivedData directory, simulator selection and cache locks.
 ## Preview CI selection
 
 Run `ruby scripts/maintenance/ci-changes.rb --event pull_request --base "$BASE" --head "$HEAD_SHA"`
-with the current base and PR head commit IDs in a full checkout. For a push,
-use `--event push` with the before and after IDs. Pass `--release-candidate`
-for every candidate. The JSON names the rule and required checks.
+with the current base and PR head commit IDs in a full checkout. This plans
+local QA. For a local two-commit comparison use `--event push` with the before
+and after IDs. Pass `--release-candidate` for every candidate. The JSON names
+the rule and required checks.
 
 Run `prose` with `ruby scripts/maintenance/check.rb --prose`. For `docc`,
 build and stage the archive. For `guide-examples`, compile the examples in
 Debug and Release. Follow the [documentation checks](../docs/documentation-site.md)
 for both. Run the complete suite on `full`, malformed output or classifier
-failure. GitHub Actions uses the reviewed classifier from `main`.
+failure. For hosted PR selection the workflow supplies the GitHub event file
+as `UNDOKIT_PR_EVENT` to the reviewed classifier from `main`. A `local-qa`
+decision leaves the product checks with the contributor. A
+`local-documentation` decision also runs Markdown checks on Linux.
 See [CI decisions and candidate runs](../docs/testing.md#ci-decisions) and
 [production fix records](../docs/maintenance/forward-ports.md).
 

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'yaml'
+require 'json'
 require 'tmpdir'
 require 'fileutils'
 require 'open3'
@@ -11,11 +12,9 @@ class WorkflowTest < Minitest::Test
   WORKFLOW = YAML.load_file(File.expand_path('../../.github/workflows/ci.yml', __dir__))
   EVENTS = WORKFLOW['on'] || WORKFLOW[true]
 
-  def test_only_protected_targets_trigger_automatic_runs
-    assert_equal %w[pull_request push workflow_dispatch], EVENTS.keys.sort
-    %w[pull_request push].each do |event|
-      assert_equal({ 'branches' => %w[main maintenance/*] }, EVENTS[event])
-    end
+  def test_merge_and_topic_pushes_do_not_repeat_pr_checks
+    assert_equal %w[pull_request workflow_dispatch], EVENTS.keys.sort
+    assert_equal({ 'branches' => %w[main maintenance/*] }, EVENTS['pull_request'])
     assert EVENTS.dig('workflow_dispatch', 'inputs', 'candidate', 'required')
   end
 
@@ -39,25 +38,35 @@ class WorkflowTest < Minitest::Test
       output, status = Open3.capture2e(env.merge('CANDIDATE' => env.fetch('GITHUB_SHA')), *command)
       assert status.success?, output
       assert_includes File.read(env.fetch('GITHUB_OUTPUT')), "rule=release-candidate\n"
+      # Both the original 1.0 workflow and main schedule documentation from this list.
+      assert_includes File.read(env.fetch('GITHUB_OUTPUT')), 'checks=["full","docc","guide-examples"]'
     end
   end
 
-  def test_prose_pull_request_and_mixed_push
-    %w[pull_request push].each do |event|
-      plan(event) do |env, command|
-        dir = env.fetch('RUNNER_TEMP')
-        File.write(File.join(dir, 'README.md'), '# Guide')
-        File.write(File.join(dir, 'code.swift'), 'import Foundation') if event == 'push'
-        git(dir, 'add', '.')
-        git(dir, 'commit', '-qm', 'change')
-        head = git(dir, 'rev-parse', 'HEAD')
-        output, status = Open3.capture2e(env.merge('BASE' => env['GITHUB_SHA'], 'GITHUB_SHA' => head,
-                                                  'HEAD_SHA' => head), *command)
-        assert status.success?, output
-        result = File.read(env.fetch('GITHUB_OUTPUT')).lines.map { |line| line.strip.split('=', 2) }.to_h
-        assert_equal head, result['sha']
-        assert_equal(event == 'push' ? '["full"]' : '["prose"]', result['checks'])
-      end
+  def test_maintainer_and_pilcrow_use_local_qa_for_framework_and_patch_changes
+    assert_equal 'local', pr_plan('UndoKit/History.swift')['mode']
+    result = pr_plan('UndoKitPersistence/Store.swift', '.github/maintenance/1.0/127.json', author: 368341868)
+    assert_equal '[]', result['checks']
+    assert_equal 'local-qa', result['rule']
+  end
+
+  def test_external_or_uncertain_origins_require_full_checks_even_for_prose
+    [{repository: 5}, {author: 5}, {sender: 5}, {repository: nil}, {author: nil}].each do |origin|
+      assert_equal 'full', pr_plan('README.md', **origin)['mode'], origin.inspect
+    end
+  end
+
+  def test_routine_mixed_pr_keeps_prose_on_linux_and_examples_local
+    result = pr_plan('UndoKit/History.swift', 'UndoKit/UndoKit.docc/Guide.md')
+    assert_equal '["prose"]', result['checks']
+    assert_equal 'local-documentation', result['rule']
+  end
+
+  def test_release_and_unknown_inputs_override_local_qa
+    %w[.github/workflows/documentation.yml .github/repository/settings.json scripts/release/prepare.rb
+       Project.xcconfig Package.swift docs/maintenance/qualification.md docs/signing-identity.md
+       Examples/DurableNotes/Package@swift-6.4.swift UndoKit/UndoKit.docc/Code.swift unrecognized.dat].each do |path|
+      assert_equal 'full', pr_plan('UndoKit/History.swift', path)['mode'], path
     end
   end
 
@@ -107,6 +116,28 @@ class WorkflowTest < Minitest::Test
     end
   end
 
+  def pr_plan(*paths, author: 2736774, sender: 2736774, repository: 1410872205)
+    plan('pull_request') do |env, command|
+      dir = env.fetch('RUNNER_TEMP')
+      paths.each do |path|
+        FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+        File.write(File.join(dir, path), '# change')
+      end
+      git(dir, 'add', '--', *paths)
+      git(dir, 'commit', '-qm', 'change')
+      head = git(dir, 'rev-parse', 'HEAD')
+      event = {sender: {id: sender}, pull_request: {user: {id: author}, head: {repo: {id: repository}, sha: head},
+               base: {repo: {id: 1410872205}, sha: env['GITHUB_SHA']}}}
+      File.write(env.fetch('GITHUB_EVENT_PATH'), JSON.generate(event))
+      output, status = Open3.capture2e(env.merge('BASE' => env['GITHUB_SHA'], 'GITHUB_SHA' => head,
+                                                'HEAD_SHA' => head), *command)
+      assert status.success?, output
+      result = File.read(env.fetch('GITHUB_OUTPUT')).lines.map { |line| line.strip.split('=', 2) }.to_h
+      assert_equal head, result['sha']
+      result
+    end
+  end
+
   def plan(event)
     Dir.mktmpdir do |dir|
       git(dir, 'init', '-q')
@@ -119,7 +150,8 @@ class WorkflowTest < Minitest::Test
       git(dir, 'update-ref', 'refs/remotes/origin/main', sha)
       env = { 'GITHUB_EVENT_NAME' => event, 'GITHUB_REF' => 'refs/heads/main',
               'GITHUB_SHA' => sha, 'HEAD_SHA' => sha, 'BASE' => '', 'RUNNER_TEMP' => dir,
-              'GITHUB_OUTPUT' => File.join(dir, 'output') }
+              'GITHUB_EVENT_PATH' => File.join(dir, 'event.json'), 'GITHUB_OUTPUT' => File.join(dir, 'output') }
+      File.write(env.fetch('GITHUB_EVENT_PATH'), '{}')
       script = WORKFLOW.fetch('jobs').fetch('classify').fetch('steps').find { |step| step['id'] == 'plan' }.fetch('run')
       yield env, ['bash', '-eo', 'pipefail', '-c', script, { chdir: dir }]
     end

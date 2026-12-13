@@ -34,8 +34,8 @@ def prepare_fixture(parent, name)
   root
 end
 
-def expect_cli_result(root, name, expected_status, expected_diagnostic = nil)
-  output, status = Open3.capture2e(RbConfig.ruby, CHECK_COMMAND, '--root', root)
+def expect_cli_result(root, name, expected_status, expected_diagnostic = nil, *options)
+  output, status = Open3.capture2e(RbConfig.ruby, CHECK_COMMAND, '--root', root, *options)
   unless status.exitstatus == expected_status
     abort "#{name}: expected exit #{expected_status}, got #{status.exitstatus}\n#{output}"
   end
@@ -46,6 +46,17 @@ def expect_cli_result(root, name, expected_status, expected_diagnostic = nil)
 end
 
 Dir.mktmpdir('undokit-maintenance-fixtures-') do |temporary_root|
+  prose = File.join(temporary_root, 'prose')
+  FileUtils.mkdir_p(prose)
+  guide = File.join(prose, 'README.md')
+  notice = "<!--\nSPDX-FileCopyrightText: 2026 the Folio Project\nSPDX-License-Identifier: MIT\n-->\n"
+  File.write(guide, notice + "# Guide\n")
+  expect_cli_result(prose, 'prose without a Swift checkout', 0, 'Prose checks passed', '--prose')
+  File.write(guide, "# Guide\n")
+  expect_cli_result(prose, 'missing project notice', 1, 'README.md', '--prose')
+  File.write(guide, notice + "[Broken](missing.md)\n")
+  expect_cli_result(prose, 'broken prose link', 1, 'missing.md', '--prose')
+
   clean = prepare_fixture(temporary_root, 'clean')
   File.write(File.join(clean, 'docs/README.md'), <<~MARKDOWN)
     [inline](target.md)

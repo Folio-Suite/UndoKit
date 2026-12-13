@@ -64,18 +64,30 @@ class ReleasePreparation
   def resume
     raise Blocked, 'resume takes only --state' unless @options.keys == [:state]
 
-    @root = state_path!
-    with_state_lock do
-      @state = UndoKitCandidate.json(File.join(@root, 'state.json'))
-      raise Blocked, 'unsupported preparation state' unless @state.fetch('schemaVersion') == 1
-
-      @options = @state.fetch('options').transform_keys(&:to_sym)
-      raise Blocked, 'resume requires the original preparation directory' unless @options[:state] == @root
-
-      execute
-    end
+    with_retained_state { execute }
   rescue StandardError => error
     report([error.message])
+  end
+
+  # Review the retained signed output without reassembling it, requesting
+  # signing access or starting CI. Hold the same lock through the decision.
+  def with_publication_snapshot
+    with_retained_state do
+      checkout!
+      record = @state.fetch('candidate')
+      root = verify_retained_tree!(record)
+      raise Blocked, 'finish candidate preparation before review' unless @state['verificationLog'] && @state['preflight']
+
+      @options[:publisher_approval] = File.join(root, 'inputs', 'publisher-approval.json')
+      Dir.mktmpdir('verify-approval-') do |directory|
+        run_logged!('Candidate verification', directory, File.join(__dir__, 'candidate.rb'), 'verify', '--candidate', root)
+      end
+      check_preflight!(check_identity: false)
+      raise Blocked, 'full candidate CI is required' unless @ci_passed
+
+      latest = @remote.fetch('releases').find { |item| item.fetch('isLatest') }.fetch('tagName')
+      yield record, @remote.fetch('ci'), @state.fetch('preflight'), latest
+    end
   end
 
   def self.run(argv)
@@ -105,6 +117,19 @@ class ReleasePreparation
   end
 
   private
+
+  def with_retained_state
+    @root = state_path!
+    with_state_lock do
+      @state = UndoKitCandidate.json(File.join(@root, 'state.json'))
+      raise Blocked, 'unsupported preparation state' unless @state.fetch('schemaVersion') == 1
+
+      @options = @state.fetch('options').transform_keys(&:to_sym)
+      raise Blocked, 'use the original preparation directory' unless @options[:state] == @root
+
+      yield
+    end
+  end
 
   def state_path!
     raise Blocked, 'supply --state with a directory outside the source checkout' unless @options[:state]

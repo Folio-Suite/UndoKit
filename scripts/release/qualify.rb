@@ -71,7 +71,7 @@ class ReleaseQualification
     Dir.mkdir(@private, 0o700)
     local_results = run_checks(requested.uniq)
     audit = forward_port_audit
-    profile = recovery_patch?(audit) ? 'recovery-patch' : @options.fetch(:profile)
+    profile = QualificationPolicy.required_profile(audit, @candidate.fetch('branch'), @options.fetch(:profile))
     checks = QualificationEvidence.new(candidate: @candidate, checks: QualificationPolicy.checks(profile),
                                        targets: targets, private_directory: @private, reviewed_waiver: @options[:reviewed_waiver])
                                   .collect(@options[:evidence], local_results)
@@ -85,7 +85,7 @@ class ReleaseQualification
       'profile' => profile,
       'currentRuntimes' => targets,
       'readyForApproval' => audit['status'] == 'pass' && checks.all? { |check| !check['required'] || check['status'] == 'passed' },
-      'forwardPorts' => sanitized_audit(audit),
+      'forwardPorts' => QualificationPolicy.sanitized_audit(audit),
       'checks' => checks
     }
     report_path = File.join(output, 'qualification.json')
@@ -137,29 +137,6 @@ class ReleaseQualification
                                 reviews: @options.fetch(:reviews)).check
     UndoKitCandidate.write_json(File.join(@private, 'forward-port-audit.json'), audit)
     audit
-  end
-
-  def recovery_patch?(audit)
-    audit.fetch('fixes').any? do |fix|
-      source = fix.fetch('source')
-      source['issue'] == 127 && source['publishedIn'].nil? && source['branch'] == @candidate['branch']
-    end
-  end
-
-  def sanitized_audit(audit)
-    destinations = audit.fetch('fixes').flat_map do |fix|
-      source_issue = fix.fetch('source').fetch('issue')
-      fix.fetch('destinations').map do |destination|
-        entry = destination.slice('requiredBy', 'branch', 'status')
-        if source_issue.is_a?(Integer)
-          entry['sourceIssue'] = source_issue
-          entry['issue'] = destination['issue'] if destination['issue'].is_a?(Integer)
-        end
-        entry['evidenceKind'] = destination.dig('evidence', 'kind') if %w[satisfied inapplicable].include?(destination['status'])
-        entry
-      end
-    end
-    {'status' => audit.fetch('status'), 'historyErrorCount' => audit.fetch('historyErrors').size, 'destinations' => destinations}
   end
 
   def candidate_identity!

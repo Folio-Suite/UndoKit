@@ -51,6 +51,41 @@ class QualificationEvidence
     @checks.values
   end
 
+  # A frozen public report omits private receipts, but must still describe
+  # the method, environment and scope of every asserted result.
+  def self.verify_report!(report)
+    targets = report.fetch('currentRuntimes')
+    {'macOS' => 14, 'iOS' => 17, 'iPadOS' => 17}.each do |platform, floor|
+      version = targets.fetch(platform)
+      raise Invalid, 'invalid current runtime' unless ENVIRONMENT_FIELDS['osVersion'] === version && version.to_i > floor
+    end
+    rules = QualificationPolicy.checks(report.fetch('profile')).to_h { |rule| [rule.fetch('check'), rule] }
+    report.fetch('checks').each do |check|
+      name = check.fetch('check')
+      rule = rules.fetch(name)
+      if rule['classification'] == 'policy'
+        raise Invalid, 'invalid policy limitation' unless rule == check
+        next
+      end
+      if check['status'] == 'waived'
+        unless name == 'physical-behavior' && PHYSICAL_LIMITATIONS.value?(check['limitation']) &&
+               AUTHORITY === check['authority'] && check['required'] == false
+          raise Invalid, 'invalid waiver scope or authority'
+        end
+        next
+      end
+      fields = %w[classification kind route configuration required]
+      raise Invalid, 'qualification method differs from policy' unless check.slice(*fields) == rule.slice(*fields)
+      next unless rule['required'] || check['status'] == 'advisory'
+
+      environment = metadata(check['environment'], ENVIRONMENT_FIELDS)
+      unless environment && applicable_runtime?(name, environment, targets) &&
+             check['toolchain'] == report.dig('candidate', 'toolchain')
+        raise Invalid, 'missing or inconsistent runtime evidence'
+      end
+    end
+  end
+
   private
 
   def read_packet(path)
@@ -81,8 +116,8 @@ class QualificationEvidence
     allowed = check.fetch('kind') == 'advisory' ? %w[advisory missing failed] : %w[passed missing failed]
     return failed(check, 'invalid-result') unless allowed.include?(status)
 
-    toolchain = metadata(receipt['toolchain'], TOOLCHAIN_FIELDS)
-    environment = metadata(receipt['environment'], ENVIRONMENT_FIELDS)
+    toolchain = self.class.metadata(receipt['toolchain'], TOOLCHAIN_FIELDS)
+    environment = self.class.metadata(receipt['environment'], ENVIRONMENT_FIELDS)
     check = check.merge('toolchain' => toolchain, 'environment' => environment).compact
     return check.merge('status' => status) if status == 'missing' || status == 'failed'
     unless receipt.values_at('kind', 'route', 'configuration') == check.values_at('kind', 'route', 'configuration')
@@ -91,7 +126,7 @@ class QualificationEvidence
 
     return failed(check, 'missing-or-invalid-toolchain-and-environment') unless toolchain && environment
     return failed(check, 'toolchain-differs-from-candidate') unless toolchain == @candidate.fetch('toolchain')
-    return failed(check, 'wrong-runtime') unless applicable_runtime?(check.fetch('check'), environment)
+    return failed(check, 'wrong-runtime') unless self.class.applicable_runtime?(check.fetch('check'), environment, @targets)
 
     if check.fetch('classification') == 'manual'
       artifact = artifact_path(receipt['artifact'])
@@ -110,7 +145,7 @@ class QualificationEvidence
     check.merge('status' => status)
   end
 
-  def metadata(raw, schema)
+  def self.metadata(raw, schema)
     return unless raw.is_a?(Hash)
 
     selected = raw.slice(*schema.keys)
@@ -123,7 +158,7 @@ class QualificationEvidence
     raw.slice(*ADVISORY_FIELDS).select { |_, value| value.is_a?(Numeric) && value.finite? && value >= 0 }
   end
 
-  def applicable_runtime?(name, environment)
+  def self.applicable_runtime?(name, environment, targets)
     platform, execution = environment.values_at('platform', 'execution')
     requirements = EXECUTION_REQUIREMENTS[name]
     return requirements[0].include?(platform) && requirements[1].include?(execution) if requirements
@@ -137,7 +172,7 @@ class QualificationEvidence
     return false unless (platform == 'macOS' ? %w[host hardware vm] : %w[hardware simulator]).include?(execution)
     return version.split('.').first.to_i == floor if floor
 
-    version == @targets[platform]
+    version == targets[platform]
   end
 
   def artifact_path(reference)

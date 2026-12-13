@@ -59,6 +59,30 @@ module QualificationPolicy
 
   module_function
 
+  def required_profile(audit, branch, requested)
+    recovery = audit.fetch('fixes').any? do |fix|
+      source = fix.fetch('source')
+      source['issue'] == 127 && source['publishedIn'].nil? && source['branch'] == branch
+    end
+    recovery ? 'recovery-patch' : requested
+  end
+
+  def sanitized_audit(audit)
+    destinations = audit.fetch('fixes').flat_map do |fix|
+      source_issue = fix.fetch('source').fetch('issue')
+      fix.fetch('destinations').map do |destination|
+        entry = destination.slice('requiredBy', 'branch', 'status')
+        if source_issue.is_a?(Integer)
+          entry['sourceIssue'] = source_issue
+          entry['issue'] = destination['issue'] if destination['issue'].is_a?(Integer)
+        end
+        entry['evidenceKind'] = destination.dig('evidence', 'kind') if %w[satisfied inapplicable].include?(destination['status'])
+        entry
+      end
+    end
+    {'status' => audit.fetch('status'), 'historyErrorCount' => audit.fetch('historyErrors').size, 'destinations' => destinations}
+  end
+
   def toolchain(xcode, swift)
     UndoKitCandidate.toolchain!(xcode, swift)
     {'xcodeVersion' => xcode[/^Xcode ([\d.]+)$/, 1], 'xcodeBuild' => xcode[/^Build version (\w+)$/, 1],

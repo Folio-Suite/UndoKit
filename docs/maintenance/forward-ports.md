@@ -23,7 +23,7 @@ For example, `.github/maintenance/1.0/127.json` can reuse
     {
       "required_by": "1.1.0",
       "issue": 130,
-      "regression": "Refuse ordinary edits after Discard of an unsupported Draft Journal. Verify unchanged host state and receipts."
+      "regression": "Refuse ordinary edits after discardDraft() or reconcile() with an unsupported Draft Journal. Verify unchanged host state and receipts."
     }
   ]
 }
@@ -61,7 +61,8 @@ Authenticate the GitHub CLI with read access to issues.
 Only manual candidate runs use `--candidate` on an already merged tip.
 They check its recorded destinations and links without adding deadlines
 from later branch cuts. PRs and pushes require every current destination.
-Check the complete history and later obligations during release preparation.
+Use the [candidate audit](forward-port-audit.md) to check the complete
+history and later obligations during qualification and again at publication.
 
 ```sh
 ruby scripts/maintenance/forward-ports.rb --root "$CANDIDATE" \

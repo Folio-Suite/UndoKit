@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "labels": [
+    {"color":"D4C5F9","description":"Maintainer evaluation needed","name":"needs-triage"},
+    {"color":"D876E3","description":"Waiting on reporter for more information","name":"needs-info"},
+    {"color":"0E8A16","description":"Fully specified and ready for agent implementation","name":"ready-for-agent"},
+    {"color":"FBCA04","description":"Requires human implementation","name":"ready-for-human"},
+    {"color":"ffffff","description":"Will not be actioned","name":"wontfix"},
+    {"color":"d73a4a","description":"Something isn't working","name":"bug"},
+    {"color":"a2eeef","description":"New feature or request","name":"enhancement"},
+    {"color":"0075ca","description":"Product or contributor documentation","name":"documentation"},
+    {"color":"276B80","description":"Maintain compatibility, reliability or release operations","name":"maintenance"},
+    {"color":"1D76DB","description":"Build, test, release or repository infrastructure","name":"infrastructure"},
+    {"color":"5319E7","description":"Carry a fix forward to a newer release line","name":"forward-port"},
+    {"color":"5319E7","description":"Apply an approved fix to an older release line","name":"backport"},
+    {"color":"D93F0B","description":"Resolve before publishing the scheduled release","name":"release-blocker"},
+    {"color":"B60205","description":"Interrupt planned work for immediate risks to people or data","name":"priority:critical"},
+    {"color":"D93F0B","description":"Address promptly in the next suitable release or work cycle","name":"priority:high"},
+    {"color":"C5DEF5","description":"Schedule in the ordinary work cycle","name":"priority:normal"},
+    {"color":"C5DEF5","description":"Schedule behind higher-impact work","name":"priority:low"}
+  ]
+}

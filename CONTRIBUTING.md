@@ -16,12 +16,18 @@ reports and feature proposals. Discuss substantial behavior or architecture
 changes before implementation. Use fictional examples and remove private
 or sensitive data from screenshots and logs.
 
+You can file a report without choosing a priority or release. Maintainers
+use the [triage and scheduling guide](docs/agents/triage-labels.md) to
+classify the work and assign a milestone once a release is planned.
+
 Report suspected security vulnerabilities privately through the process in
 [SECURITY.md](SECURITY.md). Follow the [Code of Conduct](CODE_OF_CONDUCT.md)
 in all project spaces.
 
 For pull requests, explain the user need, summarize the change, link related
 issues, and list the checks performed and any remaining validation limits.
+For a production fix, link its [maintenance record](docs/maintenance/forward-ports.md)
+and identify the regression each affected release must cover.
 
 ## AI-assisted development
 

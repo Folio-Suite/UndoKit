@@ -181,10 +181,12 @@ jobs:
       - name: Check maintenance policy and CI decisions
         run: |
           ruby scripts/maintenance/release-lines_test.rb
+          ruby scripts/maintenance/intake_test.rb
           ruby scripts/maintenance/ci-changes-fixtures.rb
           ruby scripts/maintenance/ci-gate_test.rb
           ruby scripts/maintenance/ci-workflow_test.rb
           ruby scripts/maintenance/forward-ports_test.rb
+          ruby scripts/release/forward-port-audit_test.rb
           ruby scripts/consumer/check-patch-test.rb
           ruby scripts/test-native-ios-fixtures.rb
       - name: Verify simulator scale runner with controlled tools

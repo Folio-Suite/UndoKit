@@ -147,7 +147,7 @@ class NativeIOSTest < Minitest::Test
 
   def test_rejects_an_absent_persistence_bundle
     fixture = passing_fixture
-    fixture.fetch('tree').fetch('testNodes').first.fetch('children').pop
+    bundles(fixture).delete(persistence_bundle(fixture))
     assert_rejected(fixture, /No XCTest bundle named UndoKitPersistenceTests/)
   end
 
@@ -191,7 +191,8 @@ class NativeIOSTest < Minitest::Test
 
   def test_rejects_framework_results_without_uikit_binding_coverage
     fixture = passing_fixture
-    suite = fixture.fetch('tree').fetch('testNodes').first.fetch('children').first.fetch('children').first
+    framework = bundles(fixture).find { |node| node['name'] == 'UndoKitTests' }
+    suite = framework.fetch('children').find { |node| node['name'] == 'HistoryUIKitBindingTests' }
     suite['name'] = 'HistoryBindingTests'
     assert_rejected(fixture, /No passing tests in HistoryUIKitBindingTests/)
   end
@@ -211,8 +212,12 @@ class NativeIOSTest < Minitest::Test
                   %w[xcrun simctl delete 72CD73C9-9EBB-4FEA-BB5A-B011689CB7E6]], calls.last(2)
   end
 
+  def bundles(fixture)
+    fixture.fetch('tree').fetch('testNodes').first.fetch('children')
+  end
+
   def persistence_bundle(fixture)
-    fixture.fetch('tree').fetch('testNodes').first.fetch('children').last
+    bundles(fixture).find { |node| node['name'] == 'UndoKitPersistenceTests' }
   end
 
   def passing_fixture

@@ -24,14 +24,11 @@ def commit(root, message)
 end
 
 def result(root, event, base, head)
-  output, status = Open3.capture2e(RbConfig.ruby, CLASSIFIER, '--root', root, '--event', event,
-                                  '--base', base, '--head', head)
-  abort "classifier failed (#{status.exitstatus}): #{output}" unless status.success?
-  JSON.parse(output)
+  result_with_args(root, '--event', event, '--base', base, '--head', head)
 end
 
-def result_with_args(root, *arguments)
-  output, status = Open3.capture2e(RbConfig.ruby, CLASSIFIER, '--root', root, *arguments)
+def result_with_args(root, *arguments, environment: {})
+  output, status = Open3.capture2e(environment, RbConfig.ruby, CLASSIFIER, '--root', root, *arguments)
   abort "classifier failed (#{status.exitstatus}): #{output}" unless status.success?
   JSON.parse(output)
 end
@@ -45,10 +42,7 @@ def result_with_failing_git_show(root, base, head, temporary_root)
   File.write(wrapper, "#!/bin/sh\nif [ \"$3\" = show ]; then exit 1; fi\nexec #{git_path.strip} \"$@\"\n")
   FileUtils.chmod(0o755, wrapper)
   environment = { 'PATH' => [wrapper_directory, ENV.fetch('PATH')].join(File::PATH_SEPARATOR) }
-  output, command_status = Open3.capture2e(environment, RbConfig.ruby, CLASSIFIER, '--root', root,
-                                           '--event', 'pull_request', '--base', base, '--head', head)
-  abort "classifier failed (#{command_status.exitstatus}): #{output}" unless command_status.success?
-  JSON.parse(output)
+  result_with_args(root, '--event', 'pull_request', '--base', base, '--head', head, environment: environment)
 end
 
 def expect(name, actual, mode, checks, rule, paths = nil)
@@ -130,6 +124,13 @@ Dir.mktmpdir('undokit-ci-changes-') do |temporary_root|
          'focused', %w[prose docc], 'docc-documentation')
 
   examples_start = docc_head
+  %w[UndoKit/UndoKit.docc/Code.swift UndoKit/UndoKit.docc/config.yml docs/Guide.MD].each do |path|
+    File.write(File.join(root, path), 'unexpected')
+    changed = commit(root, path)
+    expect(path, result(root, 'pull_request', examples_start, changed),
+           'full', ['full'], 'mixed-or-uncertain')
+    examples_start = changed
+  end
   File.write(File.join(root, 'docs/getting-started.md'), "```swift\nlet x = 1\n```\n")
   examples_head = commit(root, 'executable guide example')
   expect('executable guide example', result(root, 'pull_request', examples_start, examples_head),
@@ -138,11 +139,9 @@ Dir.mktmpdir('undokit-ci-changes-') do |temporary_root|
          result_with_failing_git_show(root, examples_start, examples_head, temporary_root),
          'full', ['full'], 'untrusted-range')
 
-  output, status = Open3.capture2e(RbConfig.ruby, CLASSIFIER, '--root', root, '--event', 'pull_request',
-                                  '--base', examples_start, '--head', examples_head, '--release-candidate')
-  abort "release candidate classifier failed: #{output}" unless status.success? &&
-    JSON.parse(output).dig('mode') == 'full' && JSON.parse(output).dig('rule') == 'release-candidate'
-  puts 'PASS release candidate: release-candidate selected full'
+  candidate = result_with_args(root, '--event', 'pull_request', '--base', examples_start,
+                               '--head', examples_head, '--release-candidate')
+  expect('release candidate', candidate, 'full', ['full'], 'release-candidate')
 
   new_branch = result(root, 'push', '0' * 40, examples_head)
   expect('new branch', new_branch, 'full', ['full'], 'untrusted-range')

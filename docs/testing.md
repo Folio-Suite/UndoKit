@@ -44,8 +44,7 @@ xcodebuild test -project UndoKit.xcodeproj -scheme UndoKit -destination 'platfor
 ```
 
 Run both native XCTest bundles on the iOS runtime matched to the pinned
-Xcode SDK with the same command CI uses. Give the command a new evidence
-directory.
+Xcode SDK locally. Give the command a new evidence directory.
 
 ```sh
 ruby scripts/test-native-ios.rb --output /tmp/undokit-native-ios-$(date +%Y%m%d-%H%M%S)
@@ -81,8 +80,8 @@ The destinations and configurations exercise different paths.
   AppKit tests also require a Mac. The iOS logic tests run UIKit delegates,
   marked text and SwiftUI action routing offscreen. Run the installed examples
   separately for first-responder routing and window lifecycle.
-- Full CI runs the package in both configurations, checks both native bundles on
-  macOS and iOS in Debug, and runs the headless Durable Notes cases. For the two window
+- CI runs the package in both configurations, checks both native bundles on
+  macOS in Debug and runs the headless Durable Notes cases. For the two window
   binding suites run the complete sample tests in an interactive Mac session.
   The installed AppKit checks send commands through the key window. Leave
   keyboard focus with the fixture while it runs.

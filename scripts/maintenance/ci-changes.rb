@@ -144,8 +144,9 @@ if release_inputs
 end
 
 docc = paths.any? { |path| path.start_with?('UndoKit/UndoKit.docc/') }
-markdown_paths = paths.select { |path| path.match?(/\.md\z/i) }
-non_markdown = paths - markdown_paths - paths.select { |path| path.start_with?('UndoKit/UndoKit.docc/') }
+markdown_paths = paths.select { |path| path.end_with?('.md') }
+docc_images = paths.select { |path| path.start_with?('UndoKit/UndoKit.docc/Resources/') && path.end_with?('.svg') }
+non_markdown = paths - markdown_paths - docc_images
 known_markdown = markdown_paths.all? do |path|
   %w[README.md CONTEXT.md].include?(path) || path.start_with?('docs/', 'UndoKit/UndoKit.docc/')
 end

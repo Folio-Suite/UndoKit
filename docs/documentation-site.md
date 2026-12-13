@@ -83,17 +83,15 @@ Inspect the rendered examples and symbol links for the version being shipped.
 Use the original staged bytes throughout qualification. If guidance changes,
 create a new candidate. Keep published snapshots tied to their original API.
 
-## Publish a permanent release asset
+## Freeze the five release assets
 
-The staged candidate remains the original, reviewed DocC output. After the matching
-release and its `UndoKit-<version>-manifest.json` asset are published, manually run
-the `publish-asset` operation with the successful staging run ID and version. The
-workflow downloads that candidate and the retained release manifest, validates the
-full manifest binding and recomputes archive, site, and producer hashes, then uploads
-`UndoKit-<version>-documentation.tar.gz` to the same release. The tar root contains
-only `archive/`, `site/`, `producer.json`, and `manifest.json`; empty directories are
-preserved. Existing release assets are never replaced. A duplicate upload fails and
-requires investigation rather than clobbering a retained asset.
+The workflow only stages documentation for review. It cannot publish a
+release asset or deploy the site. Preserve the transport before it expires.
+Use [reviewed tooling from main](https://github.com/Folio-Suite/UndoKit/blob/main/docs/documentation-site.md#freeze-the-five-release-assets)
+to package the original DocC archive with the other four assets before
+approval. Verify the draft against the retained inventory before publication.
+The [candidate dispatch](testing.md#full-candidate-check) independently
+checks the exact maintenance commit.
 
 The website maintainer imports the verified asset and checks the versioned
 guide and Latest route. Follow [publication and recovery](release-preparation.md#publish-the-approved-candidate)

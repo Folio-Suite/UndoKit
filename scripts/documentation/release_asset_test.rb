@@ -6,10 +6,26 @@ require 'open3'
 require 'tmpdir'
 require 'json'
 require 'digest'
+require 'yaml'
 require_relative 'site'
 
 class DocumentationReleaseAssetTest < Minitest::Test
   COMMAND = File.expand_path('release-asset.rb', __dir__)
+
+  def test_workflow_stages_the_transport_without_release_or_pages_writes
+    workflow = YAML.load_file(File.expand_path('../../.github/workflows/documentation.yml', __dir__))
+    dispatch = (workflow['on'] || workflow[true]).fetch('workflow_dispatch')
+    assert_equal %w[stage stage-correction], dispatch.dig('inputs', 'operation', 'options')
+    assert_equal %w[release development], dispatch.dig('inputs', 'channel', 'options')
+    jobs = workflow.fetch('jobs')
+    ([workflow] + jobs.values).each do |scope|
+      assert_empty scope.fetch('permissions', {}).values - ['read']
+    end
+    transport = jobs.fetch('stage').fetch('steps').find { |step| step['uses'].to_s.start_with?('actions/upload-artifact@') }
+    assert_equal 'undokit-docs-candidate', transport.dig('with', 'name')
+    assert_match %r{/undokit-docs-candidate\.tar\z}, transport.dig('with', 'path')
+    refute_match(/gh release upload|publish-correction-provenance|actions\/deploy-pages/, jobs.to_s)
+  end
 
   def fixture(root)
     artifact = File.join(root, 'candidate')

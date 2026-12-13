@@ -22,6 +22,15 @@ See `docs/agents/triage-labels.md`.
 UndoKit uses a single-context layout.
 Before exploring or changing code, read `docs/agents/domain.md`.
 
+## CI and review evidence
+
+Follow the [CI decision](docs/testing.md#ci-decisions) for the target branch.
+Record local commands, results, gaps and the tested revision in the PR.
+Refresh the evidence on changes. For maintenance work include production
+records and both patch consumer configurations when applicable. Reserve
+candidate dispatch for release engineering. A passing PR check never
+qualifies a release.
+
 ## Licensing
 
 When adding or changing project-owned files, follow the copyright

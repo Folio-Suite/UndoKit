@@ -83,17 +83,56 @@ Inspect the rendered examples and symbol links for the version being shipped.
 Use the original staged bytes throughout qualification. If guidance changes,
 create a new candidate. Keep published snapshots tied to their original API.
 
-## Publish a permanent release asset
+## Freeze the five release assets
 
-The staged candidate remains the original, reviewed DocC output. After the matching
-release and its `UndoKit-<version>-manifest.json` asset are published, manually run
-the `publish-asset` operation with the successful staging run ID and version. The
-workflow downloads that candidate and the retained release manifest, validates the
-full manifest binding and recomputes archive, site, and producer hashes, then uploads
-`UndoKit-<version>-documentation.tar.gz` to the same release. The tar root contains
-only `archive/`, `site/`, `producer.json`, and `manifest.json`; empty directories are
-preserved. Existing release assets are never replaced. A duplicate upload fails and
-requires investigation rather than clobbering a retained asset.
+Use the release tooling from reviewed `main`. Set `CANDIDATE` and
+`MANIFEST_SHA256` from [candidate preparation](maintenance/candidate-preparation.md).
+Use the sanitized `qualification.json` and its digest from the independent
+[qualification summary](maintenance/qualification.md#review-the-result).
+Choose a new `PACKAGE` directory outside the retained candidate.
+
+```sh
+ruby scripts/release/assets.rb freeze \
+  --candidate "$CANDIDATE" --manifest-sha256 "$MANIFEST_SHA256" \
+  --qualification "$QUALIFICATION" --qualification-sha256 "$QUALIFICATION_SHA256" \
+  --output "$PACKAGE"
+```
+
+The command verifies the signed candidate and uses its retained
+`inputs/documentation/` and original `manifest.json`. It needs no public
+release or Actions download. The Actions transport can expire after 90 days.
+Keep the local inputs and completed package in durable storage.
+
+Review the names and hashes in `inventory.json`. Record its SHA-256 separately
+with the approval evidence. Only the following five files in `assets/` belong
+in the GitHub draft.
+
+| File | Contents |
+| --- | --- |
+| `UndoKit-<version>-build<build>.xcframework.zip` | Original signed framework ZIP |
+| `SHA256SUMS` | Original ZIP checksum sidecar |
+| `UndoKit-<version>-manifest.json` | Original candidate manifest, byte for byte |
+| `UndoKit-<version>-qualification.json` | Sanitized qualification report |
+| `UndoKit-<version>-documentation.tar.gz` | Verified staged DocC artifact |
+
+The documentation archive preserves `archive/`, `site/`, `producer.json` and
+`manifest.json` at its root, including empty directories. Its compressed
+bytes have their own digest. Freezing grants no approval to publish.
+
+## Verify a retained package
+
+Before uploading or resuming a draft, use the independently retained inventory
+digest. Verification reads the frozen files without recreating them.
+
+```sh
+ruby scripts/release/assets.rb verify --package "$PACKAGE" \
+  --inventory-sha256 "$INVENTORY_SHA256"
+```
+
+If verification fails, stop. Restore the exact bytes from a retained copy and
+check them again. A fresh archive can have different compressed bytes even
+when its contents match. A replacement package needs a fresh review and
+explicit approval.
 
 The website maintainer imports the verified asset and checks the versioned
 guide and Latest route. Follow [publication and recovery](release-preparation.md#publish-the-approved-candidate)

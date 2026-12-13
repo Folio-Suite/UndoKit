@@ -172,7 +172,7 @@ Prepare these inputs outside the source checkout:
 
 Stage documentation with the `Versioned documentation` Actions workflow
 (`documentation.yml`), operation `stage`, the selected full `source_commit`,
-version `1.0.0` and channel `release`. Download its retained output without
+the candidate version and channel `release`. Download its retained output without
 rebuilding it:
 
 ```sh
@@ -346,8 +346,14 @@ Record which existing fixtures cover the candidate or prepare a reviewed
 fixture change for new behavior. Keep qualification and approval records
 alongside the immutable candidate manifest.
 
-Obtain explicit maintainer approval binding the source, candidate ID, ZIP and
-manifest hashes and matching documentation to the qualification record. Stop if
+Before seeking approval, [freeze the five release assets](documentation-site.md#freeze-the-five-release-assets)
+from the verified local candidate and the sanitized qualification report.
+Retain the inventory digest separately. Review the five filenames and SHA-256
+digests, including the compressed DocC archive. Keep the original candidate,
+the inventory and the frozen files together for recovery.
+
+Obtain explicit maintainer approval binding the source, candidate ID and
+exact inventory to the qualification record. Stop if
 verification fails or a mandatory result remains open. Preserve evidence and
 resolve the failure before returning for approval. Any changed source, artifact
 or documentation input needs a new candidate, affected checks and fresh approval.
@@ -360,24 +366,16 @@ evidence. Stop if a source is missing, a late fix changes the approved
 obligations or the evidence no longer matches. Repeat qualification and
 obtain fresh approval for a changed candidate or obligation set.
 
-1. Refresh the published identity inventory and reverify the approved candidate
-   and hashes. For 1.0, record publication in [R2](https://github.com/Folio-Suite/UndoKit/issues/93).
-   Create the annotated tag at the approved commit and publish the matching
-   GitHub release as a stable release (clear the prerelease designation). Keep
-   the maintainer's signed-commit practice.
-2. Publish the tagged source and examples, exact signed ZIP, `SHA256SUMS`,
-   qualification record and reviewed notes. Publish the original `manifest.json`
-   bytes under `UndoKit-<version>-manifest.json`. The published tag, version,
-   build and artifact bytes are immutable.
-3. Run `Versioned documentation` (`documentation.yml`) with `operation` set to
-   `publish-asset`, the version and the approved staging `candidate_run_id`.
-   It downloads the matching manifest and validates the original DocC artifact
-   before uploading `UndoKit-<version>-documentation.tar.gz`. This operation
-   needs the original Actions transport, which expires after 90 days. If it
-   has expired, use the [release asset packager](../scripts/documentation/release-asset.rb)
-   with the retained artifact and publicly downloaded manifest and upload the
-   verified archive under the same name as part of the approved publication.
-   See [permanent DocC assets](documentation-site.md#publish-a-permanent-release-asset).
+1. Refresh the published identity inventory and reverify the approved candidate.
+   [Check the frozen files](documentation-site.md#verify-a-retained-package)
+   against the inventory digest recorded at approval.
+2. Prepare the GitHub draft with the reviewed notes and exactly the five files
+   in `assets/`. Compare the names and downloaded SHA-256 digests with the
+   approved inventory while the release is still a draft. Stop on any mismatch.
+3. Verify the signed annotated tag at the approved commit and the intended
+   Latest designation before publishing the complete draft. Preserve the
+   published tag and all five assets. The [1.0.0 publication](https://github.com/Folio-Suite/UndoKit/issues/93)
+   is a historical example of the asset names.
 4. Hand the producer archive and release manifest digests to the
    [Folio Suite website maintainer](https://github.com/Folio-Suite/www-folio/blob/main/docs/documentation.md).
    In `www-folio`, run **Package documentation release** with the version and
@@ -406,9 +404,9 @@ failures are resolved.
 
 If a publication step fails, stop subsequent steps and record the error, run ID
 and what is already public. Keep the previous verified documentation and latest
-entry in place. A missing asset or interrupted deployment can be retried with
-the same approved inputs after checking the public tag and any assets already
-present. Treat a duplicate upload as a cue to verify the existing bytes. Escalate
+entry in place. For an incomplete draft, verify existing assets and resume
+with the same approved bytes. A website retry uses the published archive and
+manifest. Never rebuild DocC or append a missing asset to a public release. Escalate
 any public identity mismatch or defective release to the maintainer. With maintainer
 approval, publish a withdrawal notice in the affected GitHub release notes
 or a pinned advisory if the notes are locked. Identify the affected version,
@@ -427,7 +425,9 @@ paths using controlled filesystem/Git fixtures. Synthetic external `security`,
 `codesign`, `plutil` and `xcrun` executables isolate signing and platform inspection.
 Run `ruby scripts/documentation/release_asset_test.rb` and
 `ruby scripts/documentation/tests/site_test.rb` for documentation hashing,
-binding, packaging and site checks.
+binding, packaging and site checks. Run `ruby scripts/release/assets_test.rb`
+for the five-file package, qualification binding and offline retries. These
+fixtures use synthetic signatures and qualification outcomes.
 
 On 2026-12-11, the producer check passed on Xcode 27.2 (27B52) and Apple Swift
 6.4.2. The candidate, documentation asset and site tooling suites passed 15, 2

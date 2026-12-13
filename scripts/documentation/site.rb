@@ -363,7 +363,7 @@ module UndoKitDocumentation
     end
   end
 
-  def verify_release(manifest, provenance_path, options = {})
+  def validate_release_identity!(manifest, provenance_path, options = {})
     fail!('only release documentation can be published') unless manifest.fetch('channel') == 'release'
     fail!('release documentation must come from a clean source checkout') if manifest.fetch('sourceDirty')
     version = manifest.fetch('version')
@@ -375,6 +375,11 @@ module UndoKitDocumentation
     fail!('release Swift identity is not qualified') unless toolchain.fetch('swift').match?(/\A(?:swift-driver version: [\d.]+ )?Apple Swift version 6\.4\.2 \(swiftlang-6\.4\.2\.1\.9 clang-2100\.4\.1\.1\)$/)
     fail!('release clang identity is missing') unless toolchain.fetch('clang').start_with?('Apple clang version 21.0.0 (clang-2100.4.1.1)')
     approved_documentation!(manifest, provenance_path, options)
+  end
+
+  def verify_release(manifest, provenance_path, options = {})
+    validate_release_identity!(manifest, provenance_path, options)
+    version = manifest.fetch('version')
     release_json, release_status = Open3.capture2('gh', 'release', 'view', version, '--repo', 'Folio-Suite/UndoKit', '--json', 'tagName,isDraft,isPrerelease')
     fail!("GitHub release #{version} is unavailable") unless release_status.success?
     release = JSON.parse(release_json)
@@ -460,6 +465,7 @@ module UndoKitDocumentation
     producer_path = File.join(artifact, manifest.fetch('producerPath'))
     fail!('producer provenance checksum does not match manifest') unless Digest::SHA256.file(producer_path).hexdigest == manifest['producerSHA256']
     producer = JSON.parse(File.read(producer_path))
+    fail!('unsupported producer provenance schema') unless producer['schemaVersion'] == 1
     fail!('producer provenance does not match manifest identity') unless producer.fetch('sourceCommit') == manifest.fetch('documentationSourceCommit', manifest.fetch('sourceCommit')) && producer.fetch('sourceDirty') == manifest.fetch('sourceDirty') && producer.fetch('toolchain') == manifest.fetch('toolchain') && producer.fetch('command') == manifest.fetch('producerCommand')
     fail!('producer provenance does not match archive identity') unless producer.fetch('archiveTreeSHA256') == manifest.fetch('archiveTreeSHA256')
     fail!('archive checksum does not match manifest') unless tree_hash(archive) == manifest['archiveTreeSHA256']

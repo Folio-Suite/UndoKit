@@ -7,40 +7,32 @@ SPDX-License-Identifier: MIT
 
 ## Original release fixtures
 
-The private October qualification record for [0.2.0 build 2](https://github.com/Folio-Suite/UndoKit/releases/tag/0.2.0)
-hashes `BaselineFixtures.json`. That seal names four installed consumers. The
-maintainer selected those histories for [#76](https://github.com/Folio-Suite/UndoKit/issues/76).
-The [development counter](../../docs/history-compatibility.md#reproducible-development-baseline)
-and the resource and Checkpoint cases below remain separate. No original
-counter export was identified by the release seal.
+The [four installed histories](../../UndoKitTests/Fixtures/baseline-0.2.0/)
+came from the synthetic consumer used to qualify
+[0.2.0 build 2](https://github.com/Folio-Suite/UndoKit/releases/tag/0.2.0).
+Each LZFSE archive is a binary property list mapping five filenames to
+their original bytes. It includes `History.sqlite`, its `-wal`, `-shm`
+and `.owner` siblings (including empty files), and `HostState.json`.
+The [public manifest](../../UndoKitTests/Fixtures/baseline-0.2.0/baseline-provenance.json)
+identifies the release and gives SHA-256 hashes for each archive and file.
+At import, all 24 original files matched the release seal. The 20 files
+needed for replay were checked byte for byte. The four installation reports
+and original path-bearing records are excluded. The public qualification
+summary identifies the build. It does not independently attest to these
+fixture hashes.
 
-Run on macOS with Xcode selected, the tagged Git commit available and the
-published XCFramework ZIP downloaded. The release maintainer supplies a
-trusted evidence directory outside Git. Keep the original qualification
-record and seal together. Arrange copies from the four installations in seal
-order as shown here. Preserve each directory's six files including empty ones.
-
-```text
-evidence/
-  Qualification.json
-  BaselineFixtures.json
-  mac-shared/
-  mac-embedded/
-  mac-export/
-  ipad-17.5/
-```
-
-Each route contains `History.sqlite`, its `-wal`, `-shm` and `.owner` siblings,
-`HostState.json` and `ConsumerReport.json`.
+Run the migration tests below with the current checkout. They require no
+download or private evidence. To separately reproduce the historical reader
+check, use macOS with Xcode selected, the `0.2.0` Git commit available and
+the published XCFramework ZIP.
 
 ```sh
-python3 scripts/migration/check-020-baseline.py /path/to/UndoKit-0.2.0-build2.xcframework.zip /path/to/evidence
+python3 scripts/migration/check-020-baseline.py /path/to/UndoKit-0.2.0-build2.xcframework.zip
 ```
 
-[The verifier](check-020-baseline.py) compares both records to the public
-release identity, checks the seal digest in the private qualification record
-and verifies all 24 file hashes and the published archive digest.
-It compiles the [reader](Published020Reader.swift) with the
+The [verifier](check-020-baseline.py) checks the manifest, fixture bytes
+and published ZIP against their digests. It compiles the
+[reader](Published020Reader.swift) with the
 [tagged consumer's host and lease](https://github.com/Folio-Suite/UndoKit/blob/8d3ab774379413e9f330ce198aa27cb91eb4b74b/scripts/consumer/HostFixture.swift)
 and links the ZIP's Mac framework. It uses the bundled Core Data model, the
 original working and scope identities, `consumer-state` JSON String codecs and
@@ -60,14 +52,9 @@ matching two-member receipts for Command, Undo and Redo. A single Undo restored
 the empty string. Redo returned to `alpha-beta` with five deliveries, five
 receipts and ten members. Each session closed. The reader ran on arm64
 macOS 27.2.1 (26B131) with Xcode 27.2 (27B52) and Swift 6.4.2.
-This checks the old reader. Testing a 1.0 candidate on copies remains
-[#88](https://github.com/Folio-Suite/UndoKit/issues/88).
-
-All 24 original files matched the seal before and after the check. The public
-qualification summary binds the candidate, source, manifest and archive.
-It omits the private evidence hashes, so keep the trusted qualification record
-with the fixtures. A newly generated test store cannot prove continuity with
-the release. Only verified copies enter the reader's temporary directory.
+This checks the old reader. Release qualification also exercises the
+candidate binary on disposable copies. See the
+[qualification policy](../../docs/release-qualification.md).
 
 ## Migration and recovery fixtures
 
@@ -78,7 +65,7 @@ scripts/test-package.sh --filter HistoryMigration
 scripts/test-package.sh -c release --filter HistoryMigration
 ```
 
-The ten migration fixtures were written by the released 0.2.0 framework at
+Ten additional migration fixtures were written by the released 0.2.0 framework at
 `8d3ab774379413e9f330ce198aa27cb91eb4b74b`. Each fixture contains the original
 SQLite files, host receipts and resources. The settled fixture also contains
 snapshots recorded through the released API. The tests verify SHA-256 hashes

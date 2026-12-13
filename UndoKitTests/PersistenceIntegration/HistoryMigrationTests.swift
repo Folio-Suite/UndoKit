@@ -26,12 +26,12 @@ import XCTest
         } catch let failure as HistoryFailure { XCTAssertEqual(failure.cause, .migrationRequired) }
         XCTAssertEqual(try Check.originalFiles(dir), originals)
         try await HistoryStore.migrate(from: source, to: dest, workingIdentity: Fixture.working)
-        try assertOriginalsRetired(originals, source: source)
+        try Check.assertOriginalsRetired(originals, source: source)
         try MigrationDatabaseLayout.verify(at: dest)
         let published = try Data(contentsOf: dest)
         try await HistoryStore.migrate(from: source, to: dest, workingIdentity: Fixture.working)
         XCTAssertEqual(try Data(contentsOf: dest), published)
-        try assertOriginalsRetired(originals, source: source)
+        try Check.assertOriginalsRetired(originals, source: source)
         // After adoption, ordinary reopening and grouped Undo/Redo use the new store alone.
         try FileManager.default.removeItem(at: source.appendingPathExtension("retired"))
         try await Check.verifySettled(at: dest, domain: dir)
@@ -48,7 +48,7 @@ import XCTest
             let dir = source.deletingLastPathComponent()
             let originals = try Check.originalFiles(dir)
             try await HistoryStore.migrate(from: source, to: dest, workingIdentity: Fixture.working)
-            try assertOriginalsRetired(originals, source: source)
+            try Check.assertOriginalsRetired(originals, source: source)
             try await Check.verifyPending(profile, at: dest, domain: dir)
         }
     }
@@ -262,27 +262,6 @@ extension HistoryMigrationTests {
             directory.appendingPathComponent("History.sqlite"),
             root.appendingPathComponent("Migrated-\(name).sqlite")
         )
-    }
-
-    private func assertOriginalsRetired(
-        _ files: [String: Data], source: URL,
-        file: StaticString = #filePath, line: UInt = #line
-    ) throws {
-        let manager = FileManager.default
-        let root = source.deletingLastPathComponent()
-        for (name, data) in files {
-            let original = root.appendingPathComponent(name)
-            if [
-                source.lastPathComponent, source.lastPathComponent + "-wal", source.lastPathComponent + "-shm",
-                source.lastPathComponent + "-journal",
-            ].contains(name) {
-                XCTAssertFalse(manager.fileExists(atPath: original.path), file: file, line: line)
-                let archive = source.appendingPathExtension("retired").appendingPathComponent(name)
-                XCTAssertEqual(try Data(contentsOf: archive), data, name, file: file, line: line)
-            } else {
-                XCTAssertEqual(try Data(contentsOf: original), data, name, file: file, line: line)
-            }
-        }
     }
 
     private func writeUnsupportedStore(at source: URL) throws {

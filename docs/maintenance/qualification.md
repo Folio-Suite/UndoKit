@@ -87,11 +87,14 @@ with the available private details for failed, skipped or unavailable work.
 
 Use the [qualification policy](../release-qualification.md) for the native
 behavior matrix, supported [History upgrades](../history-compatibility.md)
-and candidate distribution checks. For the 0.2.0 upgrade use working copies
-of the four release-sealed histories, maintain the original seals and verify
-the originals after both successful and refused upgrade attempts. Review
-History, authoritative receipts and Undo/Redo after opening. Keep private
-fixture hashes and diagnostics in the retained evidence.
+and candidate distribution checks. For `history-upgrade`, exercise the exact
+candidate on copies of the four [installed histories](../../scripts/migration/README.md)
+and other supported baselines. Check authoritative receipts and grouped
+Undo/Redo after reopening. Verify the originals after successful and refused
+attempts. Summarize the behavior and any new fixture coverage under the
+[installed-history policy](../release-qualification.md#installed-history-compatibility-evidence).
+The Swift regression suite and historical reader check alone cannot qualify
+the candidate binary.
 
 For `physical-behavior`, record the specific question and why the available
 simulator, VM or runner cannot answer it. A passing observation requires

@@ -28,17 +28,39 @@ import XCTest
         if !condition { throw Fixture.FixtureError(message) }
     }
 
+    static func unpackInstalled(_ route: String, to root: URL) throws {
+        #if SWIFT_PACKAGE
+        let manifest = Bundle.module.url(forResource: "baseline-provenance", withExtension: "json",
+                                         subdirectory: "Fixtures/baseline-0.2.0")
+        #else
+        let manifest = Bundle(for: HistoryMigrationTests.self).url(forResource: "baseline-provenance",
+                                                                   withExtension: "json")
+        #endif
+        let url = try XCTUnwrap(manifest)
+        let data = try Data(contentsOf: url)
+        let expected = "a297c27740e0d99b037c5695e0a272dcd831890d22ee49c63570109c0c094a80"
+        try check(hash(data) == expected, "Installed history manifest changed")
+        try unpack(route, fixtures: url.deletingLastPathComponent(), manifestData: data, to: root)
+    }
+
     static func unpack(_ profile: String, fixtures: URL, to root: URL) throws {
+        let sealFile = profile == "linear" ? "linear-provenance.json" : "provenance.json"
+        let data = try Data(contentsOf: fixtures.appendingPathComponent(sealFile))
+        try unpack(profile, fixtures: fixtures, manifestData: data, to: root)
+    }
+
+    private static func hash(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func unpack(_ profile: String, fixtures: URL, manifestData: Data, to root: URL) throws {
         struct Profile: Decodable { let originalsSHA256: [String: String]; let compressedSHA256: String }
         struct Manifest: Decodable { let profiles: [String: Profile] }
-        let sealFile = profile == "linear" ? "linear-provenance.json" : "provenance.json"
-        let manifest = try JSONDecoder().decode(
-            Manifest.self, from: Data(contentsOf: fixtures.appendingPathComponent(sealFile)))
+        let manifest = try JSONDecoder().decode(Manifest.self, from: manifestData)
         guard let seal = manifest.profiles[profile] else {
             throw Fixture.FixtureError("Missing fixture provenance")
         }
         let compressed = try Data(contentsOf: fixtures.appendingPathComponent(profile + ".lzfse"))
-        func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
         try check(hash(compressed) == seal.compressedSHA256, "Fixture file differs from its seal")
         let decoded = try (compressed as NSData).decompressed(using: .lzfse) as Data
         let files = try PropertyListDecoder().decode([String: Data].self, from: decoded)
@@ -48,6 +70,27 @@ import XCTest
             try FileManager.default.createDirectory(
                 at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
             try bytes.write(to: path, options: .withoutOverwriting)
+        }
+    }
+
+    static func assertOriginalsRetired(
+        _ files: [String: Data], source: URL,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let manager = FileManager.default
+        let root = source.deletingLastPathComponent()
+        for (name, data) in files {
+            let original = root.appendingPathComponent(name)
+            if [
+                source.lastPathComponent, source.lastPathComponent + "-wal", source.lastPathComponent + "-shm",
+                source.lastPathComponent + "-journal",
+            ].contains(name) {
+                XCTAssertFalse(manager.fileExists(atPath: original.path), file: file, line: line)
+                let archive = source.appendingPathExtension("retired").appendingPathComponent(name)
+                XCTAssertEqual(try Data(contentsOf: archive), data, name, file: file, line: line)
+            } else {
+                XCTAssertEqual(try Data(contentsOf: original), data, name, file: file, line: line)
+            }
         }
     }
 

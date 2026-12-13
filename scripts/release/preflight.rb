@@ -162,8 +162,10 @@ class ReleasePreflight
   end
 
   def matches?(run, branch, commit)
+    workflow = '.github/workflows/ci.yml'
+    paths = [workflow, "#{workflow}@#{branch}", "#{workflow}@refs/heads/#{branch}", "#{workflow}@#{commit}"]
     run['head_branch'] == branch && run['head_sha'] == commit &&
-      run['path'] == '.github/workflows/ci.yml' && %w[push workflow_dispatch].include?(run['event'])
+      paths.include?(run['path']) && %w[push workflow_dispatch].include?(run['event'])
   end
 
   def evidence(run, branch, commit)

@@ -52,6 +52,7 @@ class PreflightTest < Minitest::Test
   end
 
   def test_dispatch_requires_full_success_on_the_selected_head
+    @run['path'] += '@main'
     assert adapter.ensure_ci(branch: 'main', commit: @sha).fetch('full')
     assert_includes File.read(@cli + '.log'), "--ref main -f candidate=#{@sha}"
     @jobs.pop

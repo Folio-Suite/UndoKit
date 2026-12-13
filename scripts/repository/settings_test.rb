@@ -167,7 +167,7 @@ class RepositorySettingsTest < Minitest::Test
            'base' => { 'ref' => 'main', 'repo' => { 'id' => 123 } } }
     edit_state { |state| state['commit_prs'] = [pr] }
     assert_empty preview(*arguments).fetch('blockers')
-    [[pr, pr.merge('number' => 43)], [pr.merge('merged_at' => nil)],
+    [[pr, pr.merge('number' => 43)], [pr.merge('number' => 62)], [pr.merge('merged_at' => nil)],
      [pr.merge('head' => pr['head'].merge('sha' => 'b' * 40))],
      [pr.merge('head' => pr['head'].merge('repo' => { 'id' => 999 }))]].each do |matches|
       edit_state { |state| state['commit_prs'] = matches }
@@ -471,7 +471,7 @@ class RepositorySettingsTest < Minitest::Test
       when %r{\Arepos/Folio-Suite/UndoKit/actions/runs/(10[12])\z}
         run = Regexp.last_match(1).to_i
         branch = run == 101 ? 'main' : 'maintenance/1.0'
-        prs = [{ 'base' => { 'ref' => branch, 'repo' => { 'id' => 123 } } }]
+        prs = [{ 'number' => 42, 'base' => { 'ref' => branch, 'repo' => { 'id' => 123 } } }]
         prs = [] if run == 101 && state.key?('commit_prs')
         { 'id' => run, 'repository' => { 'id' => 123 }, 'path' => '.github/workflows/ci.yml@refs/pull/42/merge',
           'event' => 'pull_request', 'status' => 'completed', 'conclusion' => 'success', 'run_attempt' => 1,

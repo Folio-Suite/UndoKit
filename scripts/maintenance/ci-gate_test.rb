@@ -79,6 +79,8 @@ class CIGateTest < Minitest::Test
     @needs['prose']['result'] = 'skipped'
     %w[maintenance package ios].each { |job| @needs[job]['result'] = 'success' }
     refute run_gate(event: 'workflow_dispatch').first
+    @outputs['checks'] = '["full","docc","guide-examples"]'
+    refute run_gate(event: 'workflow_dispatch').first
     @needs['docc']['result'] = 'success'
     refute run_gate(event: 'workflow_dispatch').first
     @needs['guides']['result'] = 'success'

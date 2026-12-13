@@ -18,12 +18,13 @@ def selection(outputs)
   rule = outputs.fetch('rule')
   checks = JSON.parse(outputs.fetch('checks'))
   event = ENV.fetch('GITHUB_EVENT_NAME')
-  if event == 'workflow_dispatch' && rule != 'release-candidate'
-    raise 'A candidate dispatch requires full release checks'
-  end
-  if outputs['mode'] == 'full' && checks == ['full'] && /\A[a-z][a-z0-9-]*\z/ === rule
+  if event == 'workflow_dispatch'
+    unless rule == 'release-candidate' && outputs['mode'] == 'full' && checks == %w[full docc guide-examples]
+      raise 'A candidate dispatch requires full release checks'
+    end
+    jobs = %w[maintenance package ios docc guides]
+  elsif outputs['mode'] == 'full' && checks == ['full'] && /\A[a-z][a-z0-9-]*\z/ === rule
     jobs = %w[maintenance package ios]
-    jobs.concat(%w[docc guides]) if rule == 'release-candidate'
   elsif event == 'pull_request' && outputs['mode'] == 'local' && rule == 'local-qa' && checks == []
     jobs = []
   elsif outputs['mode'] == 'focused' && FOCUSED.key?(rule) && FOCUSED[rule] == checks

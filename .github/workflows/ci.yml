@@ -82,7 +82,7 @@ jobs:
 
   guides:
     needs: classify
-    if: needs.classify.outputs.rule == 'release-candidate' || contains(fromJSON(needs.classify.outputs.checks), 'guide-examples')
+    if: contains(fromJSON(needs.classify.outputs.checks), 'guide-examples')
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -96,7 +96,7 @@ jobs:
 
   docc:
     needs: classify
-    if: needs.classify.outputs.rule == 'release-candidate' || contains(fromJSON(needs.classify.outputs.checks), 'docc')
+    if: contains(fromJSON(needs.classify.outputs.checks), 'docc')
     runs-on: xcode-27
     timeout-minutes: 45
     steps:

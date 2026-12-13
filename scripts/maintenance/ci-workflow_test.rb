@@ -38,6 +38,8 @@ class WorkflowTest < Minitest::Test
       output, status = Open3.capture2e(env.merge('CANDIDATE' => env.fetch('GITHUB_SHA')), *command)
       assert status.success?, output
       assert_includes File.read(env.fetch('GITHUB_OUTPUT')), "rule=release-candidate\n"
+      # Both the original 1.0 workflow and main schedule documentation from this list.
+      assert_includes File.read(env.fetch('GITHUB_OUTPUT')), 'checks=["full","docc","guide-examples"]'
     end
   end
 
@@ -63,7 +65,7 @@ class WorkflowTest < Minitest::Test
   def test_release_and_unknown_inputs_override_local_qa
     %w[.github/workflows/documentation.yml .github/repository/settings.json scripts/release/prepare.rb
        Project.xcconfig Package.swift docs/maintenance/qualification.md docs/signing-identity.md
-       Examples/DurableNotes/Package@swift-6.4.swift unrecognized.dat].each do |path|
+       Examples/DurableNotes/Package@swift-6.4.swift UndoKit/UndoKit.docc/Code.swift unrecognized.dat].each do |path|
       assert_equal 'full', pr_plan('UndoKit/History.swift', path)['mode'], path
     end
   end

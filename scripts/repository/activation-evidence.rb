@@ -144,6 +144,8 @@ module RepositorySettings
       prs = run.fetch('pull_requests')
       prs = merged_prs(run) if prs.empty?
       pr = prs.first if prs.size == 1
+      number = run.fetch('path')[%r{@refs/pull/(\d+)/}, 1]
+      pr = nil if number && pr && pr['number'] != number.to_i
       branch = pr.dig('base', 'ref') if pr && pr.dig('base', 'repo', 'id') == @repository_id
       {
         'runID' => id, 'runAttempt' => attempt, 'headSHA' => run.fetch('head_sha'),

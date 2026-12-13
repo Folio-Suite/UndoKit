@@ -45,6 +45,7 @@ rescue KeyError, TypeError
 end
 
 def development_path?(path)
+  return false if path.include?('.docc/')
   return true if path.match?(%r{\A\.github/maintenance/\d+\.\d+/[1-9]\d*\.json\z})
 
   path.start_with?('UndoKit/', 'UndoKitPersistence/', 'UndoKitTests/', 'UndoKitPersistenceTests/', 'Examples/') &&
@@ -64,7 +65,7 @@ unless [base, head].all? { |revision| revision.match?(/\A(?:[0-9a-fA-F]{40}|[0-9
   exit 0
 end
 if OPTIONS[:release_candidate]
-  full('release-candidate')
+  answer('full', %w[full docc guide-examples], 'release-candidate')
   exit 0
 end
 if base.match?(/\A0+\z/) || head.match?(/\A0+\z/)

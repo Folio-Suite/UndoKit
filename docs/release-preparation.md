@@ -47,7 +47,7 @@ maintainer still approves the work, timing and exact release candidate.
    against the trusted signing key. It must peel to
    `e77cb0969bf62cac0e577af2b0f3a1b15a92c132`, framework build `5`. Create
    the protected branch at that exact commit and verify its ref and effective
-   branch rules in GitHub. Use the reviewed M09 setup and activation order.
+   branch rules in GitHub. Follow the [bootstrap and activation procedure](maintenance/bootstrap.md).
    Remove `pendingBranchCreation` when recording the verified bootstrap.
 2. At final qualification, record the chosen commit from `main` and cut the
    protected `maintenance/MAJOR.MINOR` branch directly at that commit. At the

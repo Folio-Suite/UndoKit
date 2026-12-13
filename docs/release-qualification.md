@@ -11,6 +11,10 @@ and [the approved amendment](https://github.com/Folio-Suite/UndoKit/issues/57)
 distinguish architecture coverage from operating system behavior. Keep measured
 results and policy exceptions separate.
 
+Use the [qualification command](maintenance/qualification.md) to run repeatable
+checks, record manual evidence and review outstanding requirements. Keep private
+logs with the candidate and review the sanitized report before sharing it.
+
 ## Architecture acceptance
 
 Under the current high-level Swift/Cocoa and Core Data constraints, clean local/CI

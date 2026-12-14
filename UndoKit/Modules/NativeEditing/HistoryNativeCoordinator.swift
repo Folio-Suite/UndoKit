@@ -55,45 +55,6 @@ internal import UndoKitDraftJournals
         adapters[adapter.attachmentID] = WeakAdapter(value: adapter)
         refreshAvailability()
     }
-    func register(_ field: HistoryField<String>) async throws -> String {
-        guard field.session === session, !field.id.isEmpty, field.id.utf8.count <= 100, !field.mappingID.isEmpty,
-            field.mappingID.utf8.count <= 256, field.version > 0
-        else { throw failure(.invalidInput) }
-        if let journalOpeningFailure { throw journalOpeningFailure }
-        if let existing = fields[field.id] {
-            guard existing.matches(field) else { throw failure(.identityConflict) }
-            return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
-        }
-        guard let journalDirectory, let limits = session.configuration?.limits,
-            let generation = session.engine?.snapshot.generation else {
-            throw failure(.missingHistory)
-        }
-        // The host read can suspend while closure or generation retirement runs.
-        let epoch = session.epoch
-        let snapshot = try await field.read()
-        guard session.epoch == epoch, session.engine?.snapshot.generation == generation,
-            !session.closeRequested, !session.closed
-        else { throw failure(.identityConflict) }
-        // A second presentation can bind the same field while its host read is suspended.
-        if let existing = fields[field.id] {
-            guard existing.matches(field) else { throw failure(.identityConflict) }
-            return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
-        }
-        let state: HistoryNativeFieldState
-        do {
-            state = try HistoryNativeFieldState(field, snapshot: snapshot, directory: journalDirectory, limits: limits)
-        } catch {
-            // A journal can appear after opening inspection. Retain its admission barrier.
-            let failure: Error = (error as? DraftJournalEntryError)?.historyFailure(stage: .preparation) ?? error
-            unboundJournals.insert(field.id)
-            block(failure)
-            throw failure
-        }
-        fields[field.id] = state
-        unboundJournals.remove(field.id)
-        refreshAvailability()
-        return state.proposed
-    }
     func hasLiveTransaction(attachment: UUID) -> Bool { transaction?.attachment == attachment }
     func permitsEditing(attachment: UUID, control: UUID, composing: Bool) -> Bool {
         guard !closing, !unknown, adapters[attachment]?.value?.available == true,

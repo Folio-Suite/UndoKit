@@ -42,6 +42,73 @@ import XCTest
         await reopened.close()
     }
 
+    func testEmptyCodecCannotCreateAPhantomRecoveryObligation() async throws {
+        _ = NSApplication.shared
+        let fixture = try await NativeFieldTestFixture.open()
+        let field = HistoryField<String>(
+            id: "title", mappingID: "title.replace", codec: .json(identifier: ""), commands: fixture.commands,
+            read: { try fixture.host.snapshot }, makeCommands: { _, value in [value] })
+        let attachment = try fixture.session.attach(owner: NSObject())
+        do {
+            _ = try await attachment.bindAppKit(editors: [(NativeHistoryAppKitTextView(), field)])
+            XCTFail("Empty codec identifier accepted")
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure.cause, .invalidInput)
+        }
+        attachment.disconnect()
+        guard case .accepted = await fixture.commands.submit("independent") else {
+            XCTFail("Refusing an invalid declaration blocked an unrelated Command")
+            await fixture.close()
+            return
+        }
+        XCTAssertEqual(fixture.host.state.receipts.count, 1)
+        await fixture.close()
+    }
+
+    func testDisconnectedPresentationCannotPublishTheFirstFieldDuringASecondRead() async throws {
+        _ = NSApplication.shared
+        let first = try await NativeFieldTestFixture.open()
+        let (previous, adapter) = try await first.adapter()
+        try adapter.change("must survive", composing: true)
+        await first.session.close()
+        previous.disconnect()
+        let fixture = try await first.reopen()
+        let url = try fixture.journalURL()
+        let original = try Data(contentsOf: url)
+        let gate = NativeFieldReadGate()
+        let delayed = HistoryField<String>(
+            id: "notes", mappingID: "notes.replace", codec: .json(), commands: fixture.commands,
+            read: {
+                await gate.pause()
+                return try fixture.host.snapshot
+            }, makeCommands: { _, value in [value] })
+        let presenting = try fixture.session.attach(owner: NSObject())
+        let pending = Task {
+            try await presenting.bindAppKit(editors: [
+                (NativeHistoryAppKitTextView(), fixture.field), (NativeHistoryAppKitTextView(), delayed),
+            ])
+        }
+        await gate.waitUntilStarted()
+        presenting.disconnect()
+        gate.resume()
+        do {
+            _ = try await pending.value
+            XCTFail("Disconnected presentation bound fields")
+        } catch let failure as HistoryFailure { XCTAssertEqual(failure.cause, .identityConflict) }
+        let other = try fixture.session.attach(owner: NSObject())
+        guard case .unexecuted = await other.discardDraft() else {
+            XCTFail("Discard acquired authority from a disconnected binding")
+            await fixture.close()
+            return
+        }
+        XCTAssertEqual(try Data(contentsOf: url), original)
+        other.disconnect()
+        let (fresh, restored) = try await fixture.adapter()
+        XCTAssertEqual(restored.value, "must survive")
+        fresh.disconnect()
+        await fixture.close()
+    }
+
     func testClosingAnUnchangedFieldDoesNotAskTheHostToEncode() async throws {
         _ = NSApplication.shared
         let fixture = try await NativeFieldTestFixture.open()

@@ -100,9 +100,8 @@ import AppKit
             all.allSatisfy({ $0.historyFacade == nil })
         else { throw invalidInput() }
         // Acquire fields before replacing any native control routing.
-        var values: [String] = []
-        for (_, field) in editors { values.append(try await session.nativeCoordinator.register(field)) }
         guard let attachment else { throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable) }
+        let values = try await session.nativeCoordinator.register(editors.map(\.1), on: attachment)
         try attachment.requireCurrent()
         for (index, pair) in editors.enumerated() {
             let (editor, field) = pair

@@ -123,11 +123,14 @@ module RepositorySettings
 
       attempt = run.fetch('run_attempt')
       raise Error, "Cannot verify the attempt for CI run #{id}." unless attempt.is_a?(Integer) && attempt.positive?
+      sha = run.fetch('head_sha')
+      raise Error, "Cannot verify the head of CI run #{id}." unless /\A[0-9a-f]{40}\z/ === sha
 
       jobs = @api.list("#{endpoint}/attempts/#{attempt}/jobs?per_page=100", field: 'jobs')
       aggregate = jobs.select { |job| job.fetch('name') == check.fetch('context') }
       job = aggregate.first
-      unless aggregate.length == 1 && job.fetch('status') == 'completed' && job.fetch('conclusion') == 'success'
+      unless aggregate.length == 1 && job['run_id'] == id && job['run_attempt'] == attempt &&
+             job['head_sha'] == sha && job.fetch('status') == 'completed' && job.fetch('conclusion') == 'success'
         raise Error, "CI run #{id} must contain one successful #{check.fetch('context')} job."
       end
 
@@ -135,7 +138,8 @@ module RepositorySettings
       raise Error, "Cannot verify the check run for CI run #{id}." unless check_path
 
       result = @api.read(check_path)
-      unless result.fetch('name') == check.fetch('context') && result.dig('app', 'id') == check.fetch('integration_id') &&
+      unless result['head_sha'] == sha && result.fetch('name') == check.fetch('context') &&
+             result.dig('app', 'id') == check.fetch('integration_id') &&
              result.dig('app', 'slug') == 'github-actions' && result.fetch('status') == 'completed' &&
              result.fetch('conclusion') == 'success'
         raise Error, "CI run #{id} must report the required check from the GitHub Actions app."
@@ -146,22 +150,29 @@ module RepositorySettings
       pr = prs.first if prs.size == 1
       number = run.fetch('path')[%r{@refs/pull/(\d+)/}, 1]
       pr = nil if number && pr && pr['number'] != number.to_i
-      branch = pr.dig('base', 'ref') if pr && pr.dig('base', 'repo', 'id') == @repository_id
+      # A run's linked PR can already describe a later revision.
+      branch = pr.dig('base', 'ref') if pr && matching_pr?(run, pr)
       {
-        'runID' => id, 'runAttempt' => attempt, 'headSHA' => run.fetch('head_sha'),
+        'runID' => id, 'runAttempt' => attempt, 'headSHA' => sha,
         'checkRunURL' => job.fetch('check_run_url'), 'branches' => [branch].compact
       }
+    end
+
+    def matching_pr?(run, pr)
+      repo = run.dig('head_repository', 'id')
+      repo.is_a?(Integer) && pr.dig('head', 'repo', 'id') == repo &&
+        pr.dig('head', 'sha') == run.fetch('head_sha') && pr.dig('head', 'ref') == run.fetch('head_branch') &&
+        pr.dig('base', 'repo', 'id') == @repository_id
     end
 
     # The run can lose its PR association after merge. Only recover evidence
     # for an internal branch whose exact head uniquely identifies a merged PR.
     def merged_prs(run)
       sha = run.fetch('head_sha')
-      return [] unless /\A[0-9a-f]{40}\z/ === sha && run.dig('head_repository', 'id') == @repository_id
+      return [] unless run.dig('head_repository', 'id') == @repository_id
 
       matches = @api.list("#{REPO_PATH}/commits/#{sha}/pulls?per_page=100").select do |pr|
-        pr.dig('head', 'sha') == sha && pr.dig('head', 'ref') == run.fetch('head_branch') &&
-          pr.dig('head', 'repo', 'id') == @repository_id && pr.dig('base', 'repo', 'id') == @repository_id
+        matching_pr?(run, pr)
       end
       matches.size == 1 && matches.first['merged_at'] ? matches : []
     end

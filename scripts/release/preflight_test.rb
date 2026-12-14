@@ -3,6 +3,7 @@
 
 require 'minitest/autorun'
 require 'tmpdir'
+require 'yaml'
 require_relative 'preflight'
 
 class PreflightTest < Minitest::Test
@@ -83,11 +84,36 @@ class PreflightTest < Minitest::Test
     refute_includes error.message, 'secret'
   end
 
-  def test_even_a_complete_push_is_not_a_candidate_dispatch
-    @data["/actions/workflows/ci.yml/runs?head_sha=#{@sha}&per_page=100"].first['workflow_runs'] =
-      [@run.merge('id' => 41, 'event' => 'push')]
+  def test_candidate_checks_cover_the_workflow_including_both_package_jobs
+    jobs = YAML.load_file(File.expand_path('../../.github/workflows/ci.yml', __dir__)).fetch('jobs')
+    names = jobs.flat_map do |name, job|
+      next [] if %w[records prose].include?(name)
+
+      label = job.fetch('name', name)
+      configs = job.dig('strategy', 'matrix', 'configuration')
+      configs ? configs.map { |config| "#{label} (#{config})" } : [label]
+    end
+    assert_equal names.sort, ReleasePreflight::REQUIRED.sort
+  end
+
+  def test_a_maintenance_dispatch_also_requires_records_in_the_same_attempt
+    branch = 'maintenance/1.0'
+    @run['head_branch'] = branch
+    @data['/branches?per_page=100'].first.first['name'] = branch
+    assert_raises(ArgumentError) { adapter.ensure_ci(branch: branch, commit: @sha) }
+    @jobs << @jobs.first.merge('name' => 'records', 'run_attempt' => 1)
+    assert_raises(ArgumentError) { adapter.ensure_ci(branch: branch, commit: @sha) }
+    @jobs.last['run_attempt'] = 2
+    assert adapter.ensure_ci(branch: branch, commit: @sha).fetch('full')
+  end
+
+  def test_even_a_complete_pr_or_push_is_not_a_candidate_dispatch
     @data['/actions/runs/41/attempts/2/jobs?per_page=100'] = [{'jobs' => @jobs.map { |job| job.merge('run_id' => 41) }}]
-    assert_equal 42, adapter.ensure_ci(branch: 'main', commit: @sha).fetch('id')
+    %w[pull_request push].each do |event|
+      @data["/actions/workflows/ci.yml/runs?head_sha=#{@sha}&per_page=100"].first['workflow_runs'] =
+        [@run.merge('id' => 41, 'event' => event)]
+      assert_equal 42, adapter.ensure_ci(branch: 'main', commit: @sha).fetch('id')
+    end
   end
 
   def test_read_only_inventory_and_publication_blockers

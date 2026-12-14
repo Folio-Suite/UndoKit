@@ -18,6 +18,30 @@ class WorkflowTest < Minitest::Test
     assert EVENTS.dig('workflow_dispatch', 'inputs', 'candidate', 'required')
   end
 
+  def test_protected_branches_and_required_result_match_the_workflow
+    settings = JSON.parse(File.read(File.expand_path('../../.github/repository/settings.json', __dir__)))
+    ruleset = settings.fetch('branchRuleset')
+    refs = EVENTS.dig('pull_request', 'branches').map { |branch| "refs/heads/#{branch}" }
+    assert_equal refs.sort, ruleset.dig('conditions', 'ref_name', 'include').sort
+    assert_empty ruleset.dig('conditions', 'ref_name', 'exclude')
+    rule = ruleset.fetch('rules').find { |item| item['type'] == 'required_status_checks' }
+    assert_equal [{ 'context' => WORKFLOW.dig('jobs', 'gate', 'name'), 'integration_id' => 15368 }],
+                 rule.dig('parameters', 'required_status_checks')
+    assert_equal 'all_external_contributors', settings.dig('forkApprovals', 'approval_policy')
+  end
+
+  def test_lightweight_jobs_stay_on_linux_and_documentation_builds_require_dispatch
+    jobs = WORKFLOW.fetch('jobs')
+    assert_equal %w[classify gate prose records], jobs.select { |_, job| job['runs-on'].start_with?('ubuntu-') }.keys.sort
+    %w[maintenance package ios].each do |name|
+      assert_equal "needs.classify.outputs.mode == 'full'", jobs.dig(name, 'if')
+    end
+    assert_equal "startsWith(github.base_ref || github.ref_name, 'maintenance/')", jobs.dig('records', 'if')
+    %w[docc guides].each do |name|
+      assert_equal "github.event_name == 'workflow_dispatch'", jobs.dig(name, 'if')
+    end
+  end
+
   def test_one_unconditional_decision_covers_every_job
     jobs = WORKFLOW.fetch('jobs')
     gate = jobs.fetch('gate')
@@ -38,7 +62,7 @@ class WorkflowTest < Minitest::Test
       output, status = Open3.capture2e(env.merge('CANDIDATE' => env.fetch('GITHUB_SHA')), *command)
       assert status.success?, output
       assert_includes File.read(env.fetch('GITHUB_OUTPUT')), "rule=release-candidate\n"
-      # Both the original 1.0 workflow and main schedule documentation from this list.
+      # The trusted gate and older maintenance workflows consume this plan.
       assert_includes File.read(env.fetch('GITHUB_OUTPUT')), 'checks=["full","docc","guide-examples"]'
     end
   end

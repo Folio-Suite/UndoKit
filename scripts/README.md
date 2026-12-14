@@ -29,8 +29,10 @@ toolchain, shared DerivedData directory, simulator selection and cache locks.
 Run `ruby scripts/maintenance/ci-changes.rb --event pull_request --base "$BASE" --head "$HEAD_SHA"`
 with the current base and PR head commit IDs in a full checkout. This plans
 local QA. For a local two-commit comparison use `--event push` with the before
-and after IDs. Pass `--release-candidate` for every candidate. The JSON names
-the rule and required checks.
+and after IDs. This comparison mode does not subscribe Actions to pushes.
+`--release-candidate` previews the mandatory release jobs. Only a
+[candidate dispatch](../docs/testing.md#full-candidate-check) can supply
+release CI evidence.
 
 Run `prose` with `ruby scripts/maintenance/check.rb --prose`. For `docc`,
 build and stage the archive. For `guide-examples`, compile the examples in
@@ -40,6 +42,9 @@ failure. For hosted PR selection the workflow supplies the GitHub event file
 as `UNDOKIT_PR_EVENT` to the reviewed classifier from `main`. A `local-qa`
 decision leaves the product checks with the contributor. A
 `local-documentation` decision also runs Markdown checks on Linux.
+These are the only lightweight hosted rules. The local preview can
+recommend DocC or guides individually. Hosted builds of both run together
+on candidate dispatch. Maintenance targets always add `records`.
 See [CI decisions and candidate runs](../docs/testing.md#ci-decisions) and
 [production fix records](../docs/maintenance/forward-ports.md).
 

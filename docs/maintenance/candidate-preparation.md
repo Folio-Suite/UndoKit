@@ -38,10 +38,13 @@ against retained release evidence. The build must match the selected commit’s
 that digest. A change requires another review. Use a new directory under an existing parent outside the
 checkout and retained inputs. Preparation requires a [candidate dispatch](../testing.md#full-candidate-check)
 on the selected branch and SHA. It can reuse a complete dispatch for those
-inputs. PR and push results cannot qualify a build. If needed, preparation
+inputs. A full PR run, a historical push run or a separate DocC staging
+run cannot qualify a build. If needed, preparation
 dispatches the workflow after preflight and waits for the result. All required
 jobs must pass in the same attempt, including DocC, guides and, on a patch
 branch, production records. After a partial rerun, rerun the entire workflow.
+Retain the successful run ID, attempt, branch and full commit together.
+Recheck the branch tip before signing. Keep the approved identity local.
 
 Preparation assembles the unsigned XCFramework with the pinned producer
 under the [shared build root](../../CONTRIBUTING.md#build-and-validation).

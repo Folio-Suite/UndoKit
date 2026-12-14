@@ -82,7 +82,7 @@ jobs:
 
   guides:
     needs: classify
-    if: contains(fromJSON(needs.classify.outputs.checks), 'guide-examples')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -96,7 +96,7 @@ jobs:
 
   docc:
     needs: classify
-    if: contains(fromJSON(needs.classify.outputs.checks), 'docc')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -301,14 +301,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           # Even a failed classifier must produce a complete dependency report.
           policy=${POLICY:-$(git rev-parse refs/remotes/origin/main)}
-          # Only the bootstrap revision predates the trusted gate.
-          if [[ "$policy" == 8c33c07ba38ae045b9e060edbbd5f33992d55018 ]]; then
-            echo 'dc32eac7513430471da89dfbf8bd0f625d9a574302978bad1186b0f240baaa3c  scripts/maintenance/ci-gate.rb' | sha256sum -c -
-            ruby scripts/maintenance/ci-gate.rb
-          else
-            git show "$policy:scripts/maintenance/ci-gate.rb" > "$RUNNER_TEMP/gate.rb"
-            ruby "$RUNNER_TEMP/gate.rb"
-          fi
+          git show "$policy:scripts/maintenance/ci-gate.rb" > "$RUNNER_TEMP/gate.rb"
+          ruby "$RUNNER_TEMP/gate.rb"
           test -n "$POLICY"
       - name: Record completed job times
         if: always()

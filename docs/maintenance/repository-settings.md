@@ -58,16 +58,23 @@ ruby scripts/repository/settings.rb preview --activate fork-approvals > "$REVIEW
 Capture each successful pull request workflow run ID from the review on its
 target branch. The CLI verifies a successful `UndoKit CI` job from the GitHub
 Actions app for every active branch in the [release line plan](../../.github/repository/release-lines.json).
+Use the latest PR revision. The run, its gate job, the check and the linked
+PR must agree on the head SHA. The job must belong to that run and attempt.
+Record the checked merge commit separately from the PR head.
 After merge, a run can lose its PR link. The preview accepts a single merged
 PR matching the internal head repository, branch and exact commit, and reads
 its target from that PR. Missing or ambiguous evidence leaves activation blocked.
 The [CI decision](../testing.md#ci-decisions) permits local QA for routine
 internal changes. Release preparation independently requires candidate CI.
-The [ruleset](../../.github/repository/settings.json) covers `main` and
+Before activation, also verify the [hosted acceptance cases](../testing.md#hosted-acceptance)
+on the rollout tickets. A successful preview alone cannot demonstrate
+live merge blocking. The [desired ruleset](../../.github/repository/settings.json)
+covers `main` and
 `maintenance/*`. It requires up-to-date PRs, resolved discussions and the one
 aggregate check. It prevents force pushes and branch deletion, with zero
-required peer approvals and an empty bypass list. The fork policy requires
-workflow approval for all external contributors.
+required peer approvals and an empty bypass list. The planned fork policy
+requires workflow approval for all external contributors. Verify effective
+rules on both branches and read back inherited settings after activation.
 
 ## Enable immutable releases after rehearsal
 

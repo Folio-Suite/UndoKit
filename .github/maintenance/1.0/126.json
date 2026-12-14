@@ -4,7 +4,7 @@
   "forward_ports": [
     {
       "required_by": "1.1.0",
-      "issue": 135,
+      "issue": 178,
       "regression": "After interruption between preparation and delivery, keep editing blocked until an explicit decision. Require the exact cancelled preparation to discard without delivery or retry with a fresh identity against the original value and revision. Reopen without a block. Preserve possible delivery and reconcile a lost reply exactly once."
     }
   ]

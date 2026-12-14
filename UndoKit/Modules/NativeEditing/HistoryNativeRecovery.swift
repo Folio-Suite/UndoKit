@@ -84,7 +84,7 @@ extension HistoryNativeCoordinator {
     }
     var canRetryLiveRejection: Bool {
         guard !unknown, issue == nil, unboundJournals.isEmpty, let transaction,
-            let state = fields[transaction.field], state.rejected, state.liveRejectionEditable, state.compatible
+            let state = fields[transaction.field], state.rejected, state.liveRejectionEditable
         else { return false }
         return !fields.values.contains { $0 !== state && $0.requiresDecision }
     }
@@ -127,21 +127,29 @@ extension HistoryNativeCoordinator {
         guard let engine = session.engine, !engine.transaction.isActive else {
             return .unexecuted(failure(.busy))
         }
-        // Leave a pending host outcome, unexplained callbacks, and incompatible
-        // bytes behind their existing admission barriers.
-        guard !unknown, !closing, !session.snapshot.hasPending, fields.values.allSatisfy(\.compatible) else {
+        guard !unknown, !closing, !session.snapshot.hasPending else {
             return await session.settleEditing()
         }
-        issue = nil
         guard let transaction, let state = fields[transaction.field],
             unboundJournals.isEmpty, !fields.values.contains(where: { $0 !== state && $0.requiresDecision })
         else {
             return .unexecuted(failure(.unresolved, suspended: true))
         }
+        issue = nil
         settled.removeAll()
+        let attempt = UUID()
         self.transaction = Transaction(
-            id: UUID(), attachment: transaction.attachment, control: transaction.control,
+            id: attempt, attachment: transaction.attachment, control: transaction.control,
             field: transaction.field, adapter: transaction.adapter)
+        // Reservation can fail or be cancelled before settlement ever runs. Only
+        // retiring this attempt resolves the decision on a restored draft.
+        let requiredDecision = state.requiresDecision
+        defer {
+            if requiredDecision, self.transaction?.id == attempt {
+                state.requiresDecision = true
+                refreshAvailability()
+            }
+        }
         state.composing = false
         state.requiresDecision = false
         state.liveRejectionEditable = false
@@ -149,12 +157,11 @@ extension HistoryNativeCoordinator {
             state.prepared = nil
             state.rejected = false
         }
-        refreshAvailability()
         if session.snapshot.isSuspended { _ = await session.reconcile() }
         return await session.settleEditing()
     }
     func discardDraft() async -> HistorySubmissionResult {
-        guard !unknown, !closing, unboundJournals.isEmpty, fields.values.allSatisfy(\.compatible)
+        guard !unknown, !closing, unboundJournals.isEmpty
         else { return .unexecuted(failure(.unresolved, suspended: true)) }
         guard session.status.phase == .ready || session.status.phase == .blocked,
             let engine = session.engine

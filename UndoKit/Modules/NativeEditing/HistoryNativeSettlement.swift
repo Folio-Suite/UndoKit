@@ -71,8 +71,14 @@ extension HistoryNativeCoordinator {
         guard try await state.declaration.read() == state.base else {
             throw failure(.identityConflict, suspended: true)
         }
-        guard let generation = session.engine?.snapshot.generation else { throw failure(.missingHistory) }
-        state.prepared = try await state.declaration.prepare(state.base, state.proposed, generation)
+        guard let engine = session.engine, let generation = engine.snapshot.generation else {
+            throw failure(.missingHistory)
+        }
+        let prepared = try await state.declaration.prepare(state.base, state.proposed, generation)
+        // A cancelled caller cannot replace the recoverable evidence with a
+        // fresh identity that will never enter transaction preparation.
+        try engine.transaction.checkSettlementCancellation()
+        state.prepared = prepared
     }
     private func completeSettlement(
         _ result: HistoryResult, transaction: Transaction, state: HistoryNativeFieldState

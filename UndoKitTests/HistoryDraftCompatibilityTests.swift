@@ -72,6 +72,32 @@ import AppKit
     }
     #endif
 
+    func testFailedBindAfterOpeningStillRequiresResolution() async throws {
+        let fixture = try await NativeFieldTestFixture.open()
+        let url = try fixture.journalURL()
+        let bytes = Data("{\"format\":987}".utf8)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url)
+        do {
+            _ = try await fixture.adapter()
+            XCTFail("Binding accepted an unsupported journal")
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure.cause, .compatibility)
+        }
+        _ = await fixture.session.retryDraft()
+        _ = await fixture.session.discardDraft()
+        _ = await fixture.session.reconcile()
+        XCTAssertTrue(fixture.session.status.isEditingBlocked)
+        guard case .unexecuted = await fixture.commands.submit("unrelated") else {
+            XCTFail("A failed late binding lost its admission barrier")
+            return
+        }
+        await fixture.session.close()
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        XCTAssertTrue(fixture.host.state.receipts.isEmpty)
+        await fixture.close()
+    }
+
     private func closedDraft(losingReply: Bool) async throws -> NativeFieldTestFixture {
         let first = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await first.adapter()

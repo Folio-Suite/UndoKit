@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 #if os(macOS)
-import CoreData
-import Darwin
 import Foundation
 import XCTest
 
@@ -19,18 +17,13 @@ import XCTest
             let fixture = try await open(root, mode: .create)
             let (attachment, adapter) = try await fixture.adapter()
             try adapter.change("retained draft")
-            // The next synchronous save persists preparation. Exit before delivery can start.
-            let center = NotificationCenter.default
-            let observer = center.addObserver(
-                forName: .NSManagedObjectContextDidSave, object: nil, queue: nil
-            ) { _ in _exit(91) }
-            defer { center.removeObserver(observer) }
-            _ = await attachment.commit()
-            XCTFail("Writer survived the preparation save")
+            await process.interruptAtPreparation(status: 91) { _ = await attachment.commit() }
         }) { return }
 
         for decision in Decision.allCases { try await verify(decision) }
         try await verifyConflictingIntent()
+        try await verifyCancelledRetry(duringRead: false)
+        try await verifyCancelledRetry(duringRead: true)
     }
 
     private func open(_ root: URL, mode: HistoryOpenMode) async throws -> NativeFieldTestFixture {
@@ -99,6 +92,42 @@ import XCTest
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: journal.path))
         try await verifyEditingResumed(reopened, attachment)
+    }
+
+    private func verifyCancelledRetry(duringRead: Bool) async throws {
+        let root = try testDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixture = try await interruptedDraft(in: root)
+        let (bound, _) = try await fixture.adapter()
+        let journal = try fixture.journalURL()
+        let bytes = try Data(contentsOf: journal)
+        let gate = NativeFieldReadGate()
+        if duringRead { fixture.host.fieldReadGate = gate }
+        let retry = Task { await bound.retryDraft() }
+        if duringRead { await gate.waitUntilStarted() }
+        retry.cancel()
+        guard case .unexecuted(let failure) = await retry.value else {
+            XCTFail("Cancelled retry was executed")
+            return
+        }
+        XCTAssertEqual(failure.cause, .cancelled)
+        fixture.host.fieldReadGate = nil
+        if duringRead { gate.resume() }
+        XCTAssertTrue(fixture.session.status.requiresDraftDecision)
+        guard case .unexecuted = await fixture.commands.submit("unrelated") else {
+            XCTFail("Cancelled retry let ordinary work through")
+            return
+        }
+        await fixture.session.close()
+        bound.disconnect()
+        XCTAssertEqual(try Data(contentsOf: journal), bytes)
+        let recovered = try await fixture.reopen()
+        let (restored, _) = try await recovered.adapter()
+        let result = await restored.discardDraft()
+        XCTAssertEqual(result, .noChange)
+        XCTAssertTrue(recovered.host.state.receipts.isEmpty)
+        restored.disconnect()
+        await recovered.session.close()
     }
 
     private func verifyConflictingIntent() async throws {

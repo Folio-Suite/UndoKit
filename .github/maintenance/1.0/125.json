@@ -1,0 +1,11 @@
+{
+  "line": "1.0",
+  "issue": 125,
+  "forward_ports": [
+    {
+      "required_by": "1.1.0",
+      "issue": 131,
+      "regression": "Failed binding, disconnect and repeated close preserve the original Draft Journal bytes. A compatible reopen recovers the proposal, and retry after a lost reply preserves the exact Command with one host effect."
+    }
+  ]
+}

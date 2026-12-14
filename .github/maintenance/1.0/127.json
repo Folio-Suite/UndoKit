@@ -1,0 +1,11 @@
+{
+  "line": "1.0",
+  "issue": 127,
+  "forward_ports": [
+    {
+      "required_by": "1.1.0",
+      "issue": 130,
+      "regression": "Unsupported and misnamed journals keep typed edits unexecuted through Retry, Discard and Reconcile. Pending host outcomes can still reconcile. Preserve journal bytes until a compatible reopening and explicit decision restore admission."
+    }
+  ]
+}

@@ -39,7 +39,7 @@ extension HistoryNativeCoordinator {
                 return nil
             }
             // Put the exact Command in the field journal before entering durable delivery.
-            try persist(state)
+            try state.persist()
             let result = await execute(command)
             try await completeSettlement(result, transaction: currentTransaction, state: state)
             refreshAvailability()
@@ -98,11 +98,11 @@ extension HistoryNativeCoordinator {
                 self.transaction?.id == transaction.id
                 && adapters[transaction.attachment]?.value === transaction.adapter
             state.requiresDecision = true
-            try persist(state)
+            try state.persist()
         case .failure:
             state.liveRejectionEditable = false
             state.requiresDecision = true
-            try persist(state)
+            try state.persist()
         }
     }
     func admissionCompleted(_ result: HistoryResult) async {

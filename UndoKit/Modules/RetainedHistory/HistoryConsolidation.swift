@@ -84,7 +84,7 @@ extension RetainedHistory {
                 if Task.isCancelled {
                     throw HistoryFailure(.cancelled, stage: .admission, disposition: .usable)
                 }
-                try retireAcceptedGroup(group)
+                _ = try history.stageRetirement(of: group, for: .pruning)
             }
             let keys = try selectedCheckpoints.map { history.records.transactionKey(try $0.uuid($0.key)) }
             try history.removeResourceReferences(ownerType: "checkpoint", ownerKeys: keys)

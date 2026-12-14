@@ -7,7 +7,7 @@ require 'tmpdir'
 abort 'Usage: ruby scripts/modules/access.rb' unless ARGV.empty?
 
 sources = File.expand_path('../../UndoKitPersistence', __dir__)
-files = %w[StoreFiles.swift StoreMigration.swift MigrationProvenance.swift]
+files = %w[StoreFiles.swift StoreWriterLease.swift StoreMigration.swift MigrationProvenance.swift]
 Dir.mktmpdir('undokit-module-access-') do |directory|
   directory = File.realpath(directory)
   compiler = ['xcrun', '--sdk', 'macosx', 'swiftc', '-swift-version', '6', '-package-name', 'UndoKit',

@@ -38,7 +38,10 @@ struct MigrationProvenance: Codable, Equatable {
         return Array(repeating: "..", count: parent.count - shared) + target.dropFirst(shared)
     }
 
-    @MainActor func retire(source: URL, archive: URL, afterUnlinkingDatabase: () throws -> Void) throws {
+    @MainActor func retire(
+        source: URL, archive: URL, verifyOwnership: () throws -> Void, afterUnlinkingDatabase: () throws -> Void
+    ) throws {
+        try verifyOwnership()
         let pendingName = ".undokit-retiring-" + identifier.uuidString
         let finished = archive.appendingPathComponent(".undokit-retired-" + identifier.uuidString)
         let pending = archive.appendingPathComponent(pendingName)
@@ -62,6 +65,7 @@ struct MigrationProvenance: Codable, Equatable {
         // The complete byte-verified archive is durable before unlinking any active name.
         // The main file goes first so no reader can open a half-retired SQLite family.
         for suffix in StoreFiles.artifactSuffixes where active[suffix] != nil {
+            try verifyOwnership()
             guard unlink(source.path + suffix) == 0 else { throw StoreMigration.fileError() }
             if suffix.isEmpty {
                 try afterUnlinkingDatabase()
@@ -70,6 +74,7 @@ struct MigrationProvenance: Codable, Equatable {
                 }
             }
         }
+        try verifyOwnership()
         try StoreMigration.sync(source.deletingLastPathComponent())
         // Mark completion only after the active names have been durably removed.
         try StoreMigration.publish(pending, to: finished)

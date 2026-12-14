@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: 2026 the Folio Project
 // SPDX-License-Identifier: MIT
 
-import Darwin
 import Foundation
 import UndoKitPersistence
 import XCTest
 
-final class StoreFilesTests: XCTestCase {
+@MainActor final class StoreFilesTests: XCTestCase {
     func testOrphanedJournalCannotBecomeAnOpeningSnapshot() throws {
         let directory = try persistenceDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -24,38 +23,80 @@ final class StoreFilesTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: journal), bytes)
     }
 
-    func testWritableOwnerLeaseContendsUntilDescriptorIsClosed() throws {
+    func testWriterLeaseExcludesOtherWritersAndRepeatedReleasePreservesALaterOwner() throws {
         let directory = try persistenceDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let database = directory.appendingPathComponent("History.sqlite")
 
-        var first = try StoreFiles.acquireOwner(at: database, writable: true, creatingStore: false)
-        defer { if first >= 0 { _ = close(first) } }
-
-        XCTAssertThrowsError(try StoreFiles.acquireOwner(at: database, writable: true, creatingStore: false)) { error in
+        let first = try StoreWriterLease.acquire(at: database)
+        XCTAssertThrowsError(try StoreWriterLease.acquire(at: database)) { error in
             guard case StoreFiles.Failure.busy = error else {
                 return XCTFail("Expected a busy owner lease, got \(error)")
             }
         }
 
-        XCTAssertEqual(close(first), 0)
-        first = -1
-        let next = try StoreFiles.acquireOwner(at: database, writable: true, creatingStore: false)
-        XCTAssertGreaterThanOrEqual(next, 0)
-        XCTAssertEqual(close(next), 0)
+        first.release()
+        let next = try StoreWriterLease.acquire(at: database)
+        defer { next.release() }
+        first.release()
+        XCTAssertThrowsError(try StoreWriterLease.acquire(at: database)) { error in
+            guard case StoreFiles.Failure.busy = error else {
+                return XCTFail("Repeated release lost a later writer's lease: \(error)")
+            }
+        }
+        try next.validate()
     }
 
-    func testAbsentOwnerPathCanBeCheckedWithoutCreatingIt() throws {
+    func testOwnerlessPreflightDoesNotCreateAnOwner() throws {
         let directory = try persistenceDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let database = directory.appendingPathComponent("History.sqlite")
         let owner = database.appendingPathExtension("owner")
 
-        let descriptor = try StoreFiles.acquireOwner(at: database, writable: true,
-            creatingStore: false, createIfMissing: false)
-
-        XCTAssertEqual(descriptor, -1)
+        XCTAssertNil(try StoreWriterLease.preflight(at: database))
         XCTAssertFalse(FileManager.default.fileExists(atPath: owner.path))
+    }
+
+    func testLosingCreationRacePreservesExistingFilesAndReleasesTheAcquiredLease() throws {
+        let directory = try persistenceDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let database = directory.appendingPathComponent("History.sqlite")
+        let owner = database.appendingPathExtension("owner")
+        let contender = Data("winner's database".utf8)
+        let establishedOwner = Data("winner's owner file".utf8)
+
+        // The path was free before the creator tried to acquire its writer lease.
+        try contender.write(to: database)
+        XCTAssertThrowsError(try StoreWriterLease.acquire(at: database, creatingStore: true)) { error in
+            guard case StoreFiles.Failure.identityConflict = error else {
+                return XCTFail("Expected an occupied store path, got \(error)")
+            }
+        }
+        XCTAssertEqual(try Data(contentsOf: database), contender)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: owner.path))
+
+        try establishedOwner.write(to: owner)
+        XCTAssertThrowsError(try StoreWriterLease.acquire(at: database, creatingStore: true))
+        XCTAssertEqual(try Data(contentsOf: owner), establishedOwner)
+        let next = try StoreWriterLease.acquire(at: database)
+        next.release()
+    }
+
+    func testFailedCreationCleanupPreservesAnArtifactReplacedDuringDatabaseClose() throws {
+        let directory = try persistenceDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let database = directory.appendingPathComponent("History.sqlite")
+        let lease = try StoreWriterLease.acquire(at: database, creatingStore: true)
+        defer { lease.release() }
+        let staged = try HistoryDatabase(at: database, readOnly: false)
+        let captured = try lease.captureCreationArtifacts()
+        let replacement = Data("replacement database".utf8)
+
+        XCTAssertThrowsError(try lease.cleanFailedCreation(captured) {
+            try staged.close()
+            try replacement.write(to: database, options: .atomic)
+        })
+        XCTAssertEqual(try Data(contentsOf: database), replacement)
     }
 
     func testOwnerSymlinkIsRefusedWithoutChangingItsTarget() throws {
@@ -68,7 +109,7 @@ final class StoreFilesTests: XCTestCase {
         try original.write(to: target)
         try FileManager.default.createSymbolicLink(at: owner, withDestinationURL: target)
 
-        XCTAssertThrowsError(try StoreFiles.acquireOwner(at: database, writable: true, creatingStore: false)) { error in
+        XCTAssertThrowsError(try StoreWriterLease.acquire(at: database)) { error in
             guard case StoreFiles.Failure.unavailable = error else {
                 return XCTFail("Expected refusal of a symlink owner file, got \(error)")
             }

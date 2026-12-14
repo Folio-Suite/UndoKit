@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #if os(macOS)
+import CoreData
 import Darwin
 import Foundation
 import XCTest
@@ -12,6 +13,18 @@ import XCTest
     private static let completionKey = "UNDOKIT_XCTEST_COMPLETION"
     let testClass: XCTestCase.Type
     let selector: String
+
+    // Install only after registration and capture. The first synchronous save
+    // during submission is durable preparation, before delivery starts.
+    func interruptAtPreparation(status: Int32, submit: () async -> Void) async {
+        let center = NotificationCenter.default
+        let observer = center.addObserver(
+            forName: .NSManagedObjectContextDidSave, object: nil, queue: nil
+        ) { _ in _exit(status) }
+        defer { center.removeObserver(observer) }
+        await submit()
+        XCTFail("Writer survived the preparation save")
+    }
 
     func runRequestedPhase(_ body: (String, URL) async throws -> Void) async throws -> Bool {
         let environment = ProcessInfo.processInfo.environment

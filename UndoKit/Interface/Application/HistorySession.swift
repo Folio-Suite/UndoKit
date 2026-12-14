@@ -273,12 +273,13 @@ enum HistoryNativeOperation { case settle, undo, redo }
     /// Retries settlement of the retained draft through its registered operation.
     ///
     /// If a delivery is pending, call ``reconcile()`` first. Retry only a remaining
-    /// bound, compatible draft. A proved rejection lets the next attempt prepare
-    /// fresh intent. An unresolved delivery still blocks settlement.
+    /// bound, compatible draft. After proved rejection or cancellation before
+    /// delivery, a retry prepares a new Command if the base value and revision
+    /// still match. An unresolved delivery still blocks settlement.
     public func retryDraft() async -> HistorySubmissionResult { await nativeCoordinator.retryDraft() }
     /// Discards draft edits by reloading authoritative field values.
     /// Discard requires bound, compatible drafts and proof that any prepared Command
-    /// was rejected. Reconcile unresolved effects before attempting to discard them.
+    /// was rejected or cancelled before delivery. Reconcile unresolved effects first.
     public func discardDraft() async -> HistorySubmissionResult { await nativeCoordinator.discardDraft() }
     /// Certifies that the host reviewed unexplained native callbacks and their domain effects.
     /// Certification authorizes UndoKit to release the preserved callback registrations.

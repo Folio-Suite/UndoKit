@@ -76,11 +76,15 @@ import Foundation
             guard existing.matches(field) else { throw failure(.identityConflict) }
             return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
         }
-        fields[field.id] = state
         do {
             try state.restore(configuration: configuration, generation: generation)
+            // Close may persist or remove a journal for every registered field.
+            // Only a successful restore grants that authority.
+            fields[field.id] = state
             unboundJournals.remove(field.id)
         } catch {
+            // The file may have appeared since opening inspection.
+            unboundJournals.insert(field.id)
             block(error)
             throw error
         }
@@ -105,8 +109,7 @@ import Foundation
         return true
     }
     func beginChange(attachment: UUID, control: UUID, field: String, composing: Bool) -> Bool {
-        guard permitsEditing(attachment: attachment, control: control, composing: composing), let state = fields[field],
-            state.compatible
+        guard permitsEditing(attachment: attachment, control: control, composing: composing), let state = fields[field]
         else { return false }
         if let previous = transaction, state.rejected, settled[previous.id] != nil {
             // A new editing attempt needs a new prerequisite identity. Otherwise a queue slot

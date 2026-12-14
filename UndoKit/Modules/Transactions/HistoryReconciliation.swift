@@ -5,6 +5,19 @@ import CoreData
 import Foundation
 
 extension HistoryTransactionCoordinator {
+    // Only cancellation from durable preparation leaves a cancelled row without
+    // a failure. After delivery, closeUsableFailure records the failure in the same save.
+    func cancelledBeforeDelivery(_ command: HistoryCommand) throws -> Bool {
+        guard !store.writeFailed, let generation = command.expectedGeneration, generation == snapshot.generation,
+            let record = try history.records.operation(commandID: command.id.uuidString),
+            record.stage == "cancelled", record.kind == HistoryDeliveryKind.command.rawValue,
+            record.targetGroupID == nil, record.fingerprint == command.fingerprint,
+            record.failureCause == nil, record.failureStage == nil, record.failureDescription == nil
+        else { return false }
+        let token = try history.token(for: record)
+        return token.scope == scope && token.generation == generation && token.command == command.id
+    }
+
     // Recover from the last durable stage. A saved decision can be finalized locally. If
     // delivery may have begun without a saved decision, only the host can say what happened.
     func reconcile(_ transaction: HistoryOperationRecord) async -> HistoryResult {

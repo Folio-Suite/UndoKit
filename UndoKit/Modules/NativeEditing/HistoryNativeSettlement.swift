@@ -5,6 +5,9 @@ import Foundation
 
 extension HistoryNativeCoordinator {
     func capturePrerequisite() throws -> UUID? {
+        // A presentation refresh cannot resolve a session's failed journal inspection.
+        // Every ordinary reservation passes here. Host reconciliation stays available.
+        if let openingFailure = session.issue { throw openingFailure }
         guard !unknown, issue == nil else { throw issue ?? failure(.hostProtocol, suspended: true) }
         if fields.values.contains(where: \.requiresExplicitDecision) {
             throw failure(.unresolved, suspended: true)
@@ -42,6 +45,7 @@ extension HistoryNativeCoordinator {
             refreshAvailability()
             return result
         } catch {
+            if state.prepared != nil { state.requiresDecision = true }
             block(error)
             return .failure(issue!)
         }
@@ -55,14 +59,26 @@ extension HistoryNativeCoordinator {
             state.requiresDecision = false
             refreshAvailability()
         }
-        guard state.prepared == nil else { return }
+        if let command = state.prepared {
+            // A restored draft only reaches settlement after explicit Retry. Keep
+            // the old evidence until a fresh Command passes the original base check.
+            guard let engine = session.engine,
+                try engine.transaction.cancelledBeforeDelivery(command)
+            else { return }
+        }
         // The snapshot comparison includes the opaque revision. Equal text alone
         // cannot authorize rebasing captured intent onto a newer domain state.
         guard try await state.declaration.read() == state.base else {
             throw failure(.identityConflict, suspended: true)
         }
-        guard let generation = session.engine?.snapshot.generation else { throw failure(.missingHistory) }
-        state.prepared = try await state.declaration.prepare(state.base, state.proposed, generation)
+        guard let engine = session.engine, let generation = engine.snapshot.generation else {
+            throw failure(.missingHistory)
+        }
+        let prepared = try await state.declaration.prepare(state.base, state.proposed, generation)
+        // A cancelled caller cannot replace the recoverable evidence with a
+        // fresh identity that will never enter transaction preparation.
+        try engine.transaction.checkSettlementCancellation()
+        state.prepared = prepared
     }
     private func completeSettlement(
         _ result: HistoryResult, transaction: Transaction, state: HistoryNativeFieldState

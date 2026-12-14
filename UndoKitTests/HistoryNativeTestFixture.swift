@@ -25,9 +25,11 @@ import XCTest
         var receipts: [String: Receipt] = [:]
     }
     let directory: URL
-    let scope = UUID(), working = UUID()
+    let scope: UUID
+    let working: UUID
     var state = Stored()
     var loseNextReply = false
+    var deferOutcomeLookup = false
     var rejectNext = false
     var failReads = false
     var outcomeGate: NativeFieldReadGate?
@@ -52,7 +54,11 @@ import XCTest
         await fieldReadAction?()
         return try snapshot
     }
-    init(directory: URL) { self.directory = directory }
+    init(directory: URL, scope: UUID = UUID(), working: UUID = UUID()) {
+        self.directory = directory
+        self.scope = scope
+        self.working = working
+    }
     func open(_ mode: HistoryOpenMode) async throws {
         let file = directory.appendingPathComponent("Domain.json")
         if mode == .create {
@@ -105,6 +111,7 @@ import XCTest
         execute(effects, context: context)
     }
     func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<String> {
+        if deferOutcomeLookup { return .unresolved }
         if let outcomeGate { await outcomeGate.pause() }
         guard let receipt = state.receipts[key(token)] else { return .rejected }
         return outcome(receipt)
@@ -203,18 +210,30 @@ import XCTest
     let session: HistorySession
     let commands: HistoryCommands<String>
     let field: HistoryField<String>
+    func journalURL() throws -> URL {
+        let configuration = try XCTUnwrap(session.configuration)
+        return configuration.journalDirectory.appendingPathComponent(host.working.uuidString)
+            .appendingPathComponent(host.scope.uuidString).appendingPathComponent("7469746c65.json")
+    }
     static func open(
         limits: HistoryLimits = HistoryLimits(), capture: @escaping @Sendable (String) -> String = { $0 }
     ) async throws -> Self {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let host = NativeFieldTestHost(directory: root)
-        let sessions = HistorySessions()
+        let fixture = try await open(
+            host: NativeFieldTestHost(directory: root), mode: .create, limits: limits, capture: capture)
+        XCTAssertEqual(fixture.session.status.phase, .ready)
+        return fixture
+    }
+    static func open(
+        host: NativeFieldTestHost, mode: HistoryOpenMode, sessions: HistorySessions = HistorySessions(),
+        limits: HistoryLimits = HistoryLimits(), capture: @escaping @Sendable (String) -> String = { $0 }
+    ) async throws -> Self {
+        let root = host.directory
         let operation = try host.operation(capture: capture)
         let configuration = HistorySessionConfiguration(
             historyURL: root.appendingPathComponent("History.sqlite"),
-            scope: host.scope, workingIdentity: host.working, mode: .create, limits: limits)
+            scope: host.scope, workingIdentity: host.working, mode: mode, limits: limits)
         let session = await sessions.open(configuration: configuration, lease: host, operations: [operation.erased])
-        XCTAssertEqual(session.status.phase, .ready)
         let commands = try session.commands(for: operation)
         let field = HistoryField<String>(
             id: "title", mappingID: "title.replace", codec: .json(), commands: commands,
@@ -223,17 +242,7 @@ import XCTest
         return Self(root: root, host: host, sessions: sessions, session: session, commands: commands, field: field)
     }
     func reopen() async throws -> Self {
-        let operation = try host.operation()
-        let configuration = HistorySessionConfiguration(
-            historyURL: root.appendingPathComponent("History.sqlite"),
-            scope: host.scope, workingIdentity: host.working, mode: .existing)
-        let reopened = await sessions.open(configuration: configuration, lease: host, operations: [operation.erased])
-        let commands = try reopened.commands(for: operation)
-        let field = HistoryField<String>(
-            id: "title", mappingID: "title.replace", codec: .json(), commands: commands,
-            read: { try await host.readField() },
-            makeCommands: { base, proposed in proposed == base.value ? [] : [proposed] })
-        return Self(root: root, host: host, sessions: sessions, session: reopened, commands: commands, field: field)
+        try await Self.open(host: host, mode: .existing, sessions: sessions)
     }
     func adapter(owner: AnyObject = NSObject()) async throws -> (HistoryAttachment, NativeFieldTestAdapter) {
         let attachment = try session.attach(owner: owner)

@@ -44,6 +44,10 @@ return }
         attachment.disconnect()
         let reopened = try await first.reopen()
         let (restored, _) = try await reopened.adapter()
+        guard case .unexecuted = await restored.discardDraft() else {
+            XCTFail("Discard erased a Command that reached the host")
+            return
+        }
         guard case .accepted = await restored.retryDraft() else { XCTFail("Exact retry did not reconcile")
 return }
         XCTAssertEqual(first.host.state.revision, 1)
@@ -80,7 +84,7 @@ return }
         try adapter.change("draft")
         await first.session.close()
         attachment.disconnect()
-        let journal = try journalURL(first)
+        let journal = try first.journalURL()
         let bytes = Data("{\"format\":987,\"privateEvidence\":\"preserve\"}".utf8)
         try bytes.write(to: journal)
         let operation = try first.host.operation()
@@ -94,6 +98,7 @@ return }
         await refused.close()
         await first.close()
     }
+
     func testFailedFieldJournalWriteRetainsValuesAndPreventsHostRelease() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await fixture.adapter()
@@ -186,10 +191,5 @@ return }
         XCTAssertEqual(fixture.host.state.revision, 1)
         attachment.disconnect()
         await fixture.close()
-    }
-    private func journalURL(_ fixture: NativeFieldTestFixture) throws -> URL {
-        let configuration = try XCTUnwrap(fixture.session.configuration)
-        return configuration.journalDirectory.appendingPathComponent(fixture.host.working.uuidString)
-            .appendingPathComponent(fixture.host.scope.uuidString).appendingPathComponent("7469746c65.json")
     }
 }

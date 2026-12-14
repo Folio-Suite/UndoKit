@@ -209,6 +209,15 @@ extension HistoryAdmissionParticipant {
         }
     }
 
+    // An explicit settlement owns the edit. Cancelling a dependent Command
+    // leaves the draft it was waiting for independent of that cancellation.
+    func checkSettlementCancellation() throws {
+        if let slot = activeReservation, case .settle? = slot.request,
+            case .failure(let failure)? = slot.terminal {
+            throw failure
+        }
+    }
+
     private func cancelQueued(_ reservation: Reservation) {
         fail(reservation, failure: HistoryFailure(.cancelled, stage: .admission, disposition: .usable))
     }

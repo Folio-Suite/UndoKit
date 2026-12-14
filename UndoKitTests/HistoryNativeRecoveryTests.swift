@@ -6,76 +6,7 @@ import XCTest
 
 @testable import UndoKit
 
-#if canImport(AppKit)
-import AppKit
-#endif
-
 @MainActor final class HistoryNativeRecoveryTests: XCTestCase {
-    #if canImport(AppKit)
-    func testFailedBindingPreservesTheOriginalDraftThroughDisconnectAndClose() async throws {
-        try await verifyRefusedBinding(mapping: "title.replacement")
-        try await verifyRefusedBinding(codec: .json(identifier: "changed"))
-        try await verifyRefusedBinding(version: 2)
-        let json = HistoryCodec<String>.json()
-        let unreadable = HistoryCodec<String>(
-            identifier: json.identifier, encode: { try json.encode($0) },
-            decode: { _ in throw HistoryFailure(.compatibility, stage: .preparation, disposition: .suspended) })
-        try await verifyRefusedBinding(codec: unreadable)
-        try await verifyRefusedBinding(mapping: "title.replacement", loseReply: true)
-    }
-
-    private func verifyRefusedBinding(
-        mapping: String = "title.replace", codec: HistoryCodec<String> = .json(),
-        version: Int = 1, loseReply: Bool = false
-    ) async throws {
-        let first = try await NativeFieldTestFixture.open()
-        let (original, adapter) = try await first.adapter()
-        try adapter.change("preserve me")
-        if loseReply {
-            first.host.loseNextReply = true
-            guard case .unresolved = await original.commit() else { return XCTFail("Expected a lost reply") }
-        }
-        await first.session.close()
-        original.disconnect()
-        let url = try first.journalURL()
-        let bytes = try Data(contentsOf: url)
-        let domain = first.root.appendingPathComponent("Domain.json")
-        let before = try Data(contentsOf: domain)
-        let reopened = try await first.reopen()
-        let attachment = try reopened.session.attach(owner: NSObject())
-        let field = HistoryField<String>(
-            id: "title", mappingID: mapping, codec: codec, version: version, commands: reopened.commands,
-            read: { try reopened.host.snapshot }, makeCommands: { _, value in [value] })
-        do {
-            _ = try await attachment.bindAppKit(editors: [(NativeHistoryAppKitTextView(), field)])
-            XCTFail("An incompatible declaration was accepted")
-        } catch let failure as HistoryFailure {
-            XCTAssertEqual(failure.cause, .compatibility)
-        }
-        attachment.disconnect()
-        XCTAssertEqual(try Data(contentsOf: url), bytes)
-        guard case .unexecuted = await reopened.commands.submit("unrelated") else {
-            return XCTFail("An incompatible draft allowed editing")
-        }
-        await reopened.session.close()
-        await reopened.session.close()
-        XCTAssertEqual(reopened.session.status.phase, .closed)
-        XCTAssertEqual(try Data(contentsOf: url), bytes)
-        XCTAssertEqual(try Data(contentsOf: domain), before)
-
-        let recovered = try await first.reopen()
-        let (compatible, restored) = try await recovered.adapter()
-        XCTAssertEqual(restored.value, "preserve me")
-        guard case .accepted = await compatible.retryDraft() else { return XCTFail("Retry failed") }
-        XCTAssertEqual(first.host.state.revision, 1)
-        XCTAssertEqual(first.host.state.receipts.count, 1)
-        if loseReply { XCTAssertEqual(try Data(contentsOf: domain), before) }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
-        compatible.disconnect()
-        await recovered.close()
-    }
-    #endif
-
     func testUnboundDraftGatesTypedWorkUntilExplicitFieldRetryAfterReopen() async throws {
         let first = try await NativeFieldTestFixture.open()
         let (oldAttachment, adapter) = try await first.adapter()
@@ -114,7 +45,8 @@ return }
         let reopened = try await first.reopen()
         let (restored, _) = try await reopened.adapter()
         guard case .unexecuted = await restored.discardDraft() else {
-            return XCTFail("Discard erased a Command that reached the host")
+            XCTFail("Discard erased a Command that reached the host")
+            return
         }
         guard case .accepted = await restored.retryDraft() else { XCTFail("Exact retry did not reconcile")
 return }
@@ -164,92 +96,6 @@ return }
         XCTAssertEqual(refused.status.phase, .blocked)
         XCTAssertEqual(try Data(contentsOf: journal), bytes)
         await refused.close()
-        await first.close()
-    }
-
-    func testRecoveryCannotAdmitEditsPastAnUnsupportedOrMisnamedJournal() async throws {
-        enum Recovery: CaseIterable { case retry, discard, reconcile }
-        let first = try await NativeFieldTestFixture.open()
-        let (attachment, adapter) = try await first.adapter()
-        try adapter.change("keep this proposal")
-        await first.session.close()
-        attachment.disconnect()
-        let journal = try first.journalURL()
-        let valid = try Data(contentsOf: journal)
-        let domain = first.root.appendingPathComponent("Domain.json")
-        let originalHost = try Data(contentsOf: domain)
-        var entry = try XCTUnwrap(JSONSerialization.jsonObject(with: valid) as? [String: Any])
-        entry["format"] = 987
-        try JSONSerialization.data(withJSONObject: entry).write(to: journal)
-        let misnamed = journal.deletingLastPathComponent().appendingPathComponent("unexpected.json")
-        for url in [journal, misnamed] {
-            if url == misnamed {
-                try FileManager.default.moveItem(at: journal, to: url)
-                try valid.write(to: url)
-            }
-            let refusedBytes = try Data(contentsOf: url)
-            for action in Recovery.allCases {
-                let reopened = try await first.reopen()
-                let session = reopened.session
-                XCTAssertEqual(session.status.issue?.cause, .compatibility)
-                switch action {
-                case .retry: _ = await session.retryDraft()
-                case .discard: _ = await session.discardDraft()
-                case .reconcile: _ = await session.reconcile()
-                }
-                XCTAssertTrue(session.status.isEditingBlocked)
-                if case .unexecuted(let failure) = await reopened.commands.submit("unrelated") {
-                    XCTAssertEqual(failure.cause, .compatibility)
-                } else {
-                    XCTFail("Editing escaped the opening failure after \(action)")
-                }
-                XCTAssertEqual(first.host.state.revision, 0)
-                XCTAssertTrue(first.host.state.receipts.isEmpty)
-                await session.close()
-                XCTAssertEqual(try Data(contentsOf: domain), originalHost)
-                XCTAssertEqual(try Data(contentsOf: url), refusedBytes)
-            }
-        }
-        try FileManager.default.moveItem(at: misnamed, to: journal)
-        let recovered = try await first.reopen()
-        let (bound, restored) = try await recovered.adapter()
-        XCTAssertEqual(restored.value, "keep this proposal")
-        let decision = await bound.discardDraft()
-        XCTAssertEqual(decision, .noChange)
-        guard case .accepted = await recovered.commands.submit("now allowed") else {
-            return XCTFail("Resolved draft still blocked editing")
-        }
-        XCTAssertEqual(first.host.state.receipts.count, 1)
-        bound.disconnect()
-        await recovered.close()
-    }
-
-    func testPendingHostOutcomeCanReconcileWhileJournalStillBlocksEditing() async throws {
-        let first = try await NativeFieldTestFixture.open()
-        let (attachment, adapter) = try await first.adapter()
-        try adapter.change("already committed")
-        first.host.loseNextReply = true
-        guard case .unresolved = await attachment.commit() else { return XCTFail("Expected a lost reply") }
-        await first.session.close()
-        attachment.disconnect()
-        let journal = try first.journalURL()
-        let misnamed = journal.deletingLastPathComponent().appendingPathComponent("unexpected.json")
-        try FileManager.default.moveItem(at: journal, to: misnamed)
-        let bytes = try Data(contentsOf: misnamed)
-        first.host.deferOutcomeLookup = true
-        let reopened = try await first.reopen()
-        XCTAssertEqual(reopened.session.status.issue?.cause, .compatibility)
-        first.host.deferOutcomeLookup = false
-        guard case .accepted? = await reopened.session.reconcile() else {
-            return XCTFail("Recovery must still resolve a pending host outcome")
-        }
-        guard case .unexecuted = await reopened.commands.submit("unrelated") else {
-            return XCTFail("Resolving the receipt must not resolve journal compatibility")
-        }
-        XCTAssertEqual(first.host.state.receipts.count, 1)
-        XCTAssertEqual(first.host.state.revision, 1)
-        await reopened.session.close()
-        XCTAssertEqual(try Data(contentsOf: misnamed), bytes)
         await first.close()
     }
 

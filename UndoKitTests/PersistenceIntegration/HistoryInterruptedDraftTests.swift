@@ -41,11 +41,19 @@ import XCTest
 
     private enum Decision: CaseIterable { case discard, retry, retryAfterRevisionChange, retryAfterValueChange }
 
+    private func interruptedDraft(in root: URL) async throws -> NativeFieldTestFixture {
+        try await process.run("prepare", root: root, expected: 91)
+        let fixture = try await open(root, mode: .existing)
+        XCTAssertTrue(fixture.session.status.requiresDraftDecision)
+        XCTAssertEqual(fixture.host.state.revision, 0)
+        XCTAssertTrue(fixture.host.state.receipts.isEmpty)
+        return fixture
+    }
+
     private func verify(_ decision: Decision) async throws {
         let root = try testDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        try await process.run("prepare", root: root, expected: 91)
-        let reopened = try await open(root, mode: .existing)
+        let reopened = try await interruptedDraft(in: root)
         let (attachment, adapter) = try await reopened.adapter()
         XCTAssertEqual(adapter.value, "retained draft")
         XCTAssertTrue(reopened.session.status.requiresDraftDecision)
@@ -53,8 +61,6 @@ import XCTest
             XCTFail("Ordinary work bypassed a draft decision")
             return
         }
-        XCTAssertEqual(reopened.host.state.revision, 0)
-        XCTAssertTrue(reopened.host.state.receipts.isEmpty)
         let journal = try reopened.journalURL()
         let bytes = try Data(contentsOf: journal)
         let original = try XCTUnwrap(JSONDecoder().decode(HistoryFieldJournal.self, from: bytes).prepared)
@@ -98,8 +104,7 @@ import XCTest
     private func verifyConflictingIntent() async throws {
         let root = try testDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        try await process.run("prepare", root: root, expected: 91)
-        let fixture = try await open(root, mode: .existing)
+        let fixture = try await interruptedDraft(in: root)
         let journal = try fixture.journalURL()
         let bytes = try Data(contentsOf: journal)
         var entry = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])

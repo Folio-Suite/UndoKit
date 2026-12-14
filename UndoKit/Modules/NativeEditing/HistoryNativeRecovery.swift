@@ -154,10 +154,7 @@ extension HistoryNativeCoordinator {
         return await session.settleEditing()
     }
     func discardDraft() async -> HistorySubmissionResult {
-        // A prepared Command with no proved rejection can still have host effects.
-        // Refreshing its editor cannot resolve that outcome.
-        guard !unknown, !closing, unboundJournals.isEmpty,
-            fields.values.allSatisfy({ $0.compatible && ($0.prepared == nil || $0.rejected) })
+        guard !unknown, !closing, unboundJournals.isEmpty, fields.values.allSatisfy(\.compatible)
         else { return .unexecuted(failure(.unresolved, suspended: true)) }
         guard session.status.phase == .ready || session.status.phase == .blocked,
             let engine = session.engine
@@ -169,6 +166,12 @@ extension HistoryNativeCoordinator {
         do {
             return try await engine.transaction.withReconciliation {
                 session.refreshStatus()
+                // Verify every prepared draft before refreshing even one field.
+                for state in fields.values where !state.rejected {
+                    if let command = state.prepared, try !engine.transaction.cancelledBeforeDelivery(command) {
+                        return .unexecuted(failure(.unresolved, suspended: true))
+                    }
+                }
                 return await engine.transaction.withHostCallback { await discardCurrentFields() }
             }
         } catch { return .unexecuted(HistorySession.describe(error, stage: .admission)) }

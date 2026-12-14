@@ -37,7 +37,7 @@ import AppKit
         }
         await first.session.close()
         original.disconnect()
-        let url = try journalURL(first)
+        let url = try first.journalURL()
         let bytes = try Data(contentsOf: url)
         let domain = first.root.appendingPathComponent("Domain.json")
         let before = try Data(contentsOf: domain)
@@ -113,6 +113,9 @@ return }
         attachment.disconnect()
         let reopened = try await first.reopen()
         let (restored, _) = try await reopened.adapter()
+        guard case .unexecuted = await restored.discardDraft() else {
+            return XCTFail("Discard erased a Command that reached the host")
+        }
         guard case .accepted = await restored.retryDraft() else { XCTFail("Exact retry did not reconcile")
 return }
         XCTAssertEqual(first.host.state.revision, 1)
@@ -149,7 +152,7 @@ return }
         try adapter.change("draft")
         await first.session.close()
         attachment.disconnect()
-        let journal = try journalURL(first)
+        let journal = try first.journalURL()
         let bytes = Data("{\"format\":987,\"privateEvidence\":\"preserve\"}".utf8)
         try bytes.write(to: journal)
         let operation = try first.host.operation()
@@ -171,7 +174,7 @@ return }
         try adapter.change("keep this proposal")
         await first.session.close()
         attachment.disconnect()
-        let journal = try journalURL(first)
+        let journal = try first.journalURL()
         let valid = try Data(contentsOf: journal)
         let domain = first.root.appendingPathComponent("Domain.json")
         let originalHost = try Data(contentsOf: domain)
@@ -229,7 +232,7 @@ return }
         guard case .unresolved = await attachment.commit() else { return XCTFail("Expected a lost reply") }
         await first.session.close()
         attachment.disconnect()
-        let journal = try journalURL(first)
+        let journal = try first.journalURL()
         let misnamed = journal.deletingLastPathComponent().appendingPathComponent("unexpected.json")
         try FileManager.default.moveItem(at: journal, to: misnamed)
         let bytes = try Data(contentsOf: misnamed)
@@ -342,10 +345,5 @@ return }
         XCTAssertEqual(fixture.host.state.revision, 1)
         attachment.disconnect()
         await fixture.close()
-    }
-    private func journalURL(_ fixture: NativeFieldTestFixture) throws -> URL {
-        let configuration = try XCTUnwrap(fixture.session.configuration)
-        return configuration.journalDirectory.appendingPathComponent(fixture.host.working.uuidString)
-            .appendingPathComponent(fixture.host.scope.uuidString).appendingPathComponent("7469746c65.json")
     }
 }

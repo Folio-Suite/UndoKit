@@ -45,6 +45,7 @@ extension HistoryNativeCoordinator {
             refreshAvailability()
             return result
         } catch {
+            if state.prepared != nil { state.requiresDecision = true }
             block(error)
             return .failure(issue!)
         }
@@ -58,7 +59,13 @@ extension HistoryNativeCoordinator {
             state.requiresDecision = false
             refreshAvailability()
         }
-        guard state.prepared == nil else { return }
+        if let command = state.prepared {
+            // A restored draft only reaches settlement after explicit Retry. Keep
+            // the old evidence until a fresh Command passes the original base check.
+            guard let engine = session.engine,
+                try engine.transaction.cancelledBeforeDelivery(command)
+            else { return }
+        }
         // The snapshot comparison includes the opaque revision. Equal text alone
         // cannot authorize rebasing captured intent onto a newer domain state.
         guard try await state.declaration.read() == state.base else {

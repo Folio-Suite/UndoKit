@@ -53,6 +53,8 @@ extension HistoryApplicationSessionTests {
         if let result = await first.result() { assertAccepted(result) }
         if let result = await second.result() { assertAccepted(result) }
         XCTAssertEqual(log.values, [1, 2])
+        XCTAssertEqual(try session.advanced.historyPage(limit: 3).count, 2)
+        XCTAssertTrue(session.status.canUndo)
         await session.close()
     }
 
@@ -62,12 +64,14 @@ extension HistoryApplicationSessionTests {
         let started = XCTestExpectation(description: "Cancellable Command entered its encoder")
         let release = DispatchSemaphore(value: 0)
         defer { release.signal() }
+        let lateEncoding = XCTestExpectation(description: "Cancelled encoder completed late")
         let codec = HistoryCodec<Int>(
             identifier: "cancellable-int",
             encode: { value in
                 if value == 1 {
                     started.fulfill()
                     release.wait()
+                    lateEncoding.fulfill()
                 }
                 return try JSONEncoder().encode(value)
             }, decode: { try JSONDecoder().decode(Int.self, from: $0) })
@@ -85,10 +89,14 @@ extension HistoryApplicationSessionTests {
         first.task.cancel()
         let cancelled = await first.result()
         release.signal()
+        guard await waitForHistoryTestSignal(lateEncoding) else { return }
         XCTAssertEqual(cancelled, .unexecuted(HistoryFailure(.cancelled, stage: .admission, disposition: .usable)))
         assertAccepted(await commands.submit(2))
         let delivered = await host.delivered()
+        let receipts = await host.receiptCount()
         XCTAssertEqual(delivered, [2])
+        XCTAssertEqual(receipts, 1)
+        XCTAssertTrue(session.status.canUndo)
         await session.close()
     }
 
@@ -137,6 +145,50 @@ extension HistoryApplicationSessionTests {
         assertAccepted(await commands.submit(3))
         let afterFresh = await host.delivered()
         XCTAssertEqual(afterFresh, [1, 3])
+        await session.close()
+    }
+
+    func testActorLocalEncodingFailureCannotMaskGenerationRetirement() async throws {
+        let directory = try sessionTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let entered = XCTestExpectation(description: "Local codec started")
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let codec = HistoryCodec<Int>(
+            identifier: "local-int",
+            encode: { value in
+                if value == 1 {
+                    entered.fulfill()
+                    release.wait()
+                    throw CocoaError(.coderInvalidValue)
+                }
+                return try JSONEncoder().encode(value)
+            }, decode: { try JSONDecoder().decode(Int.self, from: $0) })
+        let owners = HistorySessions()
+        let host = SessionTestHost()
+        let operation = try HistoryLocalOperation(
+            operation: "local.int", commandCodec: codec, effectCodec: .json(),
+            handler: host, fingerprint: { try JSONEncoder().encode($0) })
+        let session = await owners.open(
+            configuration: applicationConfig(directory), lease: SessionTestLease(), operations: [operation.erased])
+        let retired = try session.localCommands(for: operation)
+        let submission = ObservedHistoryTask("Outstanding codec returned after generation retirement") {
+            await host.submit(1, using: retired)
+        }
+        defer { submission.task.cancel() }
+        guard await waitForHistoryTestSignal(entered) else { return }
+        _ = try session.advanced.clearHistory(adopting: HistoryPayload(family: "baseline", data: Data([0])))
+        release.signal()
+        let result = await submission.result()
+        XCTAssertEqual(result, .unexecuted(HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)))
+        XCTAssertFalse(session.status.canUndo)
+        let fresh = try session.localCommands(for: operation)
+        assertAccepted(await host.submit(2, using: fresh))
+        let values = await host.delivered()
+        let receipts = await host.receiptCount()
+        XCTAssertEqual(values, [2])
+        XCTAssertEqual(receipts, 1)
+        XCTAssertTrue(session.status.canUndo)
         await session.close()
     }
 

@@ -94,17 +94,10 @@ extension HistoryOperationHandler {
         guard commands.operation.definition.handler === self else {
             return .unexecuted(HistoryFailure(.identityConflict, stage: .admission, disposition: .usable))
         }
-        do {
-            let encoded = try commands.operation.definition.encode(values, generation: commands.generation)
-            return await commands.session.submitEncoded(
-                encoded, epoch: commands.epoch,
-                generation: commands.generation, operation: commands.operation.erased)
-        } catch {
-            return .unexecuted(
-                HistoryFailure(
-                    .invalidInput, stage: .admission, disposition: .usable,
-                    underlyingDescription: String(describing: error)))
-        }
+        let encoding = Result { try commands.operation.definition.encode(values, generation: commands.generation) }
+        return await commands.session.submitEncoded(
+            encoding, epoch: commands.epoch,
+            generation: commands.generation, operation: commands.operation.erased)
     }
 }
 
@@ -124,17 +117,10 @@ extension HistoryOperationHandler {
         guard commands.operation.definition.handler === self else {
             return .unexecuted(HistoryFailure(.identityConflict, stage: .admission, disposition: .usable))
         }
-        do {
-            let encoded = try commands.operation.definition.encode(values, generation: commands.generation)
-            return await commands.session.submitEncoded(
-                encoded, epoch: commands.epoch,
-                generation: commands.generation, operation: commands.operation.erased)
-        } catch {
-            return .unexecuted(
-                HistoryFailure(
-                    .invalidInput, stage: .admission, disposition: .usable,
-                    underlyingDescription: String(describing: error)))
-        }
+        let encoding = Result { try commands.operation.definition.encode(values, generation: commands.generation) }
+        return await commands.session.submitEncoded(
+            encoding, epoch: commands.epoch,
+            generation: commands.generation, operation: commands.operation.erased)
     }
 }
 
@@ -153,15 +139,23 @@ extension HistorySession {
         return HistoryLocalCommands(session: self, operation: operation, epoch: epoch, generation: generation)
     }
     func submitEncoded(
-        _ command: HistoryCommand, epoch: UUID, generation: UUID,
+        _ encoding: Result<HistoryCommand, any Error>, epoch: UUID, generation: UUID,
         operation: AnyHistoryOperation
     ) async -> HistorySubmissionResult {
         do {
-            // Actor-local values are already encoded. Check the handle again at
-            // admission because its generation or session may have retired.
+            // Encoding ran on the handler's actor. The session's generation or
+            // lifetime may have ended before that attempt returned.
             try requireHandle(epoch: epoch, generation: generation, operation: operation)
             guard let engine else { throw failure(.missingHistory) }
-            return HistorySubmissionResult(await engine.submit(command))
+            switch encoding {
+            case .success(let command):
+                return HistorySubmissionResult(await engine.submit(command))
+            case .failure(let error):
+                return .unexecuted(
+                    HistoryFailure(
+                        .invalidInput, stage: .admission, disposition: .usable,
+                        underlyingDescription: String(describing: error)))
+            }
         } catch { return .unexecuted(Self.describe(error, stage: .admission)) }
     }
 }

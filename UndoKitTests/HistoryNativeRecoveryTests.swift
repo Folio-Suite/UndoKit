@@ -6,7 +6,76 @@ import XCTest
 
 @testable import UndoKit
 
+#if canImport(AppKit)
+import AppKit
+#endif
+
 @MainActor final class HistoryNativeRecoveryTests: XCTestCase {
+    #if canImport(AppKit)
+    func testFailedBindingPreservesTheOriginalDraftThroughDisconnectAndClose() async throws {
+        try await verifyRefusedBinding(mapping: "title.replacement")
+        try await verifyRefusedBinding(codec: .json(identifier: "changed"))
+        try await verifyRefusedBinding(version: 2)
+        let json = HistoryCodec<String>.json()
+        let unreadable = HistoryCodec<String>(
+            identifier: json.identifier, encode: { try json.encode($0) },
+            decode: { _ in throw HistoryFailure(.compatibility, stage: .preparation, disposition: .suspended) })
+        try await verifyRefusedBinding(codec: unreadable)
+        try await verifyRefusedBinding(mapping: "title.replacement", loseReply: true)
+    }
+
+    private func verifyRefusedBinding(
+        mapping: String = "title.replace", codec: HistoryCodec<String> = .json(),
+        version: Int = 1, loseReply: Bool = false
+    ) async throws {
+        let first = try await NativeFieldTestFixture.open()
+        let (original, adapter) = try await first.adapter()
+        try adapter.change("preserve me")
+        if loseReply {
+            first.host.loseNextReply = true
+            guard case .unresolved = await original.commit() else { return XCTFail("Expected a lost reply") }
+        }
+        await first.session.close()
+        original.disconnect()
+        let url = try journalURL(first)
+        let bytes = try Data(contentsOf: url)
+        let domain = first.root.appendingPathComponent("Domain.json")
+        let before = try Data(contentsOf: domain)
+        let reopened = try await first.reopen()
+        let attachment = try reopened.session.attach(owner: NSObject())
+        let field = HistoryField<String>(
+            id: "title", mappingID: mapping, codec: codec, version: version, commands: reopened.commands,
+            read: { try reopened.host.snapshot }, makeCommands: { _, value in [value] })
+        do {
+            _ = try await attachment.bindAppKit(editors: [(NativeHistoryAppKitTextView(), field)])
+            XCTFail("An incompatible declaration was accepted")
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure.cause, .compatibility)
+        }
+        attachment.disconnect()
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        guard case .unexecuted = await reopened.commands.submit("unrelated") else {
+            return XCTFail("An incompatible draft allowed editing")
+        }
+        await reopened.session.close()
+        await reopened.session.close()
+        XCTAssertEqual(reopened.session.status.phase, .closed)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        XCTAssertEqual(try Data(contentsOf: domain), before)
+
+        let recovered = try await first.reopen()
+        let (compatible, restored) = try await recovered.adapter()
+        XCTAssertEqual(restored.value, "preserve me")
+        guard case .accepted = await compatible.retryDraft() else { return XCTFail("Retry failed") }
+        XCTAssertEqual(first.host.state.revision, 1)
+        XCTAssertEqual(first.host.state.receipts.count, 1)
+        if loseReply { XCTAssertEqual(try Data(contentsOf: domain), before) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        compatible.disconnect()
+        await recovered.close()
+    }
+    #endif
+
     func testUnboundDraftGatesTypedWorkUntilExplicitFieldRetryAfterReopen() async throws {
         let first = try await NativeFieldTestFixture.open()
         let (oldAttachment, adapter) = try await first.adapter()

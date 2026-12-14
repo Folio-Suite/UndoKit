@@ -76,9 +76,11 @@ import Foundation
             guard existing.matches(field) else { throw failure(.identityConflict) }
             return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
         }
-        fields[field.id] = state
         do {
             try state.restore(configuration: configuration, generation: generation)
+            // Close may persist or remove a journal for every registered field.
+            // Only a successful restore grants that authority.
+            fields[field.id] = state
             unboundJournals.remove(field.id)
         } catch {
             block(error)

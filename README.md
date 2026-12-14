@@ -10,9 +10,10 @@ A user can undo individual keystrokes in an active editor, commit an edit,
 then close and reopen the document and undo the entire edit.
 Your app keeps its data model and decides what each edit means.
 
-This checkout targets the [1.0 API](docs/maintenance/api-baseline/README.md).
-Qualification is in progress. For the published [0.2.2 beta](https://github.com/Folio-Suite/UndoKit/releases/tag/0.2.2),
-use the [versioned guides](https://foliosuite.dev/UndoKit/versions/0.2.2/documentation/undokit/).
+Start with [UndoKit 1.0.0](https://github.com/Folio-Suite/UndoKit/releases/tag/1.0.0)
+and its [versioned guides](https://foliosuite.dev/UndoKit/versions/1.0.0/documentation/undokit/).
+See the [support policy](docs/support.md) for maintenance coverage and
+[Latest](https://foliosuite.dev/documentation/undokit/) for current guides.
 
 ## Try it in a small app
 

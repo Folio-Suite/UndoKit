@@ -14,8 +14,10 @@ authentication and out of pull request workflows.
 The account needs repository administration access. The CLI also reads the
 organization fork-approval policy, which requires organization Administration
 read for a fine-grained credential or `admin:org` for a classic OAuth token.
-An HTTP 403 or 404 on that endpoint means the settings snapshot is unverified.
-Have an organization administrator run the review with authorized local access.
+If only this organization request returns HTTP 403, an authorized maintainer
+can instead open the signed-in [Folio-Suite Actions settings](https://github.com/organizations/Folio-Suite/settings/actions)
+and inspect the selected public fork workflow approval option. For a 404 or
+another failed read, resolve access before proceeding.
 Applying changes also requires repository Administration write for the three
 controls, and Issues write for labels and milestones. [GitHub Actions permissions](https://docs.github.com/en/rest/actions/permissions#get-fork-pr-contributor-approval-permissions-for-an-organization)
 
@@ -38,6 +40,13 @@ Set `REVIEWED_PLAN` to a local JSON file outside the checkout. `check` and
 repository and ID, every old and new value, the prerequisites and blockers, and
 the inherited rules and policies before authorizing an apply. The preview also
 reports the observed and desired settings for all three activation stages.
+
+For the 403 case only, pass `--observed-org-policy` with the exact selected
+value on each invocation. Use `first_time_contributors_new_to_github`,
+`first_time_contributors` or `all_external_contributors`. Read the page again
+before apply. The preview records `organization-page` as the source. The CLI
+never reuses that observation from a plan and rejects conflicts with an API
+read. All repository controls still require direct API verification.
 
 `apply` derives the same preview again from GitHub and the exact reviewed inputs
 before its first write. It reads the managed settings back and reports any drift.
@@ -75,6 +84,15 @@ aggregate check. It prevents force pushes and branch deletion, with zero
 required peer approvals and an empty bypass list. The planned fork policy
 requires workflow approval for all external contributors. Verify effective
 rules on both branches and read back inherited settings after activation.
+GitHub can return an extra review flag for unattributed changes. It has no
+effect at zero required approvals. The comparator preserves the flag when
+approvals are required. [Ruleset fields](https://docs.github.com/en/rest/repos/rules)
+
+For recovery, compare the live ruleset ID, effective branch rules, inherited
+settings and the last reviewed configuration on `main`. Preview only the
+affected stage, inspect any unmanaged rules and obtain review before restoring
+it. Repeat both branch reads and the drift check. Never replay an old create
+request or temporarily remove the required check.
 
 ## Enable immutable releases after rehearsal
 
@@ -103,11 +121,13 @@ Use `unzip`, `gzip` and `tar` to verify archive integrity and list the expected
 XCFramework and DocC entries. The CLI also verifies all five hashes and checks
 the manifest and checksum sidecar against the framework archive.
 
-The rehearsal qualification JSON uses `schemaVersion` `1`, `mode` `simulated`,
-and `result` `passed`. Its `releaseVersion` and `frameworkBuildNumber` match the
-rehearsal, and its `archiveSHA256` and `manifestSHA256` match the packaged ZIP
-and manifest. Its `checks` object maps at least one named rehearsal check to
-`passed`. Retain the full rehearsal report for review.
+The [rehearsal](rehearsal.md) exports the five downloaded bytes and a local
+record. The qualification JSON uses `schemaVersion` `1`, `mode` `simulated`
+and `result` `passed`. Under `candidate`, the version, build, archive and
+manifest digests must match the retained files. The full recovery-patch
+check list must be present with all required results passing. The original
+compact fixture format carries those identities at the top level and maps
+named draft checks to `passed`. Retain the full report for review.
 Enabling the setting affects future publication. [GitHub immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 
 After each activation, repeat `preview --activate` for the same setting and

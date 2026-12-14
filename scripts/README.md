@@ -65,11 +65,13 @@ with `ruby scripts/<path>`.
 | [Freeze and verify the five draft assets](../docs/documentation-site.md#freeze-the-five-release-assets) | `release/assets_test.rb` |
 | [Exact release approval and public audit entry](../docs/maintenance/release-approval.md) | `release/approval_test.rb` |
 | [Publish and recover an approved release](../docs/maintenance/publication.md) | `release/publish_test.rb` |
+| [Public installation](../docs/maintenance/public-install.md) and [website handoff](../docs/maintenance/website-handoff.md) | `release/public-install_test.rb`, `release/website-handoff_test.rb` |
+| [Simulated maintenance cycle and readiness](../docs/maintenance/rehearsal.md) | `release/publish_test.rb -n /test_rehearsal/`, `repository/settings_test.rb` |
 | Release line transitions and CI selection | `maintenance/release-lines_test.rb`, `maintenance/ci-changes-fixtures.rb` |
 | CI workflow and final decision | `maintenance/ci-workflow_test.rb`, `maintenance/ci-gate_test.rb` |
 | Production fixes and published API | `maintenance/forward-ports_test.rb`, `consumer/check-patch-test.rb` |
 | [Candidate forward-port audit](../docs/maintenance/forward-port-audit.md) | `release/forward-port-audit_test.rb` |
-| Native iOS test evidence and simulator cleanup | `test-native-ios-fixtures.rb` |
+| Native iOS test evidence, simulator cleanup and consumer recovery | `test-native-ios-fixtures.rb`, `test-native-consumer.rb` |
 | Native and scale runners | `test-uikit-runner.rb`, `test-scale-simulator.rb`, `test-scale-runner.rb` |
 | DocC staging and release assets | `documentation/tests/site_test.rb`, `documentation/release_asset_test.rb` |
 | Assembly and release verification | `xcframework/contract_test.rb`, `release/candidate_test.rb` |

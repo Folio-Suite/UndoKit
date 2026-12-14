@@ -172,6 +172,11 @@ jobs:
           fetch-depth: 0
       - name: Verify producer toolchain
         run: ruby scripts/check-toolchain.rb
+      - name: Verify private module boundaries
+        run: |
+          ruby scripts/modules/boundaries.rb
+          ruby scripts/modules/boundaries_test.rb
+          ruby scripts/modules/access.rb
       - name: Verify the public API comparison
         run: ruby scripts/consumer/public-api-inventory-test.rb
       - name: Run maintenance regression gate
@@ -262,7 +267,7 @@ jobs:
           UNDOKIT_SCALE_SMOKE: "1"
           CONFIGURATION: ${{ matrix.configuration }}
         run: scripts/test-package.sh --configuration "$(echo "$CONFIGURATION" | tr '[:upper:]' '[:lower:]')"
-      - name: Exercise both test bundles in the shared Xcode scheme
+      - name: Exercise all test bundles in the shared Xcode scheme
         if: matrix.configuration == 'Debug'
         run: |
           results="$RUNNER_TEMP/UndoKitTests.xcresult"

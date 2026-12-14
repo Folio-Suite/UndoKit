@@ -56,6 +56,10 @@ def verify_hidden!(compiler, directory, filename, imported_module, probes, allow
   true
 end
 
+modules = JSON.parse(File.read(File.expand_path("../modules/policy.json", __dir__)))
+private_names = modules.keys.reject { |name| name == "UndoKit" || name.end_with?("Tests") }
+private_module = /\b(?:#{Regexp.union(private_names)})\b/
+
 record_types = %w[
   HistoryScopeRecord HistoryOperationRecord HistoryActionRecord HistoryCheckpointRecord
   HistoryStoreRecord HistoryGapRecord HistoryHoldRecord HistoryResourceRecord
@@ -94,8 +98,8 @@ Dir.mktmpdir("undokit-public-surface-") do |directory|
       next if path.end_with?(".private.swiftinterface", ".package.swiftinterface")
       next if require_interface && !path.end_with?(".swiftinterface")
 
-      if path.end_with?(".swiftinterface") && File.read(path).match?(/\bimport\s+UndoKitPersistence\b/)
-        abort "UndoKit's public Swift interface imports UndoKitPersistence: #{path}"
+      if path.end_with?(".swiftinterface") && (leak = File.read(path)[private_module])
+        abort "UndoKit's public Swift interface mentions #{leak}: #{path}"
       end
       FileUtils.cp(path, isolated_module)
     end

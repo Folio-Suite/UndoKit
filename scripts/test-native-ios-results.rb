@@ -5,7 +5,15 @@ require 'json'
 require 'open3'
 
 module UndoKitNativeTestResults
-  BUNDLES = %w[UndoKitTests UndoKitPersistenceTests].freeze
+  # A reviewed runner on main also verifies 1.0 sources predating the module policy.
+  def self.required_bundles(source)
+    policy = File.join(source, 'scripts/modules/policy.json')
+    baseline = %w[UndoKitTests UndoKitPersistenceTests]
+    return baseline unless File.file?(policy)
+
+    baseline | JSON.parse(File.read(policy)).keys.grep(/Tests\z/)
+  end
+
   UIKIT_SUITE = 'HistoryUIKitBindingTests'.freeze
   COUNTS = {
     'Passed' => 'passed', 'Skipped' => 'skipped', 'Failed' => 'failed', 'Expected Failure' => 'expectedFailures'
@@ -40,7 +48,7 @@ module UndoKitNativeTestResults
     counts.merge('total' => cases.size)
   end
 
-  def self.verify(result, output, report, started_at: nil, destination: nil)
+  def self.verify(result, output, report, started_at: nil, destination: nil, source: File.expand_path('..', __dir__))
     summary = read(result, 'summary', output)
     tree = read(result, 'tests', output)
     report['result'] = summary.fetch('result')
@@ -55,7 +63,7 @@ module UndoKitNativeTestResults
       end
     end
 
-    bundles = BUNDLES.to_h do |name|
+    bundles = required_bundles(source).to_h do |name|
       bundle_nodes = nodes(tree.fetch('testNodes'), 'Unit test bundle', name)
       counts = totals(bundle_nodes)
       errors << "No XCTest bundle named #{name}" if bundle_nodes.empty?
@@ -72,7 +80,7 @@ module UndoKitNativeTestResults
                        devices.first.fetch('osVersion') == destination.fetch('runtimeVersion') &&
                        devices.first.fetch('osBuildNumber', destination.fetch('runtimeBuild')) == destination.fetch('runtimeBuild')
       errors << 'XCTest ran on a different simulator or runtime' unless same_simulator
-      framework = nodes(tree.fetch('testNodes'), 'Unit test bundle', BUNDLES.first)
+      framework = nodes(tree.fetch('testNodes'), 'Unit test bundle', 'UndoKitTests')
       suite = nodes(framework, 'Test Suite', UIKIT_SUITE)
       report['uikitBinding'] = totals(suite)
       errors << "No passing tests in #{UIKIT_SUITE}" if report.fetch('uikitBinding').fetch('passed').zero?

@@ -273,6 +273,8 @@ extension HistoryPersistenceFailureTests {
             XCTAssertEqual(failure.disposition, .suspended)
         }
         XCTAssertTrue(fixture.engine.snapshot.isSuspended)
+        XCTAssertEqual(try fixture.store.context.count(for: HistoryRetiredCommandRecord.fetchRequest()), 0)
+        XCTAssertEqual(try fixture.store.context.count(for: HistoryGapRecord.fetchRequest()), 0)
         XCTAssertEqual(try fixture.engine.historyPage(limit: 10).map(\.groupID), commandIDs)
         XCTAssertEqual(try fixture.engine.retentionHolds().map(\.id), [hold.id])
         XCTAssertEqual(try fixture.store.requiredObjects(in: fixture.resource.storeID, limit: 10)

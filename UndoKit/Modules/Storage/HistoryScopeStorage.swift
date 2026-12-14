@@ -68,14 +68,22 @@ import Foundation
         case .retention: return context.hasChanges
         }
         return context.insertedObjects.union(context.updatedObjects).contains { object in
-            guard let transaction = object as? HistoryOperationRecord,
-                  transaction.stage == stage else { return false }
+            guard let command = savingCommand(object, stage: stage) else { return false }
             if let identity = HistoryEngine.injectedFinalizationIdentity {
                 return ObjectIdentifier(self) == identity.owner && scope == identity.scope
-                    && transaction.commandID == identity.command.uuidString
+                    && command == identity.command.uuidString
             }
             return true
         }
+    }
+
+    private func savingCommand(_ object: NSManagedObject, stage: String) -> String? {
+        if let transaction = object as? HistoryOperationRecord, transaction.stage == stage {
+            return transaction.commandID
+        }
+        // Recording Off replaces the pending operation with a receipt in the final save.
+        guard stage == "accepted" else { return nil }
+        return (object as? HistoryRetiredCommandRecord)?.commandID
     }
     #endif
 

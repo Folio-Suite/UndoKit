@@ -84,41 +84,25 @@ extension HistoryTransactionCoordinator {
     }
 
     func finalizeSessionAccepted(_ transaction: HistoryOperationRecord) throws -> HistoryResult {
-        let token = try history.token(for: transaction)
-        let groupID = token.command
         let kind = HistoryDeliveryKind(rawValue: transaction.kind ?? "") ?? .command
         let targetID = transaction.targetGroupID.flatMap(UUID.init(uuidString:))
         let effects = try stagedEffects(for: transaction)
-        let receipt = history.records.insert(HistoryRetiredCommandRecord.self)
-        receipt.key = history.records.transactionKey(token.command)
-        receipt.scopeKey = scope.uuidString
-        receipt.generationID = token.generation.uuidString
-        receipt.commandID = token.command.uuidString
-        receipt.fingerprint = transaction.fingerprint
-        receipt.sequence = token.sequence
-        receipt.groupID = groupID.uuidString
-        let gap = history.records.insert(HistoryGapRecord.self)
-        gap.key = UUID().uuidString
-        gap.scopeKey = scope.uuidString
-        gap.generationID = token.generation.uuidString
-        gap.lowerExclusiveSequence = token.sequence - 1
-        gap.upperInclusiveSequence = token.sequence
-        context.delete(transaction)
+        let receipt = try history.stageRetirement(of: transaction, for: .recordingOff)
         let scopeRow = try history.scopeRecord()
-        positionPolicy.acceptTransientBoundary(sequence: token.sequence, scopeRow: scopeRow)
+        positionPolicy.acceptTransientBoundary(sequence: receipt.token.sequence, scopeRow: scopeRow)
         scopeRow.committedVersion += 1
         try history.saveContext()
         // Reopening may finish a previous session’s accepted edit. Keep its receipt and gap,
         // but never resurrect that session’s in-memory Undo stack.
-        guard token.sequence >= sessionStartSequence else {
+        guard receipt.token.sequence >= sessionStartSequence else {
             updateSnapshot()
-            return .accepted(HistoryReceipt(token: token, groupID: groupID))
+            return .accepted(receipt)
         }
         positionPolicy.accepted(
-            kind: kind, groupID: groupID, targetID: targetID,
+            kind: kind, groupID: receipt.groupID, targetID: targetID,
             effects: effects, maximumGroups: limits.maxUndoGroups)
         updateSnapshot()
-        return .accepted(HistoryReceipt(token: token, groupID: groupID))
+        return .accepted(receipt)
     }
 
     private func closeUsableFailure(_ failure: HistoryFailure,

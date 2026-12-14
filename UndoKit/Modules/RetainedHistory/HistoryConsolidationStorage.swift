@@ -64,28 +64,4 @@ extension RetainedHistory {
         }
         return kept.intersection(Set(groups.compactMap { $0.commandID }))
     }
-
-    // Keep just enough evidence to answer an exact retry and to reject reconstruction across
-    // the missing effect. Dropping the receipt could execute an accepted Command twice.
-    func retireAcceptedGroup(_ group: HistoryOperationRecord) throws {
-        let groupID = try group.uuid(group.commandID)
-        guard group.stage == "accepted" else {
-            throw HistoryFailure(.storage, stage: .finalization, disposition: .suspended)
-        }
-        let retired = history.records.insert(HistoryRetiredCommandRecord.self)
-        retired.key = history.records.transactionKey(groupID)
-        retired.scopeKey = scope.uuidString
-        retired.generationID = group.generationID
-        retired.commandID = group.commandID
-        retired.fingerprint = group.fingerprint
-        retired.sequence = group.sequence
-        retired.groupID = groupID.uuidString
-        let gap = history.records.insert(HistoryGapRecord.self)
-        gap.key = UUID().uuidString
-        gap.scopeKey = scope.uuidString
-        gap.generationID = group.generationID
-        gap.lowerExclusiveSequence = group.sequence - 1
-        gap.upperInclusiveSequence = group.sequence
-        context.delete(group)
-    }
 }

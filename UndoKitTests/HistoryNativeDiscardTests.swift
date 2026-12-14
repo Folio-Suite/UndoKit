@@ -117,7 +117,7 @@ import XCTest
         let transaction = try XCTUnwrap(fixture.session.nativeCoordinator.transaction)
         let state = try XCTUnwrap(fixture.session.nativeCoordinator.fields[fixture.field.id])
         let prepared = try XCTUnwrap(state.prepared)
-        let journal = try Data(contentsOf: state.journalURL)
+        let journal = try Data(contentsOf: fixture.journalURL())
         let receipts = try Data(contentsOf: fixture.root.appendingPathComponent("Domain.json"))
         let gate = NativeFieldReadGate()
         fixture.host.fieldReadGate = gate
@@ -134,7 +134,7 @@ import XCTest
         XCTAssertEqual(fixture.session.nativeCoordinator.transaction?.id, transaction.id)
         XCTAssertEqual(state.prepared?.id, prepared.id)
         XCTAssertTrue(state.requiresDecision)
-        XCTAssertEqual(try Data(contentsOf: state.journalURL), journal)
+        XCTAssertEqual(try Data(contentsOf: fixture.journalURL()), journal)
         XCTAssertEqual(try Data(contentsOf: fixture.root.appendingPathComponent("Domain.json")), receipts)
         gate.resume()
         let discarded = await discard.value

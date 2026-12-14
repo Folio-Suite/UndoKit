@@ -16,7 +16,7 @@ extension HistoryNativeCoordinator {
             if state.proposed != state.base.value || state.composing || state.prepared != nil {
                 state.requiresDecision = true
             }
-            try persist(state)
+            try state.persist()
         }
         guard !unknown else { throw failure(.hostProtocol, suspended: true) }
     }
@@ -32,6 +32,7 @@ extension HistoryNativeCoordinator {
         }
         adapters.values.compactMap(\.value).forEach { $0.detach() }
         adapters.removeAll()
+        for field in fields.values { field.retire() }
         fields.removeAll()
         settled.removeAll()
         guard let configuration = session.configuration, let generation = session.engine?.snapshot.generation else {
@@ -44,6 +45,7 @@ extension HistoryNativeCoordinator {
         if let transaction { retire(transaction) }
         adapters.values.compactMap(\.value).forEach { $0.detach() }
         adapters.removeAll()
+        for field in fields.values { field.retire() }
         fields.removeAll()
         settled.removeAll()
         journalDirectory = nil
@@ -64,23 +66,9 @@ extension HistoryNativeCoordinator {
             journalDirectory = owner
             unboundJournals = owner.fields
         } catch let error as DraftJournalEntryError {
-            journalOpeningFailure = describeJournalEntry(error, stage: .admission)
+            journalOpeningFailure = error.historyFailure(stage: .admission)
         } catch {
             journalOpeningFailure = HistorySession.describe(error, stage: .admission)
-        }
-    }
-
-    func readJournal(_ field: String, in directory: DraftJournalDirectory) throws -> HistoryFieldJournal? {
-        do { return try directory.read(field: field) } catch let error as DraftJournalEntryError {
-            throw describeJournalEntry(error, stage: .preparation)
-        }
-    }
-
-    private func describeJournalEntry(_ error: DraftJournalEntryError, stage: HistoryFailureStage) -> HistoryFailure {
-        switch error {
-        case .capacity: HistoryFailure(.capacity, stage: stage, disposition: .suspended)
-        case .compatibility: HistoryFailure(.compatibility, stage: stage, disposition: .suspended)
-        case .unreadable(let underlying): HistorySession.describe(underlying, stage: .preparation)
         }
     }
 

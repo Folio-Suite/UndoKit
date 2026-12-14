@@ -7,7 +7,7 @@
     "package": "SwiftLintPlugins 0.65.1",
     "package_revision": "ef7d692fc6706e8f5628e26bcafaefa445c58a97"
   },
-  "config_sha256": "957da384b52f29b81a52e1f76bee64ea163aff1f9f3657515870291ca29dbfee",
+  "config_sha256": "662e424843b8e1c4ae7a536d456798c7be4be163b77103dfcb91b2cc0b8fb2e0",
   "identity_method": "SHA-256 of relative path, rule, and trimmed diagnostic source line with its preceding and following lines; duplicate findings are counted separately.",
   "violations": []
 }

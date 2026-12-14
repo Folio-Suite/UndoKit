@@ -10,6 +10,8 @@ included:
   - UndoKit
   - UndoKitPersistence
   - UndoKitPersistenceTests
+  - UndoKitDraftJournals
+  - UndoKitDraftJournalsTests
   - UndoKitTests
 
 opt_in_rules:

@@ -32,16 +32,22 @@ import Foundation
         let destinationPaths = StoreFiles.artifactURLs(at: output) + [StoreFiles.ownerURL(for: output)]
         guard Set(sourcePaths).isDisjoint(with: destinationPaths),
               !output.path.hasPrefix(archive.path + "/") else { throw Failure.invalidPaths }
-        let sourceLease = try MigrationSourceLease(input)
-        defer { withExtendedLifetime(sourceLease) {} }
+        let preflight: StoreWriterLease?
+        do {
+            preflight = try StoreWriterLease.preflight(at: input)
+        } catch StoreFiles.Failure.busy {
+            throw Failure.sourceOwnerBusy
+        }
+        defer { preflight?.release() }
+        let original = Source(url: input, preflight: preflight)
         // Once a destination exists, provenance decides whether a retry can resume retirement.
         if try itemType(at: output) != nil {
-            try await finishPublishedMigration(from: sourceLease, to: output,
+            try await finishPublishedMigration(from: original, to: output,
                                                readProvenance: readProvenance, checkpoint: checkpoint)
             return
         }
 
-        try await convertAndPublish(from: sourceLease, to: output, convert: convert,
+        try await convertAndPublish(from: original, to: output, convert: convert,
                                     readProvenance: readProvenance, checkpoint: checkpoint)
     }
 
@@ -56,28 +62,33 @@ import Foundation
     }
 
     private static func finishPublishedMigration(
-        from sourceLease: MigrationSourceLease, to output: URL,
+        from source: Source, to output: URL,
         readProvenance: (URL) async throws -> Data?, checkpoint: (Phase) throws -> Void
     ) async throws {
-        let input = sourceLease.source
+        let input = source.url
         guard try itemType(at: output) == S_IFREG else { throw Failure.conflict }
         let before = try StoreFiles.artifactStamps(at: output)
+        let original = try StoreFiles.artifactStamps(at: input)
         // Inspect before acquiring a lock file so an unrelated destination remains untouched.
         guard let receipt = try? await provenance(at: output, reading: readProvenance),
               receipt.matches(source: input, destination: output) else { throw Failure.conflict }
-        try sourceLease.protectRetirement()
-        let lock = try StoreFiles.acquireOwner(at: output, writable: true, creatingStore: false)
-        defer { Darwin.close(lock) }
+        let sourceLease = try source.lock(matching: original)
+        var retired = false
+        defer { finish(sourceLease, keepOwner: retired) }
+        let destinationLease = try StoreWriterLease.acquire(at: output)
+        defer { finish(destinationLease, keepOwner: retired) }
         guard try before == StoreFiles.artifactStamps(at: output) else { throw Failure.conflict }
-        try receipt.retire(source: input, archive: archiveURL(for: input)) { try checkpoint(.retiring) }
+        try retire(receipt, from: input, sourceLease: sourceLease, destinationLease: destinationLease,
+                   checkpoint: checkpoint)
+        retired = true
     }
 
     private static func convertAndPublish(
-        from sourceLease: MigrationSourceLease, to output: URL,
+        from source: Source, to output: URL,
         convert: (URL, URL, Data) throws -> Void, readProvenance: (URL) async throws -> Data?,
         checkpoint: (Phase) throws -> Void
     ) async throws {
-        let input = sourceLease.source
+        let input = source.url
         let archive = archiveURL(for: input)
         try requireUnusedDestination(output)
         guard try itemType(at: archive) == nil else { throw Failure.conflict }
@@ -104,19 +115,66 @@ import Foundation
         // Cancellation is checked before publication. The retirement protocol handles interruption
         // after publication using the durable provenance.
         try Task.checkCancellation()
-        try sourceLease.protectRetirement()
-        guard original == (try StoreFiles.artifactStamps(at: input)) else { throw Failure.sourceChanged }
-
-        let lock = try StoreFiles.acquireOwner(at: output, writable: true, creatingStore: true)
-        defer { Darwin.close(lock) }
+        let sourceLease = try source.lock(matching: original)
+        var retired = false
+        defer { finish(sourceLease, keepOwner: retired) }
+        let destinationLease = try StoreWriterLease.acquire(at: output, creatingStore: true)
+        var didPublish = false
+        defer { finish(destinationLease, keepOwner: didPublish) }
         try requireUnusedDestination(output)
+        try destinationLease.validate()
         let convertedFile = try StoreFiles.identity(at: converted)
         try publish(converted, to: output)
+        didPublish = true
         let published = try StoreFiles.artifactStamps(at: output)
         try checkpoint(.afterPublish)
         guard try StoreFiles.identity(at: output) == convertedFile,
               try StoreFiles.artifactStamps(at: output) == published else { throw Failure.conflict }
-        try receipt.retire(source: input, archive: archive) { try checkpoint(.retiring) }
+        try retire(receipt, from: input, sourceLease: sourceLease, destinationLease: destinationLease,
+                   checkpoint: checkpoint)
+        retired = true
+    }
+
+    private static func finish(_ lease: StoreWriterLease, keepOwner: Bool) {
+        if keepOwner {
+            lease.release()
+        } else {
+            try? lease.abandon()
+        }
+    }
+
+    @MainActor private struct Source {
+        let url: URL
+        let preflight: StoreWriterLease?
+
+        func lock(matching stamps: [String: StoreFiles.ArtifactStamp]) throws -> StoreWriterLease {
+            if let preflight {
+                do {
+                    try preflight.validate(matching: stamps)
+                } catch StoreFiles.Failure.busy {
+                    throw Failure.sourceChanged
+                }
+                return preflight
+            }
+            // A transferred source stays ownerless until it is ready for publication or retirement.
+            return try StoreWriterLease.acquire(at: url, matching: stamps)
+        }
+    }
+
+    private static func retire(
+        _ receipt: MigrationProvenance, from input: URL,
+        sourceLease: StoreWriterLease, destinationLease: StoreWriterLease, checkpoint: (Phase) throws -> Void
+    ) throws {
+        try receipt.retire(source: input, archive: archiveURL(for: input)) {
+            do {
+                try sourceLease.validate()
+            } catch StoreFiles.Failure.busy {
+                throw Failure.sourceChanged
+            }
+            try destinationLease.validate()
+        } afterUnlinkingDatabase: {
+            try checkpoint(.retiring)
+        }
     }
 
     private static func provenance(
@@ -158,41 +216,5 @@ import Foundation
 
     static func fileError() -> Failure {
         .fileOperation(String(cString: strerror(errno)))
-    }
-}
-
-/// An iCloud copy can arrive without the process-local owner file. Preserve that
-/// layout through preflight, then fence cooperating writers before publication.
-@MainActor private final class MigrationSourceLease {
-    let source: URL
-    private let owner: URL
-    private var descriptor: Int32
-
-    init(_ source: URL) throws {
-        self.source = source
-        owner = StoreFiles.ownerURL(for: source)
-        descriptor = Darwin.open(owner.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
-        if descriptor < 0 {
-            if errno != ENOENT { throw StoreMigration.fileError() }
-            return
-        }
-        guard try StoreMigration.itemType(at: owner) == S_IFREG,
-              flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { throw StoreMigration.Failure.sourceOwnerBusy }
-    }
-
-    func protectRetirement() throws {
-        if descriptor < 0 {
-            descriptor = try StoreFiles.acquireOwner(at: source, writable: true, creatingStore: false)
-        }
-        var held = stat(), named = stat()
-        // flock covers the inode. A replacement at the owner path would let another writer lock it.
-        guard fstat(descriptor, &held) == 0, lstat(owner.path, &named) == 0,
-              held.st_mode & S_IFMT == S_IFREG, held.st_dev == named.st_dev, held.st_ino == named.st_ino else {
-            throw StoreMigration.Failure.sourceChanged
-        }
-    }
-
-    deinit {
-        if descriptor >= 0 { Darwin.close(descriptor) }
     }
 }

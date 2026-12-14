@@ -48,7 +48,8 @@ def development_path?(path)
   return false if path.include?('.docc/')
   return true if path.match?(%r{\A\.github/maintenance/\d+\.\d+/[1-9]\d*\.json\z})
 
-  path.start_with?('UndoKit/', 'UndoKitPersistence/', 'UndoKitTests/', 'UndoKitPersistenceTests/', 'Examples/') &&
+  path.start_with?('UndoKit/', 'UndoKitPersistence/', 'UndoKitDraftJournals/', 'UndoKitDraftJournalsTests/',
+                   'UndoKitTests/', 'UndoKitPersistenceTests/', 'Examples/') &&
     path.end_with?('.swift')
 end
 

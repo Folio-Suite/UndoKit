@@ -44,7 +44,7 @@ extension HistorySession {
             self.engine = engine
             engine.transaction.participant = nativeCoordinator
             guard let generation = engine.snapshot.generation else { throw failure(.missingHistory) }
-            try nativeCoordinator.inspectJournals(configuration: setup.configuration, generation: generation)
+            nativeCoordinator.inspectJournals(configuration: setup.configuration, generation: generation)
             nativeCoordinator.reopened()
             engine.snapshotDidChange = { [weak self, weak engine] _ in
                 guard let self, let engine, self.engine === engine else { return }

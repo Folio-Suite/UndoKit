@@ -27,7 +27,7 @@ extension HistoryStore {
         let database = try openDatabase(at: destinationURL, readOnly: false, standalone: true)
         defer { try? database.close() }
         let store = HistoryStore(url: destinationURL, workingIdentity: workingIdentity, storeIdentity: storeID,
-            access: .readWrite, limits: HistoryLimits(), database: database, lockDescriptor: -1)
+            access: .readWrite, limits: HistoryLimits(), database: database)
         try withDatabaseErrors { try database.setMigrationProvenance(provenance) }
         let conversion = V1Conversion(source: source, store: store)
         try conversion.run(duringConversion: duringConversion)

@@ -174,8 +174,16 @@ return }
     func testIdleGenerationRetiresOldAttachmentsAndAllowsFreshFieldDeclaration() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let (old, adapter) = try await fixture.adapter()
-        _ = try fixture.session.advanced.clearHistory(adopting: HistoryPayload(family: "baseline", data: Data()))
+        try adapter.change("replacement draft")
+        let journal = try fixture.journalURL()
+        var entry = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: journal)) as? [String: Any])
+        let discarded = await old.discardDraft()
+        XCTAssertEqual(discarded, .noChange)
+        let generation = try fixture.session.advanced.clearHistory(
+            adopting: HistoryPayload(family: "baseline", data: Data()))
         XCTAssertTrue(adapter.detached)
+        entry["generation"] = generation.uuidString
+        try JSONSerialization.data(withJSONObject: entry).write(to: journal)
         guard case .unexecuted = await old.commit() else {
             XCTFail("Old attachment entered replacement generation")
             return
@@ -189,6 +197,12 @@ return }
         replacement.value = try await fixture.session.nativeCoordinator.register(field)
         fresh.platform = replacement
         fixture.session.nativeCoordinator.register(replacement)
+        fixture.session.nativeCoordinator.restoreTransaction(
+            attachment: fresh.id, control: replacement.control, field: field.id)
+        XCTAssertEqual(replacement.value, "replacement draft")
+        XCTAssertTrue(fixture.session.status.requiresDraftDecision)
+        let discardedReplacement = await fresh.discardDraft()
+        XCTAssertEqual(discardedReplacement, .noChange)
         try replacement.change("new generation")
         guard case .accepted = await fresh.commit() else {
             XCTFail("Fresh field could not enter new generation")

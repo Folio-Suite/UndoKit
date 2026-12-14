@@ -48,6 +48,7 @@ import XCTest
             XCTAssertEqual(failure.cause, .busy)
         }
         XCTAssertEqual(validations, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: lease.path))
         let retry = try await HistoryStore.open(at: url, opening: opening, access: .readWrite) { _ in
             validations += 1
         }

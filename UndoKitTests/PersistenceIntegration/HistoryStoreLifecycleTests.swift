@@ -14,7 +14,10 @@ import XCTest
         let identity = UUID()
 
         do {
-            _ = try await HistoryStore.$failInitialRegistrationSave.withValue(true) {
+            let fail: @MainActor @Sendable () throws -> Void = {
+                throw HistoryFailure(.storage, stage: .admission, disposition: .usable)
+            }
+            _ = try await HistoryStore.$beforeInitialRegistrationSave.withValue(fail) {
                 try await HistoryStore.open(at: url, workingIdentity: identity, mode: .create)
             }
             XCTFail("Injected first registration save should fail")
@@ -24,6 +27,7 @@ import XCTest
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path + "-wal"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path + "-shm"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.appendingPathExtension("owner").path))
 
         let created = try await HistoryStore.open(at: url, workingIdentity: identity, mode: .create)
         let originalID = created.storeIdentity
@@ -136,8 +140,10 @@ import XCTest
             XCTFail("Writer failed")
             return
         }
+        let originalFiles = try Migration020Checks.originalFiles(directory)
         let reader = try await HistoryStore.open(at: url, workingIdentity: identity, mode: .existing, access: .readOnly)
         XCTAssertEqual(try reader.historyPage(scope: scope, limit: 10).count, 1)
+        XCTAssertEqual(try Migration020Checks.originalFiles(directory), originalFiles)
         try await writer.close()
         // Release the writer first so contention cannot explain the refusal.
         do {

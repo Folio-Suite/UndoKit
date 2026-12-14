@@ -6,6 +6,16 @@ import XCTest
 
 @testable import UndoKit
 
+/// The subset of the published journal format needed to identify a prepared Command in tests.
+struct DraftJournalTestEvidence: Decodable {
+    struct Prepared: Decodable {
+        let id: UUID
+        let fingerprint: Data
+    }
+
+    let prepared: Prepared?
+}
+
 @MainActor final class NativeFieldTestHost: MainActorHistoryOperationHandler, HistoryHostLease {
     typealias Command = String
     typealias Effect = String

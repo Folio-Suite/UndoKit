@@ -3,6 +3,8 @@
 
 import Foundation
 
+internal import UndoKitDraftJournals
+
 @MainActor protocol HistoryNativePlatformAdapter: AnyObject {
     var attachmentID: UUID { get }
     var undoManager: UndoManager { get }
@@ -29,6 +31,9 @@ import Foundation
     unowned let session: HistorySession
     // Recovery blocks admission even before a presentation binds the fields that own these journals.
     var unboundJournals: Set<String> = []
+    var journalDirectory: DraftJournalDirectory?
+    // Draft decisions and presentation refreshes cannot resolve failed discovery.
+    var journalOpeningFailure: HistoryFailure?
     var fields: [String: HistoryNativeFieldState] = [:]
     var adapters: [UUID: WeakAdapter] = [:]
     // The transaction pins its adapter until settlement or capture on detach.
@@ -54,30 +59,30 @@ import Foundation
         guard field.session === session, !field.id.isEmpty, field.id.utf8.count <= 100, !field.mappingID.isEmpty,
             field.mappingID.utf8.count <= 256, field.version > 0
         else { throw failure(.invalidInput) }
+        if let journalOpeningFailure { throw journalOpeningFailure }
         if let existing = fields[field.id] {
             guard existing.matches(field) else { throw failure(.identityConflict) }
             return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
         }
-        guard let configuration = session.configuration, let generation = session.engine?.snapshot.generation else {
+        guard let journalDirectory, let generation = session.engine?.snapshot.generation else {
             throw failure(.missingHistory)
         }
-        let directory = journalDirectory(configuration)
-        let name = field.id.utf8.map { String(format: "%02x", $0) }.joined() + ".json"
         // The host read can suspend while closure or generation retirement runs.
         let epoch = session.epoch
         let snapshot = try await field.read()
         guard session.epoch == epoch, session.engine?.snapshot.generation == generation,
             session.status.phase != .closing, session.status.phase != .closed
         else { throw failure(.identityConflict) }
-        let state = HistoryNativeFieldState(
-            field, snapshot: snapshot, journalURL: directory.appendingPathComponent(name))
+        let state = HistoryNativeFieldState(field, snapshot: snapshot, journalURL: journalDirectory.url(for: field.id))
         // A second presentation can bind the same field while its host read is suspended.
         if let existing = fields[field.id] {
             guard existing.matches(field) else { throw failure(.identityConflict) }
             return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
         }
         do {
-            try state.restore(configuration: configuration, generation: generation)
+            if let journal = try readJournal(field.id, in: journalDirectory) {
+                try state.restore(journal)
+            }
             // Close may persist or remove a journal for every registered field.
             // Only a successful restore grants that authority.
             fields[field.id] = state
@@ -190,7 +195,7 @@ import Foundation
         defer { publishing = false }
         let live = transaction.flatMap { $0.adapter.liveManager(control: $0.control) }
         session.nativeStateChanged(
-            issue: unknown ? failure(.hostProtocol, suspended: true) : issue,
+            issue: journalOpeningFailure ?? (unknown ? failure(.hostProtocol, suspended: true) : issue),
             requiresDraftDecision: !unboundJournals.isEmpty || fields.values.contains { $0.requiresDecision },
             hasLiveUndo: live?.canUndo ?? false, hasLiveRedo: live?.canRedo ?? false)
         NotificationCenter.default.post(name: .NSUndoManagerCheckpoint, object: facade)

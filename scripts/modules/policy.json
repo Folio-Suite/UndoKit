@@ -1,0 +1,18 @@
+{
+  "UndoKit": {
+    "imports": ["AppKit", "CoreData", "CryptoKit", "Darwin", "Foundation", "SwiftUI", "UIKit", "UndoKitPersistence"],
+    "dependencies": ["UndoKitPersistence"]
+  },
+  "UndoKitPersistence": {
+    "imports": ["CoreData", "CryptoKit", "Darwin", "Foundation"],
+    "dependencies": []
+  },
+  "UndoKitPersistenceTests": {
+    "imports": ["CoreData", "Darwin", "Foundation", "UndoKitPersistence", "XCTest"],
+    "dependencies": ["UndoKitPersistence"]
+  },
+  "UndoKitTests": {
+    "imports": ["AppKit", "CoreData", "CryptoKit", "Darwin", "Foundation", "SQLite3", "ScaleWorkload", "SwiftUI", "UIKit", "UndoKit", "XCTest"],
+    "dependencies": ["ScaleWorkload", "UndoKit"]
+  }
+}

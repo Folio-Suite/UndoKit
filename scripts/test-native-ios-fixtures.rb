@@ -8,6 +8,7 @@ require 'open3'
 require 'rbconfig'
 require 'shellwords'
 require 'tmpdir'
+require_relative 'test-native-ios-results'
 
 class NativeIOSTest < Minitest::Test
   RUNNER = File.join(__dir__, 'test-native-ios.rb')
@@ -110,12 +111,12 @@ class NativeIOSTest < Minitest::Test
     end
   end
 
-  def test_records_both_bundles_and_the_uikit_suite_then_retires_its_device
+  def test_records_all_bundles_and_the_uikit_suite_then_retires_its_device
     with_tools do
       output, status = run_fixture(passing_fixture)
       assert status.success?, output
       report = JSON.parse(File.read(File.join(@output, 'report.json')))
-      assert_equal %w[UndoKitTests UndoKitPersistenceTests], report.fetch('bundles').keys
+      assert_equal required_bundles.sort, report.fetch('bundles').keys.sort
       assert_equal({ 'passed' => 1, 'skipped' => 1, 'failed' => 0, 'expectedFailures' => 0, 'total' => 2 },
                    report.fetch('bundles').fetch('UndoKitTests'))
       assert_equal 1, report.fetch('bundles').fetch('UndoKitPersistenceTests').fetch('passed')
@@ -155,6 +156,30 @@ class NativeIOSTest < Minitest::Test
     fixture = passing_fixture
     persistence_bundle(fixture).fetch('children').clear
     assert_rejected(fixture, /No XCTest cases in UndoKitPersistenceTests/)
+  end
+
+  def test_new_private_test_bundles_must_contribute_passing_tests
+    with_tools do
+      source = File.dirname(@output)
+      FileUtils.mkdir_p(File.join(source, 'scripts/modules'))
+      File.write(File.join(source, 'scripts/modules/policy.json'), JSON.generate('Private' => {}, 'PrivateTests' => {}))
+      fixture = passing_fixture
+      bundles(fixture) << { 'nodeType' => 'Unit test bundle', 'name' => 'PrivateTests',
+                            'children' => [{ 'nodeType' => 'Test Case', 'result' => 'Skipped' }] }
+      result = File.join(source, 'Mac.xcresult')
+      Dir.mkdir(result)
+      File.write(File.join(result, 'start'), Time.now.to_f)
+      probe = <<~'RUBY'
+        result, source = ARGV
+        errors = UndoKitNativeTestResults.verify(result, source, {}, source: source)
+        abort errors.join("\n") unless errors.empty?
+      RUBY
+      output, status = Open3.capture2e(@env.merge('NATIVE_IOS_FIXTURE' => JSON.generate(fixture)),
+                                      RbConfig.ruby, '-r', File.join(__dir__, 'test-native-ios-results'),
+                                      '-e', probe, result, source)
+      refute status.success?, output
+      assert_match(/No passing tests in PrivateTests/, output)
+    end
   end
 
   def test_rejects_an_all_skipped_persistence_bundle
@@ -220,6 +245,10 @@ class NativeIOSTest < Minitest::Test
     bundles(fixture).find { |node| node['name'] == 'UndoKitPersistenceTests' }
   end
 
+  def required_bundles
+    UndoKitNativeTestResults.required_bundles(File.expand_path('..', __dir__))
+  end
+
   def passing_fixture
     runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-27-2'
     passed = { 'nodeType' => 'Test Case', 'name' => 'testEditing()', 'result' => 'Passed' }
@@ -259,9 +288,9 @@ class NativeIOSTest < Minitest::Test
               { 'nodeType' => 'Test Suite', 'name' => 'HistoryUIKitBindingTests', 'children' => [passed] },
               skipped
             ] },
-            { 'nodeType' => 'Unit test bundle', 'name' => 'UndoKitPersistenceTests', 'children' => [
-              passed.dup
-            ] }
+            *required_bundles.drop(1).map do |name|
+              { 'nodeType' => 'Unit test bundle', 'name' => name, 'children' => [passed.dup] }
+            end
           ] }
         ]
       }

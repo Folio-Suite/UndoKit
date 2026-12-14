@@ -66,7 +66,8 @@ class QualificationRunners
     else
       return false if log.match?(/^Test Case .* skipped |with [1-9]\d* tests? skipped/)
 
-      %w[UndoKitTests.xctest UndoKitPersistenceTests.xctest HistoryNativeRecoveryTests].all? do |suite|
+      suites = UndoKitNativeTestResults.required_bundles(@source).map { |name| "#{name}.xctest" }
+      (suites + ['HistoryNativeRecoveryTests']).all? do |suite|
         log.include?("Test Suite '#{suite}' passed")
       end
     end
@@ -83,10 +84,10 @@ class QualificationRunners
                           report.dig('uikitBinding', 'passed').to_i.positive?
     else
       report = {}
-      errors = UndoKitNativeTestResults.verify(File.join(@output, 'Mac.xcresult'), @output, report)
+      errors = UndoKitNativeTestResults.verify(File.join(@output, 'Mac.xcresult'), @output, report, source: @source)
       return false unless errors.empty?
     end
-    report['result'] == 'Passed' && UndoKitNativeTestResults::BUNDLES.all? do |name|
+    report['result'] == 'Passed' && UndoKitNativeTestResults.required_bundles(@source).all? do |name|
       counts = report.fetch('bundles').fetch(name)
       counts['passed'].to_i.positive? && counts['failed'] == 0 && counts['skipped'] == 0
     end

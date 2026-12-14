@@ -43,17 +43,22 @@ import XCTest
         return fixture
     }
 
+    private func verifyEditingBlocked(_ fixture: NativeFieldTestFixture) async {
+        XCTAssertTrue(fixture.session.status.requiresDraftDecision)
+        guard case .unexecuted = await fixture.commands.submit("too soon") else {
+            XCTFail("Ordinary work bypassed a draft decision")
+            return
+        }
+        XCTAssertTrue(fixture.host.state.receipts.isEmpty)
+    }
+
     private func verify(_ decision: Decision) async throws {
         let root = try testDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let reopened = try await interruptedDraft(in: root)
         let (attachment, adapter) = try await reopened.adapter()
         XCTAssertEqual(adapter.value, "retained draft")
-        XCTAssertTrue(reopened.session.status.requiresDraftDecision)
-        guard case .unexecuted = await reopened.commands.submit("too soon") else {
-            XCTFail("Ordinary work bypassed a draft decision")
-            return
-        }
+        await verifyEditingBlocked(reopened)
         let journal = try reopened.journalURL()
         let bytes = try Data(contentsOf: journal)
         let original = try XCTUnwrap(JSONDecoder().decode(HistoryFieldJournal.self, from: bytes).prepared)
@@ -82,8 +87,7 @@ import XCTest
             }
             _ = await attachment.retryDraft()
             XCTAssertEqual(reopened.session.status.issue?.cause, .identityConflict)
-            XCTAssertTrue(reopened.session.status.requiresDraftDecision)
-            XCTAssertTrue(reopened.host.state.receipts.isEmpty)
+            await verifyEditingBlocked(reopened)
             XCTAssertEqual(adapter.value, "retained draft")
             XCTAssertEqual(try Data(contentsOf: journal), bytes)
             let result = await attachment.discardDraft()
@@ -124,11 +128,7 @@ import XCTest
         XCTAssertEqual(failure.cause, .cancelled)
         fixture.host.fieldReadAction = nil
         if duringRead { gate.resume() }
-        XCTAssertTrue(fixture.session.status.requiresDraftDecision)
-        guard case .unexecuted = await fixture.commands.submit("unrelated") else {
-            XCTFail("Cancelled retry let ordinary work through")
-            return
-        }
+        await verifyEditingBlocked(fixture)
         await fixture.session.close()
         bound.disconnect()
         XCTAssertEqual(try Data(contentsOf: journal), bytes)
@@ -146,21 +146,15 @@ import XCTest
         defer { try? FileManager.default.removeItem(at: root) }
         let fixture = try await interruptedDraft(in: root)
         let journal = try fixture.journalURL()
-        let bytes = try Data(contentsOf: journal)
-        var entry = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-        var command = try XCTUnwrap(entry["prepared"] as? [String: Any])
-        command["fingerprint"] = Data("different intent".utf8).base64EncodedString()
-        entry["prepared"] = command
-        try JSONSerialization.data(withJSONObject: entry, options: .sortedKeys).write(to: journal)
+        try fixture.replacePreparedFingerprint(with: Data("different intent".utf8))
         let (bound, adapter) = try await fixture.adapter()
         guard case .unexecuted = await bound.discardDraft() else {
             XCTFail("A matching identifier alone allowed discard")
             return
         }
         _ = await bound.retryDraft()
-        XCTAssertTrue(fixture.session.status.requiresDraftDecision)
+        await verifyEditingBlocked(fixture)
         XCTAssertEqual(adapter.value, "retained draft")
-        XCTAssertTrue(fixture.host.state.receipts.isEmpty)
         bound.disconnect()
         await fixture.session.close()
         let retained = try JSONDecoder().decode(HistoryFieldJournal.self, from: Data(contentsOf: journal))

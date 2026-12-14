@@ -170,6 +170,50 @@ import AppKit
         }
     }
 
+    func testLostReplyDoesNotAuthorizeDifferentIntentWithTheSameCommandID() async throws {
+        let first = try await closedDraft(losingReply: true)
+        let journal = try first.journalURL()
+        let original = try Data(contentsOf: journal)
+        let domain = first.root.appendingPathComponent("Domain.json")
+        let accepted = try Data(contentsOf: domain)
+        let conflict = Data("different intent".utf8)
+        try first.replacePreparedFingerprint(with: conflict)
+        let reopened = try await first.reopen()
+        let (bound, _) = try await reopened.adapter()
+        guard case .unexecuted = await bound.discardDraft(),
+            case .unexecuted(let failure) = await bound.retryDraft()
+        else {
+            XCTFail("A receipt for different intent authorized a draft decision")
+            return
+        }
+        XCTAssertEqual(failure.cause, .identityConflict)
+        XCTAssertTrue(reopened.session.status.requiresDraftDecision)
+        guard case .unexecuted = await reopened.commands.submit("unrelated") else {
+            XCTFail("A conflicting draft allowed editing")
+            return
+        }
+        bound.disconnect()
+        await reopened.session.close()
+        let retained = try JSONDecoder().decode(HistoryFieldJournal.self, from: Data(contentsOf: journal))
+        XCTAssertEqual(retained.prepared?.fingerprint, conflict)
+        XCTAssertEqual(try Data(contentsOf: domain), accepted)
+
+        try original.write(to: journal)
+        let recovered = try await first.reopen()
+        let (restored, _) = try await recovered.adapter()
+        guard case .accepted(let receipt) = await restored.retryDraft() else {
+            XCTFail("Restoring the original intent did not recover the accepted command")
+            return
+        }
+        let prepared = try JSONDecoder().decode(HistoryFieldJournal.self, from: original).prepared
+        XCTAssertEqual(receipt.token.command, prepared?.id)
+        XCTAssertEqual(first.host.state.receipts.count, 1)
+        XCTAssertEqual(first.host.state.revision, 1)
+        XCTAssertEqual(try Data(contentsOf: domain), accepted)
+        restored.disconnect()
+        await recovered.close()
+    }
+
     func testPendingHostOutcomeCanReconcileWhileJournalStillBlocksEditing() async throws {
         let first = try await closedDraft(losingReply: true)
         let journal = try first.journalURL()

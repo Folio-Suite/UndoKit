@@ -215,6 +215,15 @@ import XCTest
         return configuration.journalDirectory.appendingPathComponent(host.working.uuidString)
             .appendingPathComponent(host.scope.uuidString).appendingPathComponent("7469746c65.json")
     }
+    func replacePreparedFingerprint(with fingerprint: Data) throws {
+        let journal = try journalURL()
+        let bytes = try Data(contentsOf: journal)
+        var entry = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        var command = try XCTUnwrap(entry["prepared"] as? [String: Any])
+        command["fingerprint"] = fingerprint.base64EncodedString()
+        entry["prepared"] = command
+        try JSONSerialization.data(withJSONObject: entry, options: .sortedKeys).write(to: journal)
+    }
     static func open(
         limits: HistoryLimits = HistoryLimits(), capture: @escaping @Sendable (String) -> String = { $0 }
     ) async throws -> Self {

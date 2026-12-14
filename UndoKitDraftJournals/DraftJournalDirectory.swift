@@ -33,7 +33,9 @@ package struct DraftJournalDirectory {
             return owner
         }
         for entry in entries {
-            owner.fields.insert(try owner.readEntry(at: entry).field)
+            // Swift treats canonical equivalents as one field. Its byte-based filenames can differ.
+            let field = try owner.readEntry(at: entry).field
+            guard owner.fields.insert(field).inserted else { throw DraftJournalEntryError.compatibility }
         }
         return owner
     }
@@ -67,9 +69,13 @@ package struct DraftJournalDirectory {
     }
 
     package func read(field: String) throws -> HistoryFieldJournal? {
+        // A different spelling must never clear the admission barrier for the discovered file.
+        if let index = fields.firstIndex(of: field), !fields[index].utf8.elementsEqual(field.utf8) {
+            throw DraftJournalEntryError.compatibility
+        }
         do {
             let journal = try readEntry(at: url(for: field))
-            guard journal.field == field else { throw DraftJournalEntryError.compatibility }
+            guard journal.field.utf8.elementsEqual(field.utf8) else { throw DraftJournalEntryError.compatibility }
             return journal
         } catch DraftJournalEntryError.unreadable(let error) where Self.isMissing(error) {
             return nil

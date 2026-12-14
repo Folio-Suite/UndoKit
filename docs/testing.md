@@ -15,9 +15,10 @@ Run commands from the repository root.
 | A host using UndoKit | [UndoKitTests](../UndoKitTests/) | Receipts, delivery order, Undo and Redo, session state, retained objects and recovery |
 | UndoKit opening or migrating a document | [PersistenceIntegration](../UndoKitTests/PersistenceIntegration/) in UndoKitTests | Public store outcomes, preserved host data, published fixtures and fresh-process recovery |
 | A caller inside the package using UndoKitPersistence | [UndoKitPersistenceTests](../UndoKitPersistenceTests/) | Opening and copying a database, ownership, snapshots, publication and retirement |
+| A field with a pending draft | [UndoKitDraftJournalsTests](../UndoKitDraftJournalsTests/) | Journal discovery, format limits and preservation of recovery evidence |
 | A working app using the framework | [Durable Notes tests](../Examples/DurableNotes/Tests/DurableNotesCoreTests/) | Document ownership, saves, sync and native editor bindings |
 
-The private tests link only UndoKitPersistence. In Xcode their bundle needs its
+Each private suite links its own module. In Xcode the persistence suite needs its
 own compiled model because the static library loads the model from the bundle
 containing its record classes. SwiftPM supplies a resource bundle. Keep the
 [released store fixtures](../scripts/migration/README.md) with the framework
@@ -57,7 +58,7 @@ UNDOKIT_SCALE_SMOKE=1 scripts/test-package.sh -c release
 scripts/test-package.sh --filter UndoKitPersistenceTests
 ```
 
-Read the XCTest totals for **both** bundles. A filter can leave one bundle
+Read the XCTest totals for **every** bundle. A filter can leave one bundle
 empty. The separate Swift Testing summary can also report zero tests.
 
 In Xcode choose the shared **UndoKit** scheme and **Product → Test** on My Mac
@@ -68,7 +69,7 @@ and an iOS simulator. To run one bundle at the command line, append
 xcodebuild test -project UndoKit.xcodeproj -scheme UndoKit -destination 'platform=macOS'
 ```
 
-Run both native XCTest bundles on the iOS runtime matched to the pinned
+Run all native XCTest bundles on the iOS runtime matched to the pinned
 Xcode SDK locally. Give the command a new evidence directory.
 
 ```sh
@@ -79,7 +80,7 @@ The runner creates a dedicated simulator while holding the shared simulator
 lock and removes it after the run. The evidence directory contains the
 `.xcresult`, Xcode log, XCTest summary and test tree, and a report with the
 selected device, runtime build, elapsed time, and per-bundle totals. The
-check requires passing cases in both bundles and in `HistoryUIKitBindingTests`.
+check requires passing cases in every bundle and in `HistoryUIKitBindingTests`.
 Install the matched image in Xcode Settings if CoreSimulator cannot find it.
 The separate local [consumer commands](../CONTRIBUTING.md#build-and-validation)
 can fall back to another installed iOS runtime.
@@ -105,7 +106,7 @@ The destinations and configurations exercise different paths.
   AppKit tests also require a Mac. The iOS logic tests run UIKit delegates,
   marked text and SwiftUI action routing offscreen. Run the installed examples
   separately for first-responder routing and window lifecycle.
-- Full CI runs the package in both configurations, checks both native bundles on
+- Full CI runs the package in both configurations, checks all native bundles on
   macOS and iOS in Debug and runs the headless Durable Notes cases. For the two window
   binding suites run the complete sample tests in an interactive Mac session.
   The installed AppKit checks send commands through the key window. Leave
@@ -191,7 +192,7 @@ that revision and confirm there was no push run after the update or merge.
 Exercise a fork without secrets,
 verify a selected job failure blocks the gate and run a documentation-only
 candidate with both correct and incorrect SHAs. Check the native iOS log
-for both bundle totals and UIKit coverage.
+for per-bundle totals and UIKit coverage.
 
 ## Measure framework coverage
 

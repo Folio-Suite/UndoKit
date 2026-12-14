@@ -199,6 +199,23 @@ final class DraftJournalDirectoryTests: XCTestCase {
         }
     }
 
+    func testEquivalentFieldSpellingsCannotBypassARequiredDraft() throws {
+        try withDirectory { root, directory in
+            let composed = directory.appendingPathComponent("c3a9.json")
+            let decomposed = directory.appendingPathComponent("65cc81.json")
+            let first = try journal(field: "\u{e9}")
+            let second = try journal(field: "e\u{301}")
+            try first.write(to: composed)
+            let discovered = try discover(root)
+            XCTAssertThrowsError(try discovered.read(field: "e\u{301}"))
+            XCTAssertNotNil(try discovered.read(field: "\u{e9}"))
+            try second.write(to: decomposed)
+            XCTAssertThrowsError(try discover(root))
+            XCTAssertEqual(try Data(contentsOf: composed), first)
+            XCTAssertEqual(try Data(contentsOf: decomposed), second)
+        }
+    }
+
     func testOneInvalidEntryRefusesTheWholeDirectoryWithoutChangingAnyBytes() throws {
         try withDirectory { root, directory in
             let title = directory.appendingPathComponent("7469746c65.json")

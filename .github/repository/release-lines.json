@@ -5,10 +5,10 @@
       "line": "1.0",
       "branch": "maintenance/1.0",
       "state": "supported",
-      "targetVersion": "1.0.1",
+      "targetVersion": "1.0.2",
       "startCommit": "e77cb0969bf62cac0e577af2b0f3a1b15a92c132",
-      "publishedVersion": "1.0.0",
-      "publishedBuild": "5"
+      "publishedVersion": "1.0.1",
+      "publishedBuild": "6"
     },
     {
       "line": "1.1",

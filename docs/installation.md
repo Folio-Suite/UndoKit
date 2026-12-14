@@ -14,9 +14,10 @@ the app/domain-framework boundary and count loaded UndoKit images.
 The development platform contract declares macOS 14 arm64/x86_64, iOS/iPadOS 17 device arm64,
 and separate Simulator arm64/x86_64. Use Xcode 27.2 (27B52)/Apple Swift 6.4.2,
 Swift 6 and complete concurrency checking. These declarations do not qualify an
-untested runtime or compiler combination. For the
-[1.0.0 guides](https://foliosuite.dev/UndoKit/versions/1.0.0/documentation/undokit/),
-select the signed `1.0.0` tag or the matching [build 5 binary](https://github.com/Folio-Suite/UndoKit/releases/tag/1.0.0).
+untested runtime or compiler combination. For UndoKit 1.0.1, select the signed
+`1.0.1` tag or the matching [build 6 binary](https://github.com/Folio-Suite/UndoKit/releases/tag/1.0.1).
+The [installation guide](https://github.com/Folio-Suite/UndoKit/blob/1.0.1/UndoKit/UndoKit.docc/InstallingUndoKit.md)
+covers both routes.
 Existing beta hosts should review the [upgrade steps](../UndoKit/UndoKit.docc/FirstUndoGroup.md#moving-a-beta-host-to-10).
 
 ## Source Swift Package

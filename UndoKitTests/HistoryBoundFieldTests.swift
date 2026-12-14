@@ -109,6 +109,38 @@ import XCTest
         await fixture.close()
     }
 
+    func testDisconnectFromCheckpointNotificationCannotAuthorizeDiscard() async throws {
+        _ = NSApplication.shared
+        let first = try await NativeFieldTestFixture.open()
+        let (previous, adapter) = try await first.adapter()
+        try adapter.change("journal", composing: true)
+        await first.session.close()
+        previous.disconnect()
+        let fixture = try await first.reopen()
+        let url = try fixture.journalURL()
+        let original = try Data(contentsOf: url)
+        let presenting = try fixture.session.attach(owner: NSObject())
+        let center = NotificationCenter.default
+        let observer = center.addObserver(forName: .NSUndoManagerCheckpoint, object: presenting.undoManager,
+                                          queue: nil) { _ in
+            MainActor.assumeIsolated { presenting.disconnect() }
+        }
+        defer { center.removeObserver(observer) }
+        do {
+            _ = try await presenting.bindAppKit(editors: [(NativeHistoryAppKitTextView(), fixture.field)])
+            XCTFail("Checkpoint observer disconnected the binding")
+        } catch let failure as HistoryFailure { XCTAssertEqual(failure.cause, .identityConflict) }
+        let other = try fixture.session.attach(owner: NSObject())
+        guard case .unexecuted = await other.discardDraft() else {
+            XCTFail("The failed binding published removal authority")
+            await fixture.close()
+            return
+        }
+        XCTAssertEqual(try Data(contentsOf: url), original)
+        other.disconnect()
+        await fixture.close()
+    }
+
     func testClosingAnUnchangedFieldDoesNotAskTheHostToEncode() async throws {
         _ = NSApplication.shared
         let fixture = try await NativeFieldTestFixture.open()

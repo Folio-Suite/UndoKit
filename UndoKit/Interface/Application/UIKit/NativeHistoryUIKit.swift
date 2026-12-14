@@ -42,8 +42,9 @@ extension HistoryAttachment {
         let binding = NativeHistoryUIKitBinding(attachment: self)
         platform = binding
         do {
-            try await binding.install(editors: editors, localEditors: localEditors)
+            let prepared = try await binding.install(editors: editors, localEditors: localEditors)
             try requireCurrent()
+            binding.finishInstallation(prepared)
             return binding
         } catch {
             binding.detach()

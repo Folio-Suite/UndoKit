@@ -88,8 +88,10 @@ uses the frozen public report and does not rerun device tests. A new observation
 time alone is harmless. Changed notes, public targets or evidence require
 review again. If the prepared inputs have changed, prepare and qualify a
 fresh candidate. Preserve the old records. The command never creates a tag,
-draft, release or deployment. Follow the [publication procedure](../release-preparation.md#publish-the-approved-candidate)
-for those separate actions.
+draft, release or deployment. Only after explicit approval, use the
+[publication command](publication.md) with the same inputs and decision digest.
+If publication has already started, resume there. The standalone approval
+check rejects an existing version tag.
 
 ## Optional public entry
 

@@ -42,7 +42,7 @@ module PreparationFixture
     File.write(File.join(File.dirname(options[:command]), 'preflight.rb'), <<~'RUBY')
       require 'json'
       class ReleasePreflight
-        def snapshot(branch:, commit:, version:, source:)
+        def snapshot(branch:, commit:, version:, source:, publication_tag: nil)
           JSON.parse(File.read(ENV.fetch('UNDOKIT_PREFLIGHT_FIXTURE')))
         end
 

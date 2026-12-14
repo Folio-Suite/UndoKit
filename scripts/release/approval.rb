@@ -60,8 +60,8 @@ class ReleaseApproval
     @head = File.join(@state, 'decision-head.sha256')
   end
 
-  def execute(command)
-    ReleasePreparation.new(state: @state).with_publication_snapshot do |candidate, ci, preflight, latest|
+  def execute(command, publication_tag: nil)
+    ReleasePreparation.new(state: @state).with_publication_snapshot(publication_tag: publication_tag) do |candidate, ci, preflight, latest, source|
       plan = release_plan(candidate, ci, preflight, latest)
       current = latest_decision
       review = digest([plan, current && current['recordSHA256']])
@@ -72,6 +72,8 @@ class ReleaseApproval
         decide(plan, review, current)
       when 'verify'
         verify!(plan, current)
+        return yield(plan, @notes, source) if block_given?
+
         {'status' => 'approved', 'recordSHA256' => current.fetch('recordSHA256'), 'release' => plan}
       when 'entry', 'post'
         verify!(plan, current)
@@ -79,6 +81,26 @@ class ReleaseApproval
         command == 'entry' ? entry.preview : entry.post(@options.fetch(:confirm_entry_sha256))
       end
     end
+  end
+
+  # Recovery after a lost publish response is read-only. A published version
+  # can no longer satisfy a preflight that requires an unused version/build.
+  def recorded_release
+    current = latest_decision
+    raise Invalid, 'missing publication approval' unless current
+
+    plan = current.fetch('record').fetch('release')
+    verify!(plan, current)
+    notes = File.read(@options.fetch(:notes))
+    unless plan['inventorySHA256'] == @options.fetch(:inventory_sha256) &&
+           plan['notesSHA256'] == Digest::SHA256.hexdigest(notes) && plan['issue'] == @options[:issue] &&
+           @options[:latest] == (plan['latest'] ? 'yes' : 'no')
+      raise Invalid, 'publication inputs differ from the approval'
+    end
+    inventory, = ReleaseAssets.new(@package).verified_package(plan.fetch('inventorySHA256'))
+    raise Invalid, 'published inventory differs from approval' unless inventory['assets'] == plan.fetch('assets')
+
+    [plan, notes]
   end
 
   private

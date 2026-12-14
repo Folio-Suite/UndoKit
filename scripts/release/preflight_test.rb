@@ -148,6 +148,11 @@ class PreflightTest < Minitest::Test
     @data[issues] = []
     assert_raises(ArgumentError) { adapter.snapshot(**args) }
     @data[issues] = [[]]
+    retry_args = args.merge(publication_tag: @sha)
+    assert_includes adapter.snapshot(**retry_args)['blockers'].join, 'tag'
+    @data['/git/matching-refs/tags/?per_page=100'].last.first['object']['type'] = 'tag'
+    assert_empty adapter.snapshot(**retry_args)['blockers']
+    assert_includes adapter.snapshot(**args.merge(publication_tag: 'c' * 40))['blockers'].join, 'tag'
     asset.delete('digest')
     assert_raises(ArgumentError) { adapter.snapshot(**args) }
   end

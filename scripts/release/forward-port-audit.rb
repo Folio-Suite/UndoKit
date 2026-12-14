@@ -17,6 +17,7 @@ class ForwardPortAudit
     @releases = options.fetch(:releases)
     @reviews_path = options.fetch(:reviews)
     @approved_report = options[:approved_report]
+    @publication_tag = options[:publication_tag]
     @report = {'schemaVersion' => 1, 'candidate' => @candidate, 'fixes' => [], 'historyErrors' => []}
   end
 
@@ -82,7 +83,8 @@ class ForwardPortAudit
       {'version' => version, 'tagObject' => git('rev-parse', '--verify', tag).strip,
        'commit' => git('rev-parse', '--verify', "#{tag}^{commit}").strip}
     end
-    if refs.key?("refs/tags/#{@version}")
+    local_tag = refs["refs/tags/#{@version}"]
+    if local_tag && local_tag != @publication_tag
       raise Incomplete, "Candidate version #{@version} already has a tag."
     end
   end

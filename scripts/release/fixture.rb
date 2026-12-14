@@ -61,7 +61,7 @@ module CandidateFixture
         File.join(resources, 'History.momd/HistoryV2.mom')]
       files.each { |file| FileUtils.mkdir_p(File.dirname(file)); File.write(file, File.basename(file)) }
       File.write(File.join(resources, 'PrivacyInfo.xcprivacy'), 'privacy-v1')
-      File.write(File.join(resources, 'Info.plist'), JSON.generate(CFBundleShortVersionString: '0.2.0', CFBundleVersion: '9'))
+      File.write(File.join(resources, 'Info.plist'), JSON.generate(CFBundleShortVersionString: options.fetch(:version), CFBundleVersion: options.fetch(:build_number)))
       target[:interfaces].each_value do |interface|
         file = File.join(framework, 'Modules/UndoKit.swiftmodule', interface)
         FileUtils.mkdir_p(File.dirname(file))
@@ -76,7 +76,7 @@ module CandidateFixture
       archives[name] = {'archivePath' => archive, 'archiveTreeSHA256' => UndoKit::XCFrameworkAssembly.tree_sha256(archive)}
     end
     File.write(File.join(bundle, 'Info.plist'), JSON.generate(AvailableLibraries: libraries))
-    provenance = {schemaVersion: 1, releaseVersion: '0.2.0', frameworkBuildNumber: '9',
+    provenance = {schemaVersion: 1, releaseVersion: options.fetch(:version), frameworkBuildNumber: options.fetch(:build_number),
       sourceCommit: options[:commit], sourceTree: Open3.capture2('git', '-C', options[:source], 'rev-parse', 'HEAD^{tree}').first.strip,
       workingTreeDirtyPaths: [], configuration: 'Release', toolchain: {
         xcodebuildVersion: ['Xcode 27.2', 'Build version 27B52'],
@@ -109,8 +109,8 @@ module CandidateFixture
       toolchain: {xcode: "Xcode 27.2\nBuild version 27B52", swift: provenance[:toolchain][:swiftVersion].first, clang: 'Apple clang version 21.0.0 (clang-2100.4.1.1)'},
       command: ['xcodebuild', 'docbuild'], archiveTreeSHA256: tree_hash.call(File.join(docs, 'archive'))}
     File.write(File.join(docs, 'producer.json'), JSON.generate(producer))
-    manifest = {schemaVersion: 1, version: '0.2.0', channel: 'release', sourceCommit: options[:commit], sourceDirty: false,
-      basePath: '/UndoKit/versions/0.2.0/', archivePath: 'archive', sitePath: 'site', producerPath: 'producer.json',
+    manifest = {schemaVersion: 1, version: options.fetch(:version), channel: 'release', sourceCommit: options[:commit], sourceDirty: false,
+      basePath: "/UndoKit/versions/#{options.fetch(:version)}/", archivePath: 'archive', sitePath: 'site', producerPath: 'producer.json',
       archiveTreeSHA256: producer[:archiveTreeSHA256], siteTreeSHA256: tree_hash.call(File.join(docs, 'site')),
       producerSHA256: Digest::SHA256.file(File.join(docs, 'producer.json')).hexdigest,
       producerCommand: producer[:command], toolchain: producer[:toolchain]}

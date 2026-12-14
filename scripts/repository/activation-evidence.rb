@@ -99,13 +99,32 @@ module RepositorySettings
     end
 
     def verify_qualification(qualification, version, build, archive_sha, manifest_sha)
-      expected = [1, 'simulated', 'passed', version, build, archive_sha, manifest_sha]
-      fields = %w[schemaVersion mode result releaseVersion frameworkBuildNumber archiveSHA256 manifestSHA256]
-      checks = qualification['checks'] if qualification.is_a?(Hash)
-      unless checks.is_a?(Hash) && !checks.empty? && checks.all? { |name, result| !name.strip.empty? && result == 'passed' } &&
-             qualification.values_at(*fields) == expected
+      recorded = qualification.is_a?(Hash) && qualification.values_at('schemaVersion', 'mode', 'result') == [1, 'simulated', 'passed']
+      checks = qualification['checks'] if recorded
+      # The publication fixture retains the original qualification bytes. The
+      # compact settings fixture records only the simulated draft checks.
+      if checks.is_a?(Array)
+        identity = qualification.fetch('candidate')
+        valid = recovery_checks?(qualification, checks)
+      elsif checks.is_a?(Hash)
+        identity = qualification
+        valid = !checks.empty? && checks.all? { |name, result| !name.strip.empty? && result == 'passed' }
+      end
+      fields = %w[releaseVersion frameworkBuildNumber archiveSHA256 manifestSHA256]
+      unless valid && identity.is_a?(Hash) && identity.values_at(*fields) == [version, build, archive_sha, manifest_sha]
         raise Error, 'Draft rehearsal simulated qualification must identify the exact version, build, manifest and archive and record passing checks.'
       end
+    end
+
+    def recovery_checks?(qualification, checks)
+      require_relative '../release/qualification-policy'
+      return false unless qualification['readyForApproval'] == true && qualification['profile'] == 'recovery-patch'
+      return false unless checks.all? { |check| check.is_a?(Hash) && check['check'].is_a?(String) }
+
+      policy = QualificationPolicy.checks('recovery-patch')
+      by_name = checks.to_h { |check| [check.fetch('check'), check] }
+      checks.size == by_name.size && by_name.keys.sort == policy.map { |rule| rule.fetch('check') }.sort &&
+        policy.all? { |rule| !rule['required'] || by_name.fetch(rule.fetch('check'))['status'] == 'passed' }
     end
 
     def passing_run(id, check)

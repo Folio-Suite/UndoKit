@@ -53,7 +53,7 @@ module ApprovalFixture
     assert_equal 1, status.exitstatus, error
     # Only the outcomes are synthetic. Retain the actual CLI identities and archive bytes.
     report = qualification_report(options)
-    report['readyForApproval'] = true
+    report.merge!('readyForApproval' => true, 'mode' => 'simulated', 'result' => 'passed')
     assert_equal 'pass', report.dig('forwardPorts', 'status')
     report['checks'].each do |check|
       next unless check['required']

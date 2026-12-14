@@ -190,6 +190,7 @@ jobs:
           ruby scripts/maintenance/forward-ports_test.rb
           ruby scripts/release/forward-port-audit_test.rb
           ruby scripts/consumer/check-patch-test.rb
+          ruby scripts/test-native-consumer.rb
           ruby scripts/test-native-ios-fixtures.rb
       - name: Verify simulator scale runner with controlled tools
         run: ruby scripts/test-scale-simulator.rb
@@ -210,6 +211,8 @@ jobs:
           ruby scripts/release/assets_test.rb
           ruby scripts/release/approval_test.rb
           ruby scripts/release/publish_test.rb
+          ruby scripts/release/public-install_test.rb
+          ruby scripts/release/website-handoff_test.rb
 
   package:
     needs: classify

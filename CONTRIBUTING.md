@@ -57,7 +57,7 @@ Use Xcode 27.2 (27B52), Apple Swift 6.4.2 and Swift 6 language mode with complet
 concurrency checking. Run `ruby scripts/check-toolchain.rb`, then
 `scripts/test-package.sh` and `scripts/test-package.sh -c release`.
 See the [test guide](docs/testing.md) for target selection, platform differences
-and coverage across both test bundles.
+and coverage across all test bundles.
 
 Source/project targets explicitly use macOS 14 and
 iOS/iPadOS 17 floors; macOS and simulator products cover arm64/x86_64, and

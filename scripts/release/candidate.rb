@@ -41,7 +41,7 @@ module UndoKitCandidate
     source
   end
 
-  def inventory!(options)
+  def inventory!(options, publication_tag: nil)
     fail!('version must use major.minor.patch form') unless options[:version].match?(/\A[0-9]+\.[0-9]+\.[0-9]+\z/)
     fail!('build number must be a positive integer') unless options[:build_number].match?(/\A[1-9][0-9]*\z/)
     inventory = json(options.fetch(:published_inventory))
@@ -66,8 +66,10 @@ module UndoKitCandidate
     end
     maximum = published.map { |release| release.fetch('frameworkBuildNumber').to_i }.max || 0
     fail!("build number must exceed published build #{maximum}") unless options[:build_number].to_i > maximum
-    _out, status = Open3.capture2e('git', '-C', options[:source], 'show-ref', '--verify', '--quiet', "refs/tags/#{options[:version]}")
-    fail!('selected version tag already exists; published identities cannot be reused') if status.success?
+    oid, status = Open3.capture2e('git', '-C', options[:source], 'rev-parse', '--verify', '--quiet', "refs/tags/#{options[:version]}")
+    unless status.exitstatus == 1 || (status.success? && oid.strip == publication_tag)
+      fail!('selected version tag already exists; published identities cannot be reused')
+    end
     inventory
   end
 

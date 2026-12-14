@@ -36,14 +36,22 @@ class ReleasePreflight
     proof
   end
 
-  def snapshot(branch:, commit:, version:, source:)
+  def snapshot(branch:, commit:, version:, source:, publication_tag: nil)
     heads = tips
     blockers = []
     blockers << "remote #{branch} does not point to #{commit}" unless heads[branch] == commit
-    tags = pages('git/matching-refs/tags/?per_page=100').map do |row|
-      [row.fetch('ref'), row.fetch('object').fetch('sha')]
-    end.to_h
-    blockers << "remote tag #{version} already exists" if tags.key?("refs/tags/#{version}")
+    tags = {}
+    pages('git/matching-refs/tags/?per_page=100').each do |row|
+      ref = row.fetch('ref')
+      raise ArgumentError, 'ambiguous remote tags' if tags.key?(ref)
+
+      object = row.fetch('object')
+      tags[ref] = object.fetch('sha')
+      next unless ref == "refs/tags/#{version}"
+      next if publication_tag && object['type'] == 'tag' && tags[ref] == publication_tag
+
+      blockers << "remote tag #{version} already exists"
+    end
     milestone = check_milestone(version, blockers)
     latest_id = api('releases/latest').fetch('id')
     published = []

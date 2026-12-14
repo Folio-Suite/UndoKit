@@ -71,7 +71,8 @@ class ReleasePreparation
 
   # Review the retained signed output without reassembling it, requesting
   # signing access or starting CI. Hold the same lock through the decision.
-  def with_publication_snapshot
+  def with_publication_snapshot(publication_tag: nil)
+    @publication_tag = publication_tag
     with_retained_state do
       checkout!
       record = @state.fetch('candidate')
@@ -86,7 +87,7 @@ class ReleasePreparation
       raise Blocked, 'full candidate CI is required' unless @ci_passed
 
       latest = @remote.fetch('releases').find { |item| item.fetch('isLatest') }.fetch('tagName')
-      yield record, @remote.fetch('ci'), @state.fetch('preflight'), latest
+      yield record, @remote.fetch('ci'), @state.fetch('preflight'), latest, @source
     end
   end
 
@@ -407,7 +408,7 @@ class ReleasePreparation
       require_relative 'preflight'
       @github ||= ReleasePreflight.new
       @remote = @github.snapshot(branch: @options[:branch], commit: @options[:commit],
-                                 version: @options[:version], source: @source)
+                                 version: @options[:version], source: @source, publication_tag: @publication_tag)
     end
     @ci_passed = @remote && full_ci?(@remote['ci'])
     if @remote
@@ -480,13 +481,13 @@ class ReleasePreparation
   def check_inventory!(directory, inventory)
     path = File.join(directory, 'published-inventory.json')
     UndoKitCandidate.write_json(path, inventory)
-    UndoKitCandidate.inventory!(@options.merge(source: @source, published_inventory: path))
+    UndoKitCandidate.inventory!(@options.merge(source: @source, published_inventory: path), publication_tag: @publication_tag)
   end
 
   def audit!(directory, releases)
     path = File.join(directory, 'github-releases.json')
     UndoKitCandidate.write_json(path, releases)
-    @audit = ForwardPortAudit.new(@options.merge(root: @source, ref_prefix: 'refs/remotes/origin',
+    @audit = ForwardPortAudit.new(@options.merge(root: @source, ref_prefix: 'refs/remotes/origin', publication_tag: @publication_tag,
                                                   releases: path, reviews: external_input!(:reviews))).check
     UndoKitCandidate.write_json(File.join(directory, 'forward-port-audit.json'), @audit)
     return if @audit['status'] == 'pass'

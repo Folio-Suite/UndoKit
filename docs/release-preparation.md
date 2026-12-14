@@ -369,6 +369,11 @@ evidence. Stop if a source is missing, a late fix changes the approved
 obligations or the evidence no longer matches. Repeat qualification and
 obtain fresh approval for a changed candidate or obligation set.
 
+Use the [local publication command](maintenance/publication.md) for steps
+1–3. It requires immutable releases to be enabled. If a draft or tag already
+exists, follow the recovery instructions there before taking any other action.
+The website handoff in steps 4–5 remains separate.
+
 1. Refresh the published identity inventory and reverify the approved candidate.
    [Check the frozen files](documentation-site.md#verify-a-retained-package)
    against the inventory digest recorded at approval.

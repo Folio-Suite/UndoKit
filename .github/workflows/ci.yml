@@ -209,6 +209,7 @@ jobs:
           ruby scripts/release/qualification-runners_test.rb
           ruby scripts/release/assets_test.rb
           ruby scripts/release/approval_test.rb
+          ruby scripts/release/publish_test.rb
 
   package:
     needs: classify

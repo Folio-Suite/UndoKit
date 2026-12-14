@@ -65,6 +65,8 @@ import XCTest
         }
         XCTAssertEqual(fixture.host.state.revision, 2)
         XCTAssertEqual(adapter.retirements.count, 1)
+        XCTAssertEqual(fixture.host.state.receipts.count, 2)
+        XCTAssertTrue(fixture.session.status.canUndo)
         let delivered = fixture.host.state.receipts.values.flatMap { $0.evidence.map(\.redo) }
         XCTAssertFalse(delivered.contains("cancelled semantic"))
         XCTAssertTrue(delivered.contains("native effect"))

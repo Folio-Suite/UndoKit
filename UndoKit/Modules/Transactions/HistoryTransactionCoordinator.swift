@@ -39,27 +39,37 @@ extension HistoryAdmissionParticipant {
         case redo(expectedGeneration: UUID?)
     }
 
+    /// An admitted request can finish before its caller begins waiting.
+    @MainActor struct Admission {
+        private let wait: @MainActor () async -> HistoryResult
+
+        fileprivate init(wait: @escaping @MainActor () async -> HistoryResult) {
+            self.wait = wait
+        }
+
+        func result() async -> HistoryResult { await wait() }
+    }
+
     /// A slot is installed before encoding can suspend. Its terminal result is
     /// retained even if cancellation or closure wins before a waiter attaches.
     @MainActor final class Reservation {
-        let id = UUID()
         let generation: UUID
         let prerequisite: UUID?
         private let activity: HistoryActivityCompletion
         #if DEBUG
-        var injectFinalizationFailure = false
+        fileprivate(set) var injectFinalizationFailure = false
         #endif
-        var request: Request?
+        fileprivate(set) var request: Request?
         /// Prerequisite work is independent of a dependent request's preparation.
         var executionStarted = false
-        var terminal: HistoryResult?
-        var waiters: [CheckedContinuation<HistoryResult, Never>] = []
-        init(generation: UUID, prerequisite: UUID?, activity: HistoryActivityCompletion) {
+        fileprivate(set) var terminal: HistoryResult?
+        fileprivate var waiters: [CheckedContinuation<HistoryResult, Never>] = []
+        fileprivate init(generation: UUID, prerequisite: UUID?, activity: HistoryActivityCompletion) {
             self.generation = generation
             self.prerequisite = prerequisite
             self.activity = activity
         }
-        func finish(_ result: HistoryResult) {
+        fileprivate func finish(_ result: HistoryResult) {
             guard terminal == nil else { return }
             terminal = result
             activity.finish()
@@ -129,7 +139,14 @@ extension HistoryAdmissionParticipant {
         }
     }
 
-    func reserve() -> Result<Reservation, HistoryFailure> {
+    private static func inputFailure(_ error: any Error) -> HistoryFailure {
+        error as? HistoryFailure
+            ?? HistoryFailure(
+                .invalidInput, stage: .admission, disposition: .usable,
+                underlyingDescription: String(describing: error))
+    }
+
+    private func reserve() -> Result<Reservation, HistoryFailure> {
         guard !HistoryHostCallbackContext.activeTransactions.contains(ObjectIdentifier(self)) else {
             return .failure(HistoryFailure(.busy, stage: .admission, disposition: .usable))
         }
@@ -161,15 +178,10 @@ extension HistoryAdmissionParticipant {
             queue.append(reservation)
             publishQueueChange()
             return .success(reservation)
-        } catch let failure as HistoryFailure { return .failure(failure) } catch {
-            return .failure(
-                HistoryFailure(
-                    .invalidInput, stage: .admission, disposition: .usable,
-                    underlyingDescription: String(describing: error)))
-        }
+        } catch { return .failure(Self.inputFailure(error)) }
     }
 
-    func complete(_ reservation: Reservation, request: Request) {
+    private func complete(_ reservation: Reservation, request: Request) {
         guard reservation.terminal == nil, reservation.request == nil,
             queue.contains(where: { $0 === reservation })
         else { return }
@@ -177,7 +189,7 @@ extension HistoryAdmissionParticipant {
         startDrain()
     }
 
-    func fail(_ reservation: Reservation, failure: HistoryFailure) {
+    private func fail(_ reservation: Reservation, failure: HistoryFailure) {
         if let index = queue.firstIndex(where: { $0 === reservation }) {
             queue.remove(at: index)
         } else {
@@ -190,22 +202,13 @@ extension HistoryAdmissionParticipant {
         startDrain()
     }
 
-    func result(of reservation: Reservation) async -> HistoryResult {
+    private func result(of reservation: Reservation) async -> HistoryResult {
         await withTaskCancellationHandler {
             if Task.isCancelled { cancelQueued(reservation) }
             if let result = reservation.terminal { return result }
             return await withCheckedContinuation { reservation.waiters.append($0) }
         } onCancel: {
             Task { @MainActor in self.cancelQueued(reservation) }
-        }
-    }
-
-    func enqueue(_ request: Request) async -> HistoryResult {
-        switch reserve() {
-        case .failure(let failure): return .failure(failure)
-        case .success(let reservation):
-            complete(reservation, request: request)
-            return await result(of: reservation)
         }
     }
 
@@ -295,5 +298,55 @@ extension HistoryAdmissionParticipant {
         }
         activity.didClose()
         updateSnapshot()
+    }
+}
+
+extension HistoryTransactionCoordinator {
+    /// Install the FIFO slot before capture runs, then encode on the operation's actor.
+    func captureAndEnqueue<Captured: Sendable>(
+        injectFinalizationFailure: Bool,
+        capture: @MainActor () throws -> Captured,
+        encode: @escaping @MainActor (Captured, UUID) async throws -> HistoryCommand
+    ) async -> HistoryResult {
+        let reservation: Reservation
+        switch reserve() {
+        case .failure(let failure): return .failure(failure)
+        case .success(let slot): reservation = slot
+        }
+        #if DEBUG
+        reservation.injectFinalizationFailure = injectFinalizationFailure
+        #endif
+        do {
+            let captured = try capture()
+            let encoding = Task { @MainActor in
+                guard !Task.isCancelled, reservation.terminal == nil else { return }
+                do {
+                    let command = try await encode(captured, reservation.generation)
+                    self.complete(reservation, request: .command(command))
+                } catch {
+                    self.fail(reservation, failure: Self.inputFailure(error))
+                }
+            }
+            defer { encoding.cancel() }
+            return await result(of: reservation)
+        } catch {
+            fail(reservation, failure: Self.inputFailure(error))
+            return await result(of: reservation)
+        }
+    }
+
+    /// Specify the request in the caller's actor turn, even if it waits later.
+    func admit(_ request: Request) -> Result<Admission, HistoryFailure> {
+        reserve().map { reservation in
+            complete(reservation, request: request)
+            return Admission { await self.result(of: reservation) }
+        }
+    }
+
+    func enqueue(_ request: Request) async -> HistoryResult {
+        switch admit(request) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let admission): return await admission.result()
+        }
     }
 }

@@ -65,6 +65,7 @@ actor SessionTestHost: HistoryOperationHandler {
     }
     func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<Int> { receipts[token] ?? .unresolved }
     func delivered() -> [Int] { values }
+    func receiptCount() -> Int { receipts.count }
     func pauseNextAndLoseReply(signaling deliveryPaused: XCTestExpectation) {
         self.deliveryPaused = deliveryPaused
     }

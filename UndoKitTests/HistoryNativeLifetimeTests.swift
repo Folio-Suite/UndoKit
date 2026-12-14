@@ -15,14 +15,16 @@ import AppKit
         let fixture = try await NativeFieldTestFixture.open()
         let (attachment, adapter) = try await fixture.adapter()
         try adapter.change("native undo target")
-        fixture.session.requestNativeOperation(.undo)
+        let window = try fixture.session.attach(owner: NSObject())
+        window.undoManager.undo()
         XCTAssertEqual(fixture.session.status.phase, .busy)
-        XCTAssertFalse(
-            fixture.session.nativeCoordinator.permitsEditing(
-                attachment: attachment.id, control: adapter.control, composing: false))
+        XCTAssertFalse(fixture.session.status.canUndo)
         await fixture.session.waitForNativeOperations()
         XCTAssertEqual(fixture.host.state.value, "")
         XCTAssertEqual(fixture.host.state.revision, 2)
+        XCTAssertEqual(fixture.host.state.receipts.count, 2)
+        XCTAssertTrue(fixture.session.status.canRedo)
+        window.disconnect()
         attachment.disconnect()
         await fixture.close()
     }

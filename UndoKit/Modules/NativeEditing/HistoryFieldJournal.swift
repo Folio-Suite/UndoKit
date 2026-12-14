@@ -35,7 +35,6 @@ struct HistoryFieldJournal: Codable {
     var liveRejectionEditable = false
     var requiresExplicitDecision: Bool { requiresDecision && !liveRejectionEditable }
     var requiresDecision = false
-    var compatible = true
 
     init(_ declaration: HistoryField<String>, snapshot: HistoryFieldSnapshot<String>, journalURL: URL) {
         self.declaration = declaration
@@ -98,9 +97,7 @@ struct HistoryFieldJournal: Codable {
     }
     func restore(configuration: HistorySessionConfiguration, generation: UUID) throws {
         guard FileManager.default.fileExists(atPath: journalURL.path) else { return }
-        // Any read, identity, or decoding failure leaves these bytes in place and
-        // makes the field ineligible for settlement or discard.
-        compatible = false
+        // The coordinator registers this field only after the entire restore succeeds.
         let size = try FileManager.default.attributesOfItem(atPath: journalURL.path)[.size] as? NSNumber
         guard (size?.int64Value ?? 0) <= Int64(configuration.limits.maxPayloadBytes) * 4 else {
             throw HistoryFailure(.capacity, stage: .preparation, disposition: .suspended)
@@ -130,7 +127,6 @@ struct HistoryFieldJournal: Codable {
         // callbacks belonged to the old editor, so the draft requires a decision.
         liveRejectionEditable = false
         requiresDecision = true
-        compatible = true
     }
     func removeJournal() throws {
         if FileManager.default.fileExists(atPath: journalURL.path) {

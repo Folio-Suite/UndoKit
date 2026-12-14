@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 #if os(macOS)
-import CoreData
 import Darwin
 import Foundation
 import UndoKit
@@ -67,14 +66,9 @@ private enum Phase: String {
                 XCTFail("Writer returned from host acceptance")
                 return
             }
-            // This isolated writer has finished registration. Its first synchronous
-            // save during submit is the preparation fence, before delivery starts.
-            let center = NotificationCenter.default
-            let observer = center.addObserver(forName: .NSManagedObjectContextDidSave,
-                                              object: nil, queue: nil) { _ in _exit(Phase.prepare.status) }
-            defer { center.removeObserver(observer) }
-            _ = await engine.submit(command)
-            XCTFail("Writer survived the requested interruption")
+            await process.interruptAtPreparation(status: Phase.prepare.status) {
+                _ = await engine.submit(command)
+            }
         case .verify:
             let engine = try await store.openScope(scope, mode: .existing, host: host)
             try await verifyPublished(engine, host: host)

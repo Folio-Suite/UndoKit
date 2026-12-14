@@ -62,7 +62,7 @@ class ReleaseAssets
     check_qualification(UndoKitCandidate.json(qualification), manifest, options.fetch(:manifest_sha256))
     version = manifest.fetch('releaseVersion')
     build = manifest.fetch('frameworkBuildNumber')
-    names = filenames(version, build)
+    names = self.class.filenames(version, build)
     raise 'unexpected candidate ZIP name' unless manifest.fetch('archivePath') == names[:zip]
 
     Dir.mktmpdir('.undokit-assets-', File.dirname(@root)) do |work|
@@ -103,7 +103,7 @@ class ReleaseAssets
   def verified_package(inventory_sha)
     check_digest(@inventory, inventory_sha)
     inventory = UndoKitCandidate.json(@inventory)
-    names = filenames(inventory.fetch('releaseVersion'), inventory.fetch('frameworkBuildNumber'))
+    names = self.class.filenames(inventory.fetch('releaseVersion'), inventory.fetch('frameworkBuildNumber'))
     hashes = inventory.fetch('assets')
     unless inventory['schemaVersion'] == 1 && hashes.keys.sort == names.values.sort &&
            !File.symlink?(@assets) && Dir.children(@assets).sort == names.values.sort
@@ -125,6 +125,10 @@ class ReleaseAssets
   private
 
   def check_qualification(report, manifest, manifest_sha)
+    unless report.fetch('mode', 'live') == QualificationPolicy.evidence_mode
+      raise 'qualification evidence mode differs from the release policy'
+    end
+
     fields = %w[sourceCommit releaseVersion frameworkBuildNumber candidateID archiveSHA256 configuration]
     expected = manifest.slice(*fields)
     expected['manifestSHA256'] = manifest_sha
@@ -159,7 +163,7 @@ class ReleaseAssets
     end
   end
 
-  def filenames(version, build)
+  def self.filenames(version, build)
     unless /\A\d+\.\d+\.\d+\z/.match?(version) && /\A[1-9]\d*\z/.match?(build)
       raise 'invalid release version or build'
     end

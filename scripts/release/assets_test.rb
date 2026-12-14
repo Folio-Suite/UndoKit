@@ -81,6 +81,7 @@ class ReleaseAssetsTest < Minitest::Test
     ].each do |key, value|
       reject_report { |report| report.fetch('candidate')[key] = value }
     end
+    reject_report { |report| report['mode'] = 'simulated' }
     reject_report { |report| report['readyForApproval'] = false }
     reject_report { |report| report['forwardPorts']['status'] = 'blocked' }
     reject_report { |report| report['checks'].first['status'] = 'failed' }

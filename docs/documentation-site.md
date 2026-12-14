@@ -134,7 +134,9 @@ check them again. A fresh archive can have different compressed bytes even
 when its contents match. A replacement package needs a fresh review and
 explicit approval.
 
-The website maintainer imports the verified asset and checks the versioned
-guide and Latest route. Follow [publication and recovery](release-preparation.md#publish-the-approved-candidate)
+After [public installation](maintenance/public-install.md), send the
+[verified handoff](maintenance/website-handoff.md) to the website maintainer.
+Check both numbered and Latest routes after deployment. Follow
+[publication and recovery](release-preparation.md#publish-the-approved-candidate)
 for verification, corrections and withdrawal. The legacy producer Pages
 operations are retired.

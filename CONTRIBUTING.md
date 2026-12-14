@@ -31,6 +31,10 @@ before merging. Routine internal changes rely on local product tests. See
 [CI decisions](docs/testing.md#ci-decisions) for hosted requirements.
 For a production fix, link its [maintenance record](docs/maintenance/forward-ports.md)
 and identify the regression each affected release must cover.
+Both `main` and `maintenance/*` require an up-to-date PR, resolved discussions
+and GitHub Actions' `UndoKit CI` result. All external fork contributors need
+approval before their workflows run. Review the [maintenance rehearsal](docs/maintenance/rehearsal.md)
+before the first patch. A milestone records a plan and grants no release authority.
 
 ## AI-assisted development
 
@@ -78,7 +82,10 @@ checkout-local build caches and retain large consumer artifacts only when needed
 Simulator checks use CoreSimulator’s runtime match for the selected Xcode and
 an available device from that runtime. If the matched image is missing, the
 runner uses an installed iOS runtime from CoreSimulator’s inventory. Each launch uses isolated stores and
-reports. A check that boots a simulator restores it to shutdown afterward.
+reports. The package and native consumer check creates and removes a temporary
+device. It retries installation once only if CoreSimulator reports error 405
+for a shutdown and the same device is still shut down. Other runners restore
+devices they boot to shutdown afterward.
 Full hosted CI runs both package configurations with the bounded 100-group
 scale test enabled. For local package QA, set `UNDOKIT_SCALE_SMOKE=1` on
 both commands to include that test. A routine internal PR can pass its

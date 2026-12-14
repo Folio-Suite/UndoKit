@@ -17,7 +17,7 @@ module RepositorySettings
       end
     end
 
-    def read
+    def read(observed_org_policy: nil)
       local, inherited = rulesets
       desired = ruleset_value(@settings.fetch('branchRuleset'))
       matching = local.select { |rule| rule.fetch('name') == desired.fetch('name') }
@@ -25,7 +25,7 @@ module RepositorySettings
 
       current = ruleset_details(matching.first, parents: false) if matching.first
       fork_policy = fork_approval(REPO_PATH)
-      org_fork_policy = fork_approval('orgs/Folio-Suite')
+      org_fork_policy, source = organization_policy(observed_org_policy)
       immutable = immutable_releases
       controls = {
         'branch-rules' => control('branch-rules', desired.fetch('name'), current && ruleset_value(current), desired,
@@ -40,6 +40,7 @@ module RepositorySettings
           ruleset_details(entry, parents: true).slice('id', 'source', 'source_type', *RULESET_FIELDS)
         end,
         'forkApprovalPolicy' => org_fork_policy,
+        'forkApprovalSource' => source,
         'immutableReleasesEnforcedByOwner' => immutable.fetch('enforced_by_owner')
       }
       [controls, parent_controls]
@@ -90,6 +91,17 @@ module RepositorySettings
     end
 
     private
+
+    def organization_policy(observed)
+      policy = fork_approval('orgs/Folio-Suite')
+      raise Error, 'Organization page and API disagree.' if observed && observed != policy
+
+      [policy, 'api']
+    rescue APIError => error
+      raise unless error.http == '403' && APPROVAL_POLICIES.include?(observed)
+
+      [observed, 'organization-page']
+    end
 
     def control(kind, key, old, value, target_id: nil)
       { 'kind' => kind, 'key' => key, 'targetID' => target_id, 'old' => old, 'new' => value }
@@ -147,7 +159,11 @@ module RepositorySettings
           # GitHub may include defaults for optional fields omitted in the request.
           parameters.delete('allowed_merge_methods') if Array(parameters['allowed_merge_methods']).sort == %w[merge rebase squash]
           parameters.delete('required_reviewers') if parameters['required_reviewers'] == []
-          parameters.delete('require_extra_approval_for_unattributed_changes') if parameters['require_extra_approval_for_unattributed_changes'] == false
+          extra = 'require_extra_approval_for_unattributed_changes'
+          if entry['type'] == 'pull_request' &&
+             (parameters[extra] == false || (parameters[extra] == true && parameters['required_approving_review_count'] == 0))
+            parameters.delete(extra)
+          end
           parameters.delete('dismissal_restriction') if parameters['dismissal_restriction'] == { 'enabled' => false, 'allowed_actors' => [] }
           parameters.delete('do_not_enforce_on_create') if parameters['do_not_enforce_on_create'] == false
           normalized['parameters'] = parameters
@@ -167,7 +183,8 @@ module RepositorySettings
 
     def immutable_releases
       value = @api.read("#{REPO_PATH}/immutable-releases")
-      unless value.fetch('enabled') == true && [true, false].include?(value.fetch('enforced_by_owner'))
+      unless [true, false].include?(value.fetch('enabled')) &&
+             (value.fetch('enforced_by_owner') == false || (value['enabled'] && value['enforced_by_owner'] == true))
         raise Error, 'Cannot verify immutable release policy.'
       end
 

@@ -15,6 +15,10 @@ version under development. Use the [release list](https://github.com/Folio-Suite
 and matching release notes to find the published artifacts, supported
 environments, and known limitations.
 
+For an approved older backport, keep the supported stable release selected
+as Latest on GitHub and on the [documentation site](maintenance/website-handoff.md).
+Publish the older version's numbered documentation separately.
+
 Prepare a patch immediately for a critical risk. Include related compatible
 fixes only if they add no material delay or risk. Expedite high-priority fixes
 when their impact warrants it, batch normal work, and schedule low-priority

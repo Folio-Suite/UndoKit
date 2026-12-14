@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'minitest/autorun'
+require 'base64'
 require_relative 'approval-fixture'
 
 class PublicationTest < Minitest::Test
@@ -159,6 +160,40 @@ class PublicationTest < Minitest::Test
     assert_equal '1.1.0', remote['latest']
   end
 
+  def test_rehearsal_resumes_the_recovery_patch_with_both_ports_pending
+    recovery_patch
+    approve
+    assert_equal 'recovery-patch', @plan.fetch('profile')
+    assert_equal %w[1.1.0 1.2.0], @plan.fetch('openObligations').map { |port| port.fetch('requiredBy') }
+    enable
+    update('failUpload' => @plan.fetch('assets').keys.sort[2])
+    refused
+    assert_equal 2, remote.fetch('uploads').size
+    assert_empty tag_git('tag', '--list')
+    update('failUpload' => nil, 'losePublication' => true)
+    assert_includes refused, 'public tag'
+    output, status = publish
+    assert status.success?, output
+    receipt = JSON.parse(output)
+    assert_equal 'verified publication', receipt.fetch('lastCompletedStep')
+    assert_equal '1.0.1', remote.fetch('latest')
+    assert_equal [1, 1], remote.values_at('draftsCreated', 'promotions')
+    assert_equal @plan.fetch('assets').keys.sort, remote.fetch('uploads')
+    downloads = remote.fetch('release').fetch('assets').to_h do |asset|
+      [asset.fetch('name'), Base64.strict_decode64(remote.fetch('bytes').fetch(asset.fetch('id').to_s))]
+    end
+    assert_equal receipt.fetch('assets'), downloads.transform_values { |bytes| Digest::SHA256.hexdigest(bytes) }
+    assert_equal 'simulated', JSON.parse(downloads.fetch('UndoKit-1.0.1-qualification.json'))['mode']
+    output = ENV.fetch('UNDOKIT_REHEARSAL_OUTPUT', File.join(@root, 'rehearsal'))
+    export_rehearsal(output, receipt, downloads)
+    assert_equal downloads.keys.sort + ['rehearsal.json'], Dir.children(output).sort
+    record = JSON.parse(File.read(File.join(output, 'rehearsal.json')))
+    assert_equal receipt.fetch('assets'), record.fetch('assets')
+    assert_equal true, record.fetch('publicationSimulated')
+    assert_equal @options.fetch(:commit), record.fetch('syntheticSource')
+    assert_raises(Errno::EEXIST) { export_rehearsal(output, receipt, downloads) }
+  end
+
   def test_another_promotion_uses_the_same_machine_lock_even_with_a_different_state
     @receipt = @digest = 'a' * 64
     @latest = 'yes'
@@ -235,6 +270,55 @@ class PublicationTest < Minitest::Test
 
   private
 
+  # Export only the five simulated downloads and their identities. Never
+  # retain the fixture signer, decisions, remote or private state directory.
+  def export_rehearsal(directory, receipt, downloads)
+    Dir.mkdir(directory, 0o700)
+    downloads.each { |name, bytes| File.binwrite(File.join(directory, name), bytes) }
+    report = {
+      schemaVersion: 1, repository: 'Folio-Suite/UndoKit', version: receipt.fetch('tag'),
+      buildNumber: @plan.fetch('frameworkBuildNumber'), syntheticSource: @options.fetch(:commit),
+      draftVerification: 'passed', publicationSimulated: true, assets: receipt.fetch('assets')
+    }
+    File.write(File.join(directory, 'rehearsal.json'), JSON.pretty_generate(report))
+  end
+
+  def recovery_patch
+    config = File.join(@options[:source], 'Project.xcconfig')
+    File.write(config, "MARKETING_VERSION = 1.0.0\nCURRENT_PROJECT_VERSION = 5\n")
+    git_commit(@options, 'Synthetic stable cut')
+    git(@options, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'tag', '-am', 'Fixture', '1.0.0')
+    base = git(@options, 'rev-parse', 'HEAD')
+    File.write(config, "MARKETING_VERSION = 1.1.0\nCURRENT_PROJECT_VERSION = 6\n")
+    git_commit(@options, 'Synthetic qualification cut')
+    cut = git(@options, 'rev-parse', 'HEAD')
+    lines = [
+      {line: '1.0', branch: 'maintenance/1.0', state: 'supported', startCommit: base,
+       publishedVersion: '1.0.0', publishedBuild: '5', targetVersion: '1.0.1'},
+      {line: '1.1', branch: 'maintenance/1.1', state: 'qualifying', startCommit: cut, targetVersion: '1.1.0'},
+      {line: '1.2', branch: 'main', state: 'development', targetVersion: '1.2.0'}
+    ]
+    File.write(File.join(@options[:source], '.github/repository/release-lines.json'), JSON.generate(schemaVersion: 1, lines: lines))
+    git_commit(@options, 'Track both forward ports')
+    main = git(@options, 'rev-parse', 'HEAD')
+    branch = 'maintenance/1.0'
+    git(@options, 'checkout', '-qb', branch, base)
+    File.write(config, "MARKETING_VERSION = 1.0.1\nCURRENT_PROJECT_VERSION = 6\n")
+    record = File.join(@options[:source], '.github/maintenance/1.0/127.json')
+    FileUtils.mkdir_p(File.dirname(record))
+    ports = %w[1.1.0 1.2.0].each_with_index.map do |target, i|
+      {required_by: target, issue: 130 + i, regression: 'Preserve receipts and refuse edits after unsupported draft recovery.'}
+    end
+    File.write(record, JSON.generate(line: '1.0', issue: 127, forward_ports: ports))
+    git_commit(@options, 'Synthetic recovery patch')
+    @options.merge!(version: '1.0.1', build_number: '6', branch: branch, commit: git(@options, 'rev-parse', 'HEAD'))
+    snapshot = JSON.parse(File.read(@snapshot))
+    snapshot['branchTips'] = {'main' => main, 'maintenance/1.1' => cut, branch => @options[:commit]}
+    snapshot['releases'] = [{tagName: '1.0.0', isDraft: false, isLatest: true, isPrerelease: false}]
+    snapshot['inventory']['published'] = [{version: '1.0.0', sourceCommit: base, frameworkBuildNumber: '5', archiveSHA256: 'a' * 64}]
+    refresh_patch(snapshot)
+  end
+
   def older_patch
     config = File.join(@options[:source], 'Project.xcconfig')
     snapshot = JSON.parse(File.read(@snapshot))
@@ -266,8 +350,12 @@ class PublicationTest < Minitest::Test
     git_commit(@options, 'Patch 1.0')
     @options.merge!(version: '1.0.1', branch: branch, commit: git(@options, 'rev-parse', 'HEAD'))
     snapshot['branchTips'][branch] = @options[:commit]
+    refresh_patch(snapshot)
+  end
+
+  def refresh_patch(snapshot)
     snapshot['branchTips'].each { |name, head| git(@options, 'update-ref', "refs/remotes/origin/#{name}", head) }
-    snapshot['ci'].merge!('headBranch' => branch, 'headSha' => @options[:commit])
+    snapshot['ci'].merge!('headBranch' => @options.fetch(:branch), 'headSha' => @options[:commit])
     snapshot['milestone']['title'] = '1.0.1'
     File.write(@snapshot, JSON.generate(snapshot))
     @options[:reviewed_inventory] = Digest::SHA256.hexdigest(JSON.generate(snapshot['inventory'].reject { |k, _| k == 'observedAtUTC' }))

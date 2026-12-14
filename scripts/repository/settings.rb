@@ -64,12 +64,14 @@ module RepositorySettings
   end
 
   class Plan
-    def initialize(checkout, api, selection)
+    def initialize(checkout, api, selection, observed_org_policy: nil)
       @checkout = checkout
+      @observed_org_policy = observed_org_policy
       @api = api
       @selection = selection
       sources = %w[scripts/repository/settings.rb scripts/repository/controls.rb scripts/repository/activation-evidence.rb
                    scripts/maintenance/milestone-plan.rb scripts/maintenance/release-lines.rb]
+      sources << 'scripts/release/qualification-policy.rb' if selection['draftReadiness']
       @inputs = sources.to_h do |path|
         [path, Digest::SHA256.file(File.expand_path("../../#{path}", __dir__)).hexdigest]
       end
@@ -86,7 +88,7 @@ module RepositorySettings
       end
 
       @controls = Controls.new(@api, config('settings'))
-      controls, inherited = @controls.read
+      controls, inherited = @controls.read(observed_org_policy: @observed_org_policy)
       intake = label_changes + milestone_changes
       activation = @selection.fetch('activation')
       change = controls.fetch(activation) if activation
@@ -256,9 +258,15 @@ module RepositorySettings
     activation = nil
     ci_run_ids = []
     draft_readiness = nil
+    observed_org_policy = nil
     parser = OptionParser.new do |options|
       options.banner = 'Usage: settings.rb check|preview [--activate SETTING] or settings.rb apply --plan FILE'
       options.on('--plan FILE', 'The JSON saved from a reviewed preview') { |file| reviewed_path = file }
+      options.on('--observed-org-policy POLICY', 'Fork policy just read on the signed-in Folio-Suite Actions page') do |policy|
+        raise Error, 'Unknown organization fork policy.' unless Controls::APPROVAL_POLICIES.include?(policy)
+
+        observed_org_policy = policy
+      end
       options.on('--activate SETTING', Controls::STAGES, 'Preview or check an independent setting') { |value| activation = value }
       options.on('--ci-run ID', Integer, 'Successful Actions run for a target branch, repeatable') { |id| ci_run_ids << id }
       options.on('--draft-readiness FILE', 'Verified five-asset draft rehearsal') { |file| draft_readiness = File.expand_path(file) }
@@ -277,7 +285,7 @@ module RepositorySettings
     selection = reviewed ? reviewed.fetch('selection') : {
       'activation' => activation, 'ciRunIDs' => ci_run_ids.uniq.sort, 'draftReadiness' => draft_readiness
     }
-    plan = Plan.new(checkout, GitHub.new, selection)
+    plan = Plan.new(checkout, GitHub.new, selection, observed_org_policy: observed_org_policy)
     result = reviewed ? plan.apply(reviewed) : plan.preview
     puts JSON.pretty_generate(result)
     return 0 unless command == 'check'

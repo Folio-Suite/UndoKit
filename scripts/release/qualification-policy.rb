@@ -4,6 +4,11 @@
 require_relative 'candidate'
 
 module QualificationPolicy
+  # Unmarked reports predate the rehearsal and are live evidence.
+  def self.evidence_mode
+    'live'
+  end
+
   LOCAL_CHECKS = {
     'candidate-integrity' => ['inspection', 'candidate-archive', 'Release', 'Verify the signature, ZIP contents and staged DocC against the original manifest.'],
     'history-package-debug' => ['runtime', 'source-package', 'Debug', 'Exercise History Transaction and Undo Group atomicity, reconstruction, retention, refusal and recovery in the Debug package.'],

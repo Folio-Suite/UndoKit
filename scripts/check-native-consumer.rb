@@ -13,6 +13,7 @@ require "time"
 require "rbconfig"
 require_relative "build-support"
 require_relative "standard-simulator"
+require_relative "consumer/simulator-lifecycle"
 
 Options = Struct.new(:route, :platform, :configuration, :installation, :keep, :source_root, :api_baseline, keyword_init: true)
 options = Options.new(route: "package", platform: "macos", configuration: "Debug", installation: "embedded", keep: false)
@@ -306,9 +307,10 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
     "runs" => []
   }
   selected_simulator = nil
-  simulator_booted_here = false
+  simulator_lifecycle = nil
   consumer_run_id = "#{Time.now.utc.strftime('%Y%m%d%H%M%S')}-#{SecureRandom.hex(4)}"
   simulator_evidence = []
+  at_exit { simulator_lifecycle&.cleanup }
   at_exit do
     simulator_evidence.each do |entry|
       system("xcrun", "simctl", "terminate", entry.fetch(:device), entry.fetch(:bundle), out: File::NULL, err: File::NULL)
@@ -323,16 +325,17 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
       # This exact UUID directory was allocated by this invocation, not a user container.
       FileUtils.rm_rf(directory)
     end
-    if simulator_booted_here && selected_simulator
-      system("xcrun", "simctl", "shutdown", selected_simulator["udid"], out: File::NULL, err: File::NULL)
-    end
   end
 
   route_names.each do |route|
     platform_names.each do |platform|
       app_route = route == "native" || platform == "ios-simulator"
       if platform == "ios-simulator" && !selected_simulator
-        selected_simulator = UndoKitSimulator.standard
+        # The app install and lifecycle recovery below must never touch a user's
+        # existing simulator or apps. This device belongs to this invocation.
+        selected_simulator = UndoKitSimulator.standard(isolated: true)
+        simulator_lifecycle = UndoKitSimulatorLifecycle.new(selected_simulator,
+          command: ->(*arguments) { Open3.capture2e("xcrun", "simctl", *arguments) })
         puts "Selected simulator: #{selected_simulator.fetch('name')} / iOS #{selected_simulator.fetch('runtimeVersion')}"
       end
       scratch = File.join(temporary, "#{route}-#{platform}")
@@ -439,13 +442,9 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
       puts "Installed #{route} resources: #{resource_paths.inspect}"
       bundle_id = "org.foliosuite.undokit.consumer.#{route == 'native' ? 'nativeframework' : 'package'}.#{platform.gsub('-', '')}.#{consumer_run_id}"
       if platform == "ios-simulator"
-        booted = JSON.parse(run!("xcrun", "simctl", "list", "devices", "booted", "--json")).fetch("devices").values.flatten
-        unless booted.any? { |entry| entry["udid"] == selected_simulator["udid"] }
-          run!("xcrun", "simctl", "boot", selected_simulator["udid"])
-          simulator_booted_here = true
-        end
-        run!("xcrun", "simctl", "bootstatus", selected_simulator["udid"], "-b")
-        run!("xcrun", "simctl", "install", selected_simulator["udid"], app)
+        simulator_lifecycle.boot
+        simulator_lifecycle.install(app)
+        simulator_lifecycle.trace("installed")
         container = run!("xcrun", "simctl", "get_app_container", selected_simulator["udid"], bundle_id, "data").strip
         evidence_route = route == "native" ? "native-framework" : "source-package"
         # Every installed launch gets fresh stores and reports, including reused devices.

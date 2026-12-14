@@ -9,6 +9,8 @@ require_relative 'site'
 
 module UndoKitDocumentationReleaseAsset
   ROOT_ENTRIES = %w[archive manifest.json producer.json site].freeze
+  SITE_SAMPLES = %w[data/documentation/undokit.json data/documentation/undokit/installingundokit.json
+                    data/documentation/undokit/historysession.json index/index.json index/navigator.index].freeze
   module_function
 
   def tar!(*arguments)
@@ -57,6 +59,7 @@ module UndoKitDocumentationReleaseAsset
       if expected_tree && UndoKitDocumentation.tree_hash(extracted) != expected_tree
         UndoKitDocumentation.fail!('documentation archive does not preserve the staged artifact')
       end
+      yield File.join(extracted, 'site') if block_given?
     end
   end
 

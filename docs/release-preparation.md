@@ -147,7 +147,8 @@ Select an exact clean source commit containing the intended release changes.
 For each version and build, verify the [full candidate dispatch](testing.md#full-candidate-check)
 passed on that branch and SHA. Retain the run ID and attempt with the evidence.
 Use the pinned Xcode 27.2 (27B52), Apple Swift 6.4.2 producer. The commands below
-use `1.0.0` as the example. Supply the selected build after refreshing the inventory.
+use `VERSION` and `BUILD` from the reviewed candidate. Refresh the inventory
+before choosing them. Version 1.0.0 and build 5 below are historical.
 
 Prepare these inputs outside the source checkout:
 
@@ -158,8 +159,8 @@ Prepare these inputs outside the source checkout:
   resolves inside the supplied assembly directory.
 - A release documentation artifact from `scripts/documentation/site.rb` (#22):
   `manifest.json`, `producer.json`, `archive/` and `site/`. It must describe
-  `1.0.0`, the same clean source commit and pinned Xcode/Swift producer, channel `release`,
-  and base path `/UndoKit/versions/1.0.0/`. Both original DocC archive and staged
+  the selected version, same clean source commit and pinned Xcode/Swift producer, channel `release`,
+  and base path `/UndoKit/versions/<version>/`. Both original DocC archive and staged
   output are retained as built. Retain full standalone clang output. This Xcode reports
   `Apple clang version 21.0.0 (clang-2100.4.1.1)`, while the pinned Swift compiler
   identifies its embedded clang as `2100.4.1.1`. These are distinct evidence.
@@ -235,7 +236,7 @@ identities and from local tags. Preparation never fetches, edits, or deletes tag
 Run the assembly command from the selected clean checkout first:
 
 ```sh
-scripts/assemble-xcframework.rb --version 1.0.0 --build-number BUILD --run-id UNIQUE
+scripts/assemble-xcframework.rb --version "$VERSION" --build-number "$BUILD" --run-id UNIQUE
 ```
 
 After producing and staging the matching documentation artifact, prepare from
@@ -245,7 +246,7 @@ those fixed inputs. Use a fresh output path outside the checkout and inputs:
 scripts/release/candidate.rb prepare \
   --source /absolute/path/to/clean/UndoKit \
   --commit FULL_40_CHARACTER_COMMIT \
-  --version 1.0.0 --build-number BUILD \
+  --version "$VERSION" --build-number "$BUILD" \
   --assembly /absolute/path/to/retained/assembly \
   --docs /absolute/path/to/retained/documentation \
   --publisher-approval /absolute/path/to/approved-publisher.json \
@@ -270,7 +271,7 @@ The build/archive inputs are never signed in place or removed on failure.
 A successful directory includes the following files.
 
 - `UndoKit.xcframework`, the finalized signed bundle
-- `UndoKit-1.0.0-buildBUILD.xcframework.zip` and `SHA256SUMS`
+- `UndoKit-<version>-build<build>.xcframework.zip` and `SHA256SUMS`
 - `manifest.json` and `manifest.sha256`
 - `inputs/assembly/` with unchanged producer evidence, original archives and dSYMs
 - `inputs/documentation/` with unchanged documentation archive, site and provenance
@@ -384,7 +385,9 @@ The website handoff in steps 4–5 remains separate.
    Latest designation before publishing the complete draft. Preserve the
    published tag and all five assets. The [1.0.0 publication](https://github.com/Folio-Suite/UndoKit/issues/93)
    is a historical example of the asset names.
-4. Hand the producer archive and release manifest digests to the
+4. Run [public installation verification](maintenance/public-install.md).
+   Send the [documentation handoff](maintenance/website-handoff.md) with the
+   published documentation and release manifest digests to the
    [Folio Suite website maintainer](https://github.com/Folio-Suite/www-folio/blob/main/docs/documentation.md).
    In `www-folio`, run **Package documentation release** with the version and
    both reviewed digests. Inspect the result with `publish=false`. With publication
@@ -407,8 +410,10 @@ Install source and downloaded binary separately from a clean consumer. Exercise
 an edit and reopen and verify matching host state and History. Open the live
 versioned site and check installation guidance, search, symbol links, assets
 and direct refresh of a guide and a symbol deep link. Record actual results.
-For 1.0, keep [R3](https://github.com/Folio-Suite/UndoKit/issues/94) open until
-failures are resolved.
+Use the [handoff verification and closure checklist](maintenance/website-handoff.md)
+to record both outcomes. [R3](https://github.com/Folio-Suite/UndoKit/issues/94)
+records the historical 1.0.0 checks. See the [first patch rehearsal](maintenance/rehearsal.md)
+for remaining live checks.
 
 If a publication step fails, stop subsequent steps and record the error, run ID
 and what is already public. Keep the previous verified documentation and latest

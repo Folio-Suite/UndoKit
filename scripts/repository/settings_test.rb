@@ -105,6 +105,14 @@ class RepositorySettingsTest < Minitest::Test
     assert_empty mutations
   end
 
+  def test_disabled_immutable_releases_can_be_reported_explicitly
+    edit_state { |s| s['immutable'] = { 'enabled' => false, 'enforced_by_owner' => false } }
+    plan = preview('--activate', 'immutable-releases')
+    assert_equal({ 'enabled' => false }, plan.fetch('changes').first.fetch('old'))
+    refute_empty plan.fetch('blockers')
+    assert_empty mutations
+  end
+
   def test_branch_enforcement_is_blocked_until_the_aggregate_check_passes_on_both_targets
     result = preview('--activate', 'branch-rules')
     assert_equal ['branch-rules'], result.fetch('changes').map { |entry| entry['kind'] }
@@ -124,6 +132,31 @@ class RepositorySettingsTest < Minitest::Test
     _, stderr, status = cli('apply', '--plan', save_preview('--activate', 'immutable-releases'))
     refute status.success?
     assert_match(/Prerequisites block apply/i, stderr)
+    assert_empty mutations
+  end
+
+  def test_current_simulated_downloads_are_accepted_only_with_the_recovery_checks
+    report = draft_rehearsal
+    file = File.join(@checkout, 'UndoKit-1.2.3-qualification.json')
+    qualification = JSON.parse(File.read(file))
+    candidate = qualification.slice('releaseVersion', 'frameworkBuildNumber', 'archiveSHA256', 'manifestSHA256')
+    require_relative '../release/qualification-policy'
+    checks = QualificationPolicy.checks('recovery-patch')
+    checks.each { |check| check['status'] = 'passed' if check['required'] }
+    current = qualification.slice('schemaVersion', 'mode', 'result').merge(
+      'candidate' => candidate, 'profile' => 'recovery-patch', 'readyForApproval' => true, 'checks' => checks
+    )
+    arguments = ['preview', '--activate', 'immutable-releases', '--draft-readiness', report]
+    [current, current.merge('mode' => 'real'), current.merge('checks' => checks.reject { |c| c['check'] == 'recovery-refusal' }),
+     current.merge('candidate' => candidate.merge('manifestSHA256' => 'a' * 64))].each_with_index do |sample, index|
+      File.write(file, JSON.generate(sample))
+      record = JSON.parse(File.read(report))
+      record['assets'][File.basename(file)] = Digest::SHA256.file(file).hexdigest
+      File.write(report, JSON.generate(record))
+      stdout, error, status = cli(*arguments)
+      assert_equal index.zero? ? 0 : 2, status.exitstatus, error
+      assert_empty JSON.parse(stdout).fetch('blockers') if index.zero?
+    end
     assert_empty mutations
   end
 
@@ -157,6 +190,21 @@ class RepositorySettingsTest < Minitest::Test
     _, stderr, status = cli('apply', '--plan', save_preview(*arguments))
     refute status.success?
     assert_match(/unmanaged controls/, stderr)
+    assert_empty mutations
+  end
+
+  def test_default_extra_review_does_not_trigger_a_rewrite_at_zero_approvals
+    current = JSON.parse(File.read(config_path('settings'))).fetch('branchRuleset')
+    parameters = current.fetch('rules').find { |r| r['type'] == 'pull_request' }.fetch('parameters')
+    parameters['require_extra_approval_for_unattributed_changes'] = true
+    edit_state do |state|
+      state['rulesets'] << current.merge('id' => 201, 'source' => REPOSITORY, 'source_type' => 'Repository')
+    end
+    assert_empty preview('--activate', 'branch-rules').fetch('changes')
+    parameters['required_approving_review_count'] = 1
+    edit_state { |s| s['rulesets'].first['rules'] = current.fetch('rules') }
+    plan = preview('--activate', 'branch-rules', '--ci-run', '101', '--ci-run', '102')
+    assert_match(/unmanaged controls/, plan.fetch('blockers').join)
     assert_empty mutations
   end
 
@@ -204,6 +252,43 @@ class RepositorySettingsTest < Minitest::Test
     assert_equal 'first_time_contributors_new_to_github', result.dig('inherited', 'forkApprovalPolicy')
     assert_equal 'all_external_contributors', result.dig('controls', 'fork-approvals', 'old', 'approval_policy')
     assert_equal ['PUT repos/Folio-Suite/UndoKit/actions/permissions/fork-pr-contributor-approval'], mutation_endpoints
+  end
+
+  def test_only_a_fresh_organization_page_read_can_replace_an_organization_403
+    edit_state { |s| s['org_error'] = 403 }
+    _, error, status = cli('preview')
+    assert_equal 2, status.exitstatus
+    assert_match(/403/, error)
+    page = %w[--observed-org-policy first_time_contributors]
+    plan = preview(*page)
+    assert_equal 'first_time_contributors', plan.dig('inherited', 'forkApprovalPolicy')
+    assert_equal 'organization-page', plan.dig('inherited', 'forkApprovalSource')
+    review = save_preview(*page)
+    [[], %w[--observed-org-policy all_external_contributors]].each do |args|
+      _, _, status = cli('apply', '--plan', review, *args)
+      assert_equal 2, status.exitstatus
+    end
+    assert_empty mutations
+    _, error, status = cli('apply', '--plan', review, *page)
+    assert status.success?, error
+    assert_equal ['POST repos/Folio-Suite/UndoKit/milestones'], mutation_endpoints
+  end
+
+  def test_manual_observation_cannot_mask_a_conflict_or_a_failed_repository_read
+    page = %w[--observed-org-policy first_time_contributors]
+    [nil, 404, 429, 500].each do |code|
+      edit_state { |s| s['org_error'] = code }
+      _, error, status = cli('preview', *page)
+      assert_equal 2, status.exitstatus
+      assert_match(code ? /HTTP #{code}/ : /disagree/, error)
+    end
+    edit_state do |s|
+      s['org_error'] = 403
+      s['fork'] = {}
+    end
+    _, _, status = cli('preview', *page)
+    assert_equal 2, status.exitstatus
+    assert_empty mutations
   end
 
   def test_draft_rehearsal_assets_are_rechecked_before_readback_of_immutable_activation
@@ -484,7 +569,9 @@ class RepositorySettingsTest < Minitest::Test
         state.fetch('inherited_rulesets').first.merge('target' => 'branch', 'conditions' => {}, 'rules' => [])
       when 'repos/Folio-Suite/UndoKit/rulesets/201?includes_parents=false' then state.fetch('rulesets').first
       when 'repos/Folio-Suite/UndoKit/actions/permissions/fork-pr-contributor-approval' then state.fetch('fork')
-      when 'orgs/Folio-Suite/actions/permissions/fork-pr-contributor-approval' then state.fetch('org_fork')
+      when 'orgs/Folio-Suite/actions/permissions/fork-pr-contributor-approval'
+        abort "gh: read failed (HTTP #{state['org_error']})" if state['org_error']
+        state.fetch('org_fork')
       when 'repos/Folio-Suite/UndoKit/immutable-releases'
         state['immutable'] || abort('gh: Not Found (HTTP 404)')
       when %r{\Arepos/Folio-Suite/UndoKit/actions/runs/(10[12])\z}

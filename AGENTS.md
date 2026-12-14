@@ -30,6 +30,10 @@ Refresh the evidence on changes. For maintenance work include production
 records and both patch consumer configurations when applicable. Reserve
 candidate dispatch for release engineering. A passing PR check never
 qualifies a release.
+For rollout evidence use the [maintenance rehearsal](docs/maintenance/rehearsal.md).
+Keep simulated outcomes separate from live observations. After publication,
+verify [public installation](docs/maintenance/public-install.md) and the
+[website handoff](docs/maintenance/website-handoff.md) independently.
 
 ## Licensing
 

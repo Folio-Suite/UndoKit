@@ -55,12 +55,35 @@ class WorkflowTest < Minitest::Test
     end
   end
 
+  def test_full_ci_exercises_simulator_failures_and_post_publication_recovery_without_credentials
+    steps = WORKFLOW.dig('jobs', 'maintenance', 'steps')
+    commands = steps.flat_map { |step| step.fetch('run', '').lines.map(&:strip) }
+    %w[test-native-consumer.rb release/public-install_test.rb release/website-handoff_test.rb].each do |file|
+      assert_includes commands, "ruby scripts/#{file}"
+    end
+    WORKFLOW.fetch('jobs').each_value do |job|
+      job.fetch('steps').each do |step|
+        next unless step.fetch('uses', '').start_with?('actions/checkout@')
+
+        assert_equal false, step.dig('with', 'persist-credentials')
+      end
+    end
+    refute_match(/\bsecrets[.\[]/, WORKFLOW.to_s)
+  end
+
   def test_dispatch_requires_the_exact_checked_out_candidate
     plan('workflow_dispatch') do |env, command|
+      directory = env.fetch('RUNNER_TEMP')
+      File.write(File.join(directory, 'README.md'), 'Documentation-only candidate')
+      git(directory, 'add', 'README.md')
+      git(directory, 'commit', '-qm', 'Documentation only')
+      head = git(directory, 'rev-parse', 'HEAD')
+      env.merge!('GITHUB_SHA' => head, 'HEAD_SHA' => head)
       output, status = Open3.capture2e(env.merge('CANDIDATE' => '0' * 40), *command)
       refute status.success?, output
       output, status = Open3.capture2e(env.merge('CANDIDATE' => env.fetch('GITHUB_SHA')), *command)
       assert status.success?, output
+      assert_includes File.read(env.fetch('GITHUB_OUTPUT')), "sha=#{head}\n"
       assert_includes File.read(env.fetch('GITHUB_OUTPUT')), "rule=release-candidate\n"
       # The trusted gate and older maintenance workflows consume this plan.
       assert_includes File.read(env.fetch('GITHUB_OUTPUT')), 'checks=["full","docc","guide-examples"]'

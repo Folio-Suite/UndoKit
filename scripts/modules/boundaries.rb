@@ -27,7 +27,8 @@ module ModuleBoundaries
 
     def run
       policy = JSON.parse(File.read(File.join(@root, 'scripts/modules/policy.json')))
-      missing = BASE_TARGETS - policy.keys
+      libraries = policy.keys.reject { |name| name.end_with?('Tests') }
+      missing = (BASE_TARGETS | libraries.map { |name| "#{name}Tests" }) - policy.keys
       raise Error, "Missing required module policies: #{missing.join(', ')}" unless missing.empty?
 
       manifest = package('dump-package')
@@ -58,7 +59,9 @@ module ModuleBoundaries
                               .map { |path| File.join(target.fetch('path'), path) }
         native_sources = native_target.fetch(:sources)
         compare("SwiftPM #{name} source membership", swift_sources, native_sources, 'source')
-        files = (swift_sources | native_sources).sort
+        files = Dir.glob(File.join(@root, target.fetch('path'), '**/*.swift'))
+                   .map { |path| path.delete_prefix(@root + '/') }.sort
+        compare("SwiftPM #{name} files on disk", swift_sources, files, 'source')
         errors << "#{name} has no Swift source files in either build graph" if files.empty?
         check_inventory(name, files, lint, scale)
         source_sets[name] = files
@@ -102,7 +105,9 @@ module ModuleBoundaries
     def check_dependencies(name, expected, package_target, native_target)
       dependencies = package_target.fetch('dependencies').map do |dependency|
         if dependency.key?('byName') || dependency.key?('target')
-          (dependency['byName'] || dependency.fetch('target')).first
+          target, *conditions = dependency['byName'] || dependency.fetch('target')
+          errors << "SwiftPM #{name} has a conditional dependency #{target}" if conditions.compact.any?
+          target
         else
           errors << "SwiftPM #{name} has an undeclared dependency #{dependency.inspect}"
           nil

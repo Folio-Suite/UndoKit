@@ -18,7 +18,7 @@ class ModuleBoundariesTest < Minitest::Test
   def setup
     @fixture = Dir.mktmpdir('undokit-module-fixture-')
     modules = JSON.parse(File.read(File.join(ROOT, POLICY))).keys
-    (modules + %w[Package.swift .swiftlint.yml scripts/scale] + [PROJECT, SCHEME, POLICY]).each do |path|
+    (modules + %w[Package.swift Project.xcconfig .swiftlint.yml scripts/scale] + [PROJECT, SCHEME, POLICY]).each do |path|
       destination = File.join(@fixture, path)
       FileUtils.mkdir_p(File.dirname(destination))
       FileUtils.cp_r(File.join(ROOT, path), destination)
@@ -29,8 +29,7 @@ class ModuleBoundariesTest < Minitest::Test
     FileUtils.remove_entry(@fixture)
   end
 
-  def test_accepts_a_new_private_peer_and_ignores_non_import_syntax
-    add_peer
+  def test_ignores_non_import_syntax
     write('UndoKitPersistence/Probe.swift', <<~SWIFT)
       /* import UIKit */
       let documentation = """
@@ -47,28 +46,32 @@ class ModuleBoundariesTest < Minitest::Test
   end
 
   def test_rejects_undeclared_peer_reverse_and_platform_imports_in_conditional_branches
-    add_peer
-    # Keep this peer on both build graphs, and explicitly list its name as an allowed
-    # import without adding an edge. Swift may find its compiled module on disk.
+    # The test target can see a compiled sibling but has no declared dependency on it.
     edit(POLICY) do |text|
       policy = JSON.parse(text)
-      policy.fetch('UndoKitPersistence').fetch('imports') << 'UndoKitPeer'
+      policy.fetch('UndoKitTests').fetch('imports') << 'UndoKitPersistence'
       JSON.generate(policy)
     end
+    write('UndoKitTests/Probe.swift', "#if os(iOS) && canImport(UndoKitPersistence)\nimport UndoKitPersistence\n#endif\n")
     write('UndoKitPersistence/Probe.swift', <<~SWIFT)
-      #if os(iOS) && canImport(UndoKitPeer)
-      import struct UndoKitPeer.Helper
-      #elseif os(macOS)
+      #if os(macOS)
       internal import UndoKit
-      #else
+      #elseif os(iOS)
       import UIKit
       #endif
     SWIFT
     check_fails(
-      'UndoKitPersistence/Probe.swift:2: UndoKitPersistence may not import UndoKitPeer',
-      'UndoKitPersistence/Probe.swift:4: UndoKitPersistence may not import UndoKit',
-      'UndoKitPersistence/Probe.swift:6: UndoKitPersistence may not import UIKit'
+      'UndoKitTests/Probe.swift:2: UndoKitTests may not import UndoKitPersistence',
+      'UndoKitPersistence/Probe.swift:2: UndoKitPersistence may not import UndoKit',
+      'UndoKitPersistence/Probe.swift:4: UndoKitPersistence may not import UIKit'
     )
+  end
+
+  def test_rejects_a_new_private_library_without_its_tests
+    edit(POLICY) do |text|
+      JSON.generate(JSON.parse(text).merge('UndoKitPeer' => { 'imports' => ['Foundation'], 'dependencies' => [] }))
+    end
+    check_fails('Missing required module policies: UndoKitPeerTests')
   end
 
   def test_rejects_an_unapproved_swiftpm_dependency
@@ -76,6 +79,22 @@ class ModuleBoundariesTest < Minitest::Test
       text.sub('dependencies: ["UndoKit", "ScaleWorkload"]', 'dependencies: ["UndoKit", "ScaleWorkload", "UndoKitPersistence"]')
     end
     check_fails('SwiftPM UndoKitTests: unexpected dependency UndoKitPersistence')
+  end
+
+  def test_rejects_a_dependency_missing_on_one_platform
+    edit('Package.swift') do |text|
+      text.sub('dependencies: ["UndoKitPersistence"]',
+               'dependencies: [.target(name: "UndoKitPersistence", condition: .when(platforms: [.macOS]))]')
+    end
+    check_fails('conditional dependency UndoKitPersistence')
+  end
+
+  def test_rejects_platform_specific_exclusions
+    edit_project do |_project, objects|
+      config = objects.values.find { |object| object['isa'] == 'XCBuildConfiguration' }
+      config.fetch('buildSettings')['EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]'] = 'StoreFiles.swift'
+    end
+    check_fails('conditional Xcode membership')
   end
 
   def test_rejects_an_unapproved_xcode_link
@@ -125,38 +144,23 @@ class ModuleBoundariesTest < Minitest::Test
     check_fails('SwiftLint omits UndoKitPersistence source UndoKitPersistence/Probe.swift')
   end
 
-  def test_rejects_sources_missing_from_scale_accounting
-    add_peer(directory: 'PeerSources')
-    check_fails('Scale source accounting omits UndoKitPeer source PeerSources/Helper.swift')
+  def test_rejects_a_test_missing_from_both_graphs
+    write('UndoKitPersistenceTests/Probe.swift', "import XCTest\n")
+    edit('Package.swift') do |text|
+      text.sub('path: "UndoKitPersistenceTests")', 'path: "UndoKitPersistenceTests", exclude: ["Probe.swift"])')
+    end
+    edit_project do |_project, objects|
+      id, target = objects.find { |_key, object| object['name'] == 'UndoKitPersistenceTests' && object['isa'] == 'PBXNativeTarget' }
+      group = objects.fetch(target.fetch('fileSystemSynchronizedGroups').first)
+      objects['fixtureTestExclusion'] = {
+        'isa' => 'PBXFileSystemSynchronizedBuildFileExceptionSet', 'target' => id, 'membershipExceptions' => ['Probe.swift']
+      }
+      group['exceptions'] = ['fixtureTestExclusion']
+    end
+    check_fails('SwiftPM UndoKitPersistenceTests files on disk: missing source UndoKitPersistenceTests/Probe.swift')
   end
 
   private
-
-  def add_peer(directory: 'UndoKitPeer')
-    FileUtils.mkdir_p(File.join(@fixture, directory))
-    write("#{directory}/Helper.swift", "import Foundation\nstruct Helper {}\n")
-    edit('Package.swift') do |text|
-      text.sub("    targets: [\n", "    targets: [\n        .target(name: \"UndoKitPeer\", path: \"#{directory}\"),\n")
-    end
-    edit('.swiftlint.yml') { |text| text.sub("included:\n", "included:\n  - #{directory}\n") }
-    edit(POLICY) do |text|
-      JSON.generate(JSON.parse(text).merge('UndoKitPeer' => { 'imports' => ['Foundation'], 'dependencies' => [] }))
-    end
-    edit_project do |project, objects|
-      project.fetch('targets') << 'fixturePeer'
-      objects.fetch(project.fetch('mainGroup')).fetch('children') << 'fixturePeerGroup'
-      objects['fixturePeerGroup'] = {
-        'isa' => 'PBXFileSystemSynchronizedRootGroup', 'sourceTree' => '<group>', 'path' => directory
-      }
-      objects['fixturePeerSources'] = { 'isa' => 'PBXSourcesBuildPhase', 'files' => [] }
-      objects['fixturePeerProduct'] = { 'isa' => 'PBXFileReference', 'path' => 'libUndoKitPeer.a' }
-      objects['fixturePeer'] = {
-        'isa' => 'PBXNativeTarget', 'name' => 'UndoKitPeer', 'productReference' => 'fixturePeerProduct',
-        'productType' => 'com.apple.product-type.library.static', 'buildPhases' => ['fixturePeerSources'],
-        'fileSystemSynchronizedGroups' => ['fixturePeerGroup']
-      }
-    end
-  end
 
   def native_target(objects, name)
     objects.values.find { |object| object['isa'] == 'PBXNativeTarget' && object['name'] == name }

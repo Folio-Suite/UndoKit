@@ -159,10 +159,26 @@ class NativeIOSTest < Minitest::Test
   end
 
   def test_new_private_test_bundles_must_contribute_passing_tests
-    Dir.mktmpdir do |source|
+    with_tools do
+      source = File.dirname(@output)
       FileUtils.mkdir_p(File.join(source, 'scripts/modules'))
       File.write(File.join(source, 'scripts/modules/policy.json'), JSON.generate('Private' => {}, 'PrivateTests' => {}))
-      assert_includes UndoKitNativeTestResults.required_bundles(source), 'PrivateTests'
+      fixture = passing_fixture
+      bundles(fixture) << { 'nodeType' => 'Unit test bundle', 'name' => 'PrivateTests',
+                            'children' => [{ 'nodeType' => 'Test Case', 'result' => 'Skipped' }] }
+      result = File.join(source, 'Mac.xcresult')
+      Dir.mkdir(result)
+      File.write(File.join(result, 'start'), Time.now.to_f)
+      probe = <<~'RUBY'
+        result, source = ARGV
+        errors = UndoKitNativeTestResults.verify(result, source, {}, source: source)
+        abort errors.join("\n") unless errors.empty?
+      RUBY
+      output, status = Open3.capture2e(@env.merge('NATIVE_IOS_FIXTURE' => JSON.generate(fixture)),
+                                      RbConfig.ruby, '-r', File.join(__dir__, 'test-native-ios-results'),
+                                      '-e', probe, result, source)
+      refute status.success?, output
+      assert_match(/No passing tests in PrivateTests/, output)
     end
   end
 

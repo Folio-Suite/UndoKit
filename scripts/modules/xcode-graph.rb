@@ -18,6 +18,18 @@ module ModuleBoundaries
     def initialize(root, graph)
       @root = root
       @objects = graph.fetch('objects')
+      # This project uses the same sources and dependencies on every platform.
+      # Refuse selectors that would make the structural inventory ambiguous.
+      @objects.each do |id, object|
+        filtered = object.keys.any? { |key| key.start_with?('platformFilter') }
+        settings = object.fetch('buildSettings', {}).keys
+        filtered ||= settings.any? { |key| key.match?(/\A(?:EXCLUDED|INCLUDED)_SOURCE_FILE_NAMES\b/) }
+        raise Error, "Unsupported conditional Xcode membership in #{id}" if filtered
+      end
+      config = File.join(@root, 'Project.xcconfig')
+      if File.readlines(config).any? { |line| line.match?(/^[ \t]*(?:EXCLUDED|INCLUDED)_SOURCE_FILE_NAMES\b/) }
+        raise Error, 'Unsupported conditional Xcode membership in Project.xcconfig'
+      end
       project = @objects.fetch(graph.fetch('rootObject'))
       @target_ids = project.fetch('targets')
       @target_names = @target_ids.to_h { |id| [id, @objects.fetch(id).fetch('name')] }
@@ -123,9 +135,6 @@ module ModuleBoundaries
           file = @objects.fetch(file_id)
           reference = file.fetch('fileRef')
           path = @paths.fetch(reference)
-          if file.key?('platformFilter') || file.key?('platformFilters')
-            raise Error, "Xcode #{target.fetch('name')} has platform-filtered source membership for #{path}"
-          end
           path if File.extname(path) == '.swift'
         end.compact
       end

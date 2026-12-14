@@ -16,6 +16,7 @@ Run commands from the repository root.
 | UndoKit opening or migrating a document | [PersistenceIntegration](../UndoKitTests/PersistenceIntegration/) in UndoKitTests | Public store outcomes, preserved host data, published fixtures and fresh-process recovery |
 | A caller inside the package using UndoKitPersistence | [UndoKitPersistenceTests](../UndoKitPersistenceTests/) | Opening and copying a database, ownership, snapshots, publication and retirement |
 | A field with a pending draft | [UndoKitDraftJournalsTests](../UndoKitDraftJournalsTests/) | Journal discovery, format limits and preservation of recovery evidence |
+| Prepared Commands and integrity evidence | [UndoKitHistoryIntegrityTests](../UndoKitHistoryIntegrityTests/) | Published byte fixtures, transaction binding and malformed evidence |
 | A working app using the framework | [Durable Notes tests](../Examples/DurableNotes/Tests/DurableNotesCoreTests/) | Document ownership, saves, sync and native editor bindings |
 
 Each private suite links its own module. In Xcode the persistence suite needs its
@@ -197,8 +198,8 @@ for per-bundle totals and UIKit coverage.
 ## Measure framework coverage
 
 On the pinned toolchain SwiftPM's default JSON can describe just the last test
-bundle. Use both test executables with the merged profile. Restrict the report
-to the two production source directories so test fixtures and generated model
+bundle. Use every test executable with the merged profile. Restrict the report
+to the production source directories so test fixtures and generated model
 code cannot inflate the totals.
 
 ```sh
@@ -210,7 +211,9 @@ report_undokit_coverage() {
   xcrun llvm-cov report -instr-profile="$1" \
     "$p/UndoKitTests.xctest/Contents/MacOS/UndoKitTests" \
     -object "$p/UndoKitPersistenceTests.xctest/Contents/MacOS/UndoKitPersistenceTests" \
-    UndoKit UndoKitPersistence
+    -object "$p/UndoKitDraftJournalsTests.xctest/Contents/MacOS/UndoKitDraftJournalsTests" \
+    -object "$p/UndoKitHistoryIntegrityTests.xctest/Contents/MacOS/UndoKitHistoryIntegrityTests" \
+    UndoKit UndoKitPersistence UndoKitDraftJournals UndoKitHistoryIntegrity
 }
 report_undokit_coverage "$p/codecov/default.profdata"
 ```

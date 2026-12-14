@@ -5,13 +5,23 @@ import Foundation
 internal import UndoKitDraftJournals
 
 extension HistoryNativeCoordinator {
+    struct PreparedFields {
+        let values: [String]
+        fileprivate let pending: [String: HistoryNativeFieldState]
+    }
+
     func register(_ field: HistoryField<String>) async throws -> String {
-        try await register([field], on: nil)[0]
+        let prepared = try await prepareFields([field], on: nil)
+        publishFields(prepared)
+        refreshAvailability()
+        return prepared.values[0]
     }
 
     // Read every new field before publishing any handles. A later read can suspend
     // while the whole presentation disconnects or another presentation wins a binding.
-    func register(_ declarations: [HistoryField<String>], on attachment: HistoryAttachment?) async throws -> [String] {
+    func prepareFields(
+        _ declarations: [HistoryField<String>], on attachment: HistoryAttachment?
+    ) async throws -> PreparedFields {
         if let journalOpeningFailure { throw journalOpeningFailure }
         guard let generation = session.engine?.snapshot.generation else { throw failure(.missingHistory) }
         let epoch = session.epoch
@@ -40,12 +50,16 @@ extension HistoryNativeCoordinator {
             return state.proposed
         }
         try attachment?.requireCurrent()
-        for (id, state) in pending {
+        return PreparedFields(values: values, pending: pending)
+    }
+
+    // Installing native routing posts synchronous notifications. Keep new handles
+    // private until that step and the attachment's last lifetime check succeed.
+    func publishFields(_ prepared: PreparedFields) {
+        for (id, state) in prepared.pending {
             fields[id] = state
             unboundJournals.remove(id)
         }
-        refreshAvailability()
-        return values
     }
 
     private func bind(_ field: HistoryField<String>, snapshot: HistoryFieldSnapshot<String>) throws

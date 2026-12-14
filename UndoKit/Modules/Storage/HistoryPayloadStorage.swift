@@ -23,6 +23,15 @@ extension HistoryScopeStorage {
         return HistoryMember(id: id, payload: try payload(on: row, role: role))
     }
 
+    func actionKey(for group: HistoryOperationRecord, ordinal: Int, member: UUID) throws -> String {
+        guard group.scopeKey == scope.uuidString, let raw = group.commandID, let command = UUID(uuidString: raw),
+              let placement = CompensationPlacement(scope: scope, command: command,
+                                                     ordinal: Int64(ordinal), member: member) else {
+            throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
+        }
+        return placement.actionKey
+    }
+
     private func placement(on row: HistoryActionRecord) throws -> CompensationPlacement {
         guard let group = row.group, group.scopeKey == scope.uuidString,
               let kind = group.kind, HistoryDeliveryKind(rawValue: kind) != nil, row.kind == kind,

@@ -144,8 +144,6 @@ extension V1Conversion {
         let ordinal: Int
         let transactionKey: String
         var legacyKey: String { "\(transactionKey):\(ordinal)" }
-        // V2 binds compensation bytes and reference ownership to the original member identity.
-        var actionKey: String { legacyKey + ":" + id.uuidString }
     }
 
     private func validateMember(_ row: NSManagedObject, ordinal: Int, key: String,
@@ -162,7 +160,8 @@ extension V1Conversion {
         action.group = operation
         action.transactionKey = binding.transactionKey
         action.kind = operation.kind
-        action.key = binding.actionKey
+        let actionKey = try history.actionKey(for: operation, ordinal: binding.ordinal, member: binding.id)
+        action.key = actionKey
         action.ordinal = Int64(binding.ordinal)
         action.memberID = binding.id.uuidString
         for (name, role): (String, HistoryScopeStorage.CompensationPayloadRole) in [("undo", .undo), ("redo", .redo)] {
@@ -174,7 +173,7 @@ extension V1Conversion {
             dirtyBytes += payload.data.count
         }
         if referencedOwners.contains(binding.legacyKey) {
-            resourceOwners[binding.legacyKey] = (operation.recordsAction ? "action" : "session", binding.actionKey)
+            resourceOwners[binding.legacyKey] = (operation.recordsAction ? "action" : "session", actionKey)
         }
     }
 

@@ -62,7 +62,7 @@ extension HistoryTransactionCoordinator {
         }
         let transactionKey = history.records.transactionKey(try transaction.uuid(transaction.commandID))
         for (ordinal, effect) in effects.enumerated() {
-            let key = "\(transactionKey):\(ordinal):\(effect.memberID.uuidString)"
+            let key = try history.actionKey(for: transaction, ordinal: ordinal, member: effect.memberID)
             // The pending parent hides Actions until publish. Recording Off cascades
             // these temporary effects when its compact receipt finalizes.
             let action = history.records.insert(HistoryActionRecord.self)
@@ -72,8 +72,8 @@ extension HistoryTransactionCoordinator {
             action.ordinal = Int64(ordinal)
             action.kind = transaction.kind
             action.group = transaction
-            history.put(effect.undo, on: action, role: .undo)
-            history.put(effect.redo, on: action, role: .redo)
+            try history.put(effect.undo, on: action, role: .undo)
+            try history.put(effect.redo, on: action, role: .redo)
             try history.addResourceReferences(effect.resources,
                 ownerType: transaction.recordsAction ? "action" : "session", ownerKey: key)
         }
@@ -209,7 +209,7 @@ extension HistoryTransactionCoordinator {
             let id = ids[ordinal]
             guard action.ordinal == Int64(ordinal), action.memberID == id.uuidString,
                   action.transactionKey == transactionKey, action.kind == kind,
-                  action.key == "\(transactionKey):\(ordinal):\(id.uuidString)" else {
+                  action.key == (try history.actionKey(for: group, ordinal: ordinal, member: id)) else {
                 throw HistoryFailure(.corruptHistory, stage: .finalization, disposition: .suspended)
             }
             return try HistoryEffect(memberID: id, undo: history.payload(on: action, role: .undo),

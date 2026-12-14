@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import CoreData
-import CryptoKit
 import Foundation
+internal import UndoKitHistoryIntegrity
 
 extension V1Conversion {
     func convertTransaction(_ old: NSManagedObject) throws {
@@ -144,8 +144,6 @@ extension V1Conversion {
         let ordinal: Int
         let transactionKey: String
         var legacyKey: String { "\(transactionKey):\(ordinal)" }
-        // V2 binds compensation bytes and reference ownership to the original member identity.
-        var actionKey: String { legacyKey + ":" + id.uuidString }
     }
 
     private func validateMember(_ row: NSManagedObject, ordinal: Int, key: String,
@@ -162,7 +160,8 @@ extension V1Conversion {
         action.group = operation
         action.transactionKey = binding.transactionKey
         action.kind = operation.kind
-        action.key = binding.actionKey
+        let actionKey = try history.actionKey(for: operation, ordinal: binding.ordinal, member: binding.id)
+        action.key = actionKey
         action.ordinal = Int64(binding.ordinal)
         action.memberID = binding.id.uuidString
         for (name, role): (String, HistoryScopeStorage.CompensationPayloadRole) in [("undo", .undo), ("redo", .redo)] {
@@ -170,11 +169,11 @@ extension V1Conversion {
                                             data: name + "Payload", digest: name + "Digest")
             totalBytes += payload.data.count
             guard totalBytes <= 128 * 1024 * 1024 else { throw Self.invalid("group effect bytes") }
-            history.put(payload, on: action, role: role)
+            try history.put(payload, on: action, role: role)
             dirtyBytes += payload.data.count
         }
         if referencedOwners.contains(binding.legacyKey) {
-            resourceOwners[binding.legacyKey] = (operation.recordsAction ? "action" : "session", binding.actionKey)
+            resourceOwners[binding.legacyKey] = (operation.recordsAction ? "action" : "session", actionKey)
         }
     }
 
@@ -194,10 +193,8 @@ extension V1Conversion {
         guard let name = row.v1String(family), (1...256).contains(name.utf8.count), number > 0,
               let bytes = row.value(forKey: data) as? Data, bytes.count <= 64 * 1024 * 1024,
               let expected = row.value(forKey: digest) as? Data else { throw Self.invalid(data) }
-        var hash = SHA256()
-        hash.update(data: Data((name + "\0" + String(number) + "\0").utf8))
-        hash.update(data: bytes)
-        guard expected.elementsEqual(hash.finalize()) else { throw Self.invalid(digest) }
-        return HistoryPayload(family: name, version: Int(number), data: bytes)
+        let payload = HistoryPayload(family: name, version: Int(number), data: bytes)
+        guard payload.integrity.matchesLegacyDigest(expected) else { throw Self.invalid(digest) }
+        return payload
     }
 }

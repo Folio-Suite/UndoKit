@@ -3,25 +3,7 @@
 
 import Foundation
 
-/// Recovery evidence ties a draft and any prepared Command to one field mapping
-/// in a specific working copy and History Generation.
-struct HistoryFieldJournal: Codable {
-    let format: Int
-    let scope: UUID
-    let workingIdentity: UUID
-    let generation: UUID
-    let field: String
-    let mapping: String
-    let codec: String
-    let configuration: Data
-    let version: Int
-    let base: Data
-    let revision: Data
-    let proposed: Data
-    let composing: Bool
-    let prepared: HistoryPreparedEvidence.Command?
-    let rejected: Bool
-}
+internal import UndoKitDraftJournals
 
 @MainActor final class HistoryNativeFieldState {
     let declaration: HistoryField<String>
@@ -95,26 +77,9 @@ struct HistoryFieldJournal: Codable {
         }
         try encoded.write(to: journalURL, options: options)
     }
-    func restore(configuration: HistorySessionConfiguration, generation: UUID) throws {
-        guard FileManager.default.fileExists(atPath: journalURL.path) else { return }
-        // The coordinator registers this field only after the entire restore succeeds.
-        let size = try FileManager.default.attributesOfItem(atPath: journalURL.path)[.size] as? NSNumber
-        guard (size?.int64Value ?? 0) <= Int64(configuration.limits.maxPayloadBytes) * 4 else {
-            throw HistoryFailure(.capacity, stage: .preparation, disposition: .suspended)
-        }
-        let bytes = try Data(contentsOf: journalURL)
-        guard bytes.count <= configuration.limits.maxPayloadBytes * 4 else {
-            throw HistoryFailure(.capacity, stage: .preparation, disposition: .suspended)
-        }
-        let journal: HistoryFieldJournal
-        do { journal = try JSONDecoder().decode(HistoryFieldJournal.self, from: bytes) } catch {
-            throw HistoryFailure(.compatibility, stage: .preparation, disposition: .suspended)
-        }
-        guard journal.format == 2, journal.scope == configuration.scope,
-            journal.workingIdentity == configuration.workingIdentity, journal.generation == generation,
-            journal.field == declaration.id, journal.mapping == declaration.mappingID,
-            journal.codec == declaration.codec.identifier, journal.configuration == declaration.codec.configuration,
-            journal.version == declaration.version
+    func restore(_ journal: HistoryFieldJournal) throws {
+        guard journal.mapping == declaration.mappingID, journal.codec == declaration.codec.identifier,
+            journal.configuration == declaration.codec.configuration, journal.version == declaration.version
         else {
             throw HistoryFailure(.compatibility, stage: .preparation, disposition: .suspended)
         }

@@ -3,6 +3,8 @@
 
 import Foundation
 
+internal import UndoKitDraftJournals
+
 extension HistoryNativeCoordinator {
     func safeguardForClose() async throws {
         closing = true
@@ -23,7 +25,7 @@ extension HistoryNativeCoordinator {
         refreshAvailability()
     }
     func retireGeneration() throws {
-        guard transaction == nil, !unknown, unboundJournals.isEmpty,
+        guard transaction == nil, !unknown, journalOpeningFailure == nil, unboundJournals.isEmpty,
             fields.values.allSatisfy({ $0.prepared == nil && !$0.requiresDecision && $0.proposed == $0.base.value })
         else {
             throw failure(.busy)
@@ -32,7 +34,10 @@ extension HistoryNativeCoordinator {
         adapters.removeAll()
         fields.removeAll()
         settled.removeAll()
-        refreshAvailability()
+        guard let configuration = session.configuration, let generation = session.engine?.snapshot.generation else {
+            throw failure(.missingHistory)
+        }
+        inspectJournals(configuration: configuration, generation: generation)
     }
     func historyDidClose() throws {
         guard !unknown else { throw failure(.hostProtocol, suspended: true) }
@@ -41,49 +46,46 @@ extension HistoryNativeCoordinator {
         adapters.removeAll()
         fields.removeAll()
         settled.removeAll()
+        journalDirectory = nil
+        unboundJournals.removeAll()
+        journalOpeningFailure = nil
     }
 
-    func journalDirectory(_ configuration: HistorySessionConfiguration) -> URL {
-        configuration.journalDirectory.appendingPathComponent(
-            configuration.workingIdentity.uuidString, isDirectory: true
-        )
-        .appendingPathComponent(configuration.scope.uuidString, isDirectory: true)
-    }
-    func inspectJournals(configuration: HistorySessionConfiguration, generation: UUID) throws {
-        let directory = journalDirectory(configuration)
-        guard FileManager.default.fileExists(atPath: directory.path) else { return }
-        for url in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
-            do {
-                let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber
-                guard (size?.int64Value ?? 0) <= Int64(configuration.limits.maxPayloadBytes) * 4 else {
-                    throw failure(.capacity, suspended: true)
-                }
-                let data = try Data(contentsOf: url)
-                guard data.count <= configuration.limits.maxPayloadBytes * 4 else {
-                    throw failure(.capacity, suspended: true)
-                }
-                let journal: HistoryFieldJournal
-                do { journal = try JSONDecoder().decode(HistoryFieldJournal.self, from: data) } catch {
-                    throw failure(.compatibility, suspended: true)
-                }
-                guard journal.format == 2, journal.scope == configuration.scope,
-                    journal.workingIdentity == configuration.workingIdentity, journal.generation == generation,
-                    !journal.field.isEmpty, journal.field.utf8.count <= 100, !journal.mapping.isEmpty,
-                    journal.mapping.utf8.count <= 256, !journal.codec.isEmpty, journal.version > 0,
-                    url.lastPathComponent == journal.field.utf8.map({ String(format: "%02x", $0) }).joined() + ".json"
-                else { throw failure(.compatibility, suspended: true) }
-                // Discovery runs before field binders can decode draft values.
-                // Keep admission blocked until those declarations are available.
-                if fields[journal.field] == nil { unboundJournals.insert(journal.field) }
-            } catch {
-                block(error)
-                throw error
-            }
+    func inspectJournals(configuration: HistorySessionConfiguration, generation: UUID) {
+        defer { refreshAvailability() }
+        journalDirectory = nil
+        unboundJournals.removeAll()
+        journalOpeningFailure = nil
+        do {
+            let owner = try DraftJournalDirectory.discover(
+                root: configuration.journalDirectory, workingIdentity: configuration.workingIdentity,
+                scope: configuration.scope, generation: generation,
+                maximumBytes: configuration.limits.maxPayloadBytes * 4)
+            journalDirectory = owner
+            unboundJournals = owner.fields
+        } catch let error as DraftJournalEntryError {
+            journalOpeningFailure = describeJournalEntry(error, stage: .admission)
+        } catch {
+            journalOpeningFailure = HistorySession.describe(error, stage: .admission)
         }
-        refreshAvailability()
     }
+
+    func readJournal(_ field: String, in directory: DraftJournalDirectory) throws -> HistoryFieldJournal? {
+        do { return try directory.read(field: field) } catch let error as DraftJournalEntryError {
+            throw describeJournalEntry(error, stage: .preparation)
+        }
+    }
+
+    private func describeJournalEntry(_ error: DraftJournalEntryError, stage: HistoryFailureStage) -> HistoryFailure {
+        switch error {
+        case .capacity: HistoryFailure(.capacity, stage: stage, disposition: .suspended)
+        case .compatibility: HistoryFailure(.compatibility, stage: stage, disposition: .suspended)
+        case .unreadable(let underlying): HistorySession.describe(underlying, stage: .preparation)
+        }
+    }
+
     var canRetryLiveRejection: Bool {
-        guard !unknown, issue == nil, unboundJournals.isEmpty, let transaction,
+        guard !unknown, journalOpeningFailure == nil, issue == nil, unboundJournals.isEmpty, let transaction,
             let state = fields[transaction.field], state.rejected, state.liveRejectionEditable
         else { return false }
         return !fields.values.contains { $0 !== state && $0.requiresDecision }
@@ -93,6 +95,7 @@ extension HistoryNativeCoordinator {
         resumeComposition()
     }
     func admissionFailure() -> HistoryFailure? {
+        if let journalOpeningFailure { return journalOpeningFailure }
         if unknown { return failure(.hostProtocol, suspended: true) }
         if let issue { return issue }
         if !unboundJournals.isEmpty || fields.values.contains(where: \.requiresExplicitDecision) {
@@ -124,6 +127,7 @@ extension HistoryNativeCoordinator {
             field: previous.field, adapter: previous.adapter)
     }
     func retryDraft() async -> HistorySubmissionResult {
+        if let journalOpeningFailure { return .unexecuted(journalOpeningFailure) }
         guard let engine = session.engine, !engine.transaction.isActive else {
             return .unexecuted(failure(.busy))
         }
@@ -161,6 +165,7 @@ extension HistoryNativeCoordinator {
         return await session.settleEditing()
     }
     func discardDraft() async -> HistorySubmissionResult {
+        if let journalOpeningFailure { return .unexecuted(journalOpeningFailure) }
         guard !unknown, !closing, unboundJournals.isEmpty
         else { return .unexecuted(failure(.unresolved, suspended: true)) }
         guard session.status.phase == .ready || session.status.phase == .blocked,
@@ -198,7 +203,7 @@ extension HistoryNativeCoordinator {
         }
     }
     func reconcilePresentation() async {
-        guard !unknown, transaction == nil, unboundJournals.isEmpty,
+        guard !unknown, journalOpeningFailure == nil, transaction == nil, unboundJournals.isEmpty,
             fields.values.allSatisfy({ $0.prepared == nil && !$0.requiresDecision })
         else { return }
         do {

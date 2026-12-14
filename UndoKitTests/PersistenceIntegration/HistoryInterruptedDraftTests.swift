@@ -61,7 +61,7 @@ import XCTest
         await verifyEditingBlocked(reopened)
         let journal = try reopened.journalURL()
         let bytes = try Data(contentsOf: journal)
-        let original = try XCTUnwrap(JSONDecoder().decode(HistoryFieldJournal.self, from: bytes).prepared)
+        let original = try XCTUnwrap(JSONDecoder().decode(DraftJournalTestEvidence.self, from: bytes).prepared)
         switch decision {
         case .discard:
             let result = await attachment.discardDraft()
@@ -157,7 +157,7 @@ import XCTest
         XCTAssertEqual(adapter.value, "retained draft")
         bound.disconnect()
         await fixture.session.close()
-        let retained = try JSONDecoder().decode(HistoryFieldJournal.self, from: Data(contentsOf: journal))
+        let retained = try JSONDecoder().decode(DraftJournalTestEvidence.self, from: Data(contentsOf: journal))
         XCTAssertEqual(retained.prepared?.fingerprint, Data("different intent".utf8))
     }
 

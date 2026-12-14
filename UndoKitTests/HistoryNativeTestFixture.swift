@@ -28,6 +28,7 @@ import XCTest
     let scope = UUID(), working = UUID()
     var state = Stored()
     var loseNextReply = false
+    var deferOutcomeLookup = false
     var rejectNext = false
     var failReads = false
     var outcomeGate: NativeFieldReadGate?
@@ -105,6 +106,7 @@ import XCTest
         execute(effects, context: context)
     }
     func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<String> {
+        if deferOutcomeLookup { return .unresolved }
         if let outcomeGate { await outcomeGate.pause() }
         guard let receipt = state.receipts[key(token)] else { return .rejected }
         return outcome(receipt)

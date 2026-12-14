@@ -5,6 +5,9 @@ import Foundation
 
 extension HistoryNativeCoordinator {
     func capturePrerequisite() throws -> UUID? {
+        // A presentation refresh cannot resolve a session's failed journal inspection.
+        // Every ordinary reservation passes here. Host reconciliation stays available.
+        if let openingFailure = session.issue { throw openingFailure }
         guard !unknown, issue == nil else { throw issue ?? failure(.hostProtocol, suspended: true) }
         if fields.values.contains(where: \.requiresExplicitDecision) {
             throw failure(.unresolved, suspended: true)

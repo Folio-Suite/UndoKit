@@ -19,7 +19,7 @@ import XCTest
         let reopened = try await first.reopen()
         let (attachment, adapter) = try await reopened.adapter()
         let state = try XCTUnwrap(reopened.session.nativeCoordinator.fields[reopened.field.id])
-        let journal = try Data(contentsOf: state.journalURL)
+        let journal = try Data(contentsOf: reopened.journalURL())
         let commandID = state.prepared?.id
         XCTAssertTrue(state.rejected)
         XCTAssertTrue(reopened.session.status.requiresDraftDecision)
@@ -36,7 +36,7 @@ import XCTest
         assertUnexecuted(await attachment.redo())
         assertUnexecuted(await reopened.commands.submit("new intent"))
         XCTAssertEqual(state.prepared?.id, commandID)
-        XCTAssertEqual(try Data(contentsOf: state.journalURL), journal)
+        XCTAssertEqual(try Data(contentsOf: reopened.journalURL()), journal)
         XCTAssertEqual(first.host.state.revision, 0)
         XCTAssertEqual(first.host.state.receipts.count, 1)
         let retried = await attachment.retryDraft()

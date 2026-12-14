@@ -64,35 +64,33 @@ internal import UndoKitDraftJournals
             guard existing.matches(field) else { throw failure(.identityConflict) }
             return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
         }
-        guard let journalDirectory, let generation = session.engine?.snapshot.generation else {
+        guard let journalDirectory, let limits = session.configuration?.limits,
+            let generation = session.engine?.snapshot.generation else {
             throw failure(.missingHistory)
         }
         // The host read can suspend while closure or generation retirement runs.
         let epoch = session.epoch
         let snapshot = try await field.read()
         guard session.epoch == epoch, session.engine?.snapshot.generation == generation,
-            session.status.phase != .closing, session.status.phase != .closed
+            !session.closeRequested, !session.closed
         else { throw failure(.identityConflict) }
-        let state = HistoryNativeFieldState(field, snapshot: snapshot, journalURL: journalDirectory.url(for: field.id))
         // A second presentation can bind the same field while its host read is suspended.
         if let existing = fields[field.id] {
             guard existing.matches(field) else { throw failure(.identityConflict) }
             return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
         }
+        let state: HistoryNativeFieldState
         do {
-            if let journal = try readJournal(field.id, in: journalDirectory) {
-                try state.restore(journal)
-            }
-            // Close may persist or remove a journal for every registered field.
-            // Only a successful restore grants that authority.
-            fields[field.id] = state
-            unboundJournals.remove(field.id)
+            state = try HistoryNativeFieldState(field, snapshot: snapshot, directory: journalDirectory, limits: limits)
         } catch {
-            // The file may have appeared since opening inspection.
+            // A journal can appear after opening inspection. Retain its admission barrier.
+            let failure: Error = (error as? DraftJournalEntryError)?.historyFailure(stage: .preparation) ?? error
             unboundJournals.insert(field.id)
-            block(error)
-            throw error
+            block(failure)
+            throw failure
         }
+        fields[field.id] = state
+        unboundJournals.remove(field.id)
         refreshAvailability()
         return state.proposed
     }
@@ -139,7 +137,7 @@ internal import UndoKitDraftJournals
         else { return }
         state.proposed = value
         state.composing = composing
-        do { try persist(state) } catch { block(error) }
+        do { try state.persist() } catch { block(error) }
         if !composing {
             resumeComposition()
             if deferredBoundary {
@@ -212,7 +210,7 @@ internal import UndoKitDraftJournals
             }
             state?.requiresDecision = true
             state?.liveRejectionEditable = false
-            do { if let state { try persist(state) } } catch { block(error) }
+            do { if let state { try state.persist() } } catch { block(error) }
             // The session retains captured values in memory if the journal write fails.
             // Retiring the known live stack leaves unexplained registrations in the session facade.
             retire(transaction)
@@ -222,7 +220,7 @@ internal import UndoKitDraftJournals
         refreshAvailability()
     }
     func capture(_ transaction: Transaction) throws {
-        if let state = try captureValues(transaction) { try persist(state) }
+        if let state = try captureValues(transaction) { try state.persist() }
     }
     private func captureValues(_ transaction: Transaction) throws -> HistoryNativeFieldState? {
         guard let state = fields[transaction.field],
@@ -234,12 +232,6 @@ internal import UndoKitDraftJournals
         state.proposed = value.value
         state.composing = value.composing
         return state
-    }
-    func persist(_ state: HistoryNativeFieldState) throws {
-        guard let configuration = session.configuration, let generation = session.engine?.snapshot.generation else {
-            throw failure(.missingHistory)
-        }
-        try state.persist(configuration: configuration, generation: generation)
     }
     func refresh(_ state: HistoryNativeFieldState) async throws {
         // Keep recovery evidence until the authoritative read succeeds. A removal failure

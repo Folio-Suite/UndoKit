@@ -1,0 +1,64 @@
+// SPDX-FileCopyrightText: 2026 the Folio Project
+// SPDX-License-Identifier: MIT
+
+#if canImport(AppKit)
+import AppKit
+import XCTest
+
+@testable import UndoKit
+
+@MainActor final class HistoryBoundFieldTests: XCTestCase {
+    func testCompetingDeclarationCannotReplaceTheDraftDuringSuspendedBinding() async throws {
+        _ = NSApplication.shared
+        let fixture = try await NativeFieldTestFixture.open()
+        let gate = NativeFieldReadGate()
+        let slow = HistoryField<String>(
+            id: "title", mappingID: "other", codec: .json(), commands: fixture.commands,
+            read: {
+                await gate.pause()
+                return try fixture.host.snapshot
+            }, makeCommands: { _, value in [value] })
+        let presenting = try fixture.session.attach(owner: NSObject())
+        let binding = Task { try await presenting.bindAppKit(editors: [(NativeHistoryAppKitTextView(), slow)]) }
+        await gate.waitUntilStarted()
+        let (winner, adapter) = try await fixture.adapter()
+        try adapter.change("preserved", composing: true)
+        let url = try fixture.journalURL()
+        let original = try Data(contentsOf: url)
+        gate.resume()
+        do {
+            _ = try await binding.value
+            XCTFail("A competing mapping replaced the bound field")
+        } catch let failure as HistoryFailure { XCTAssertEqual(failure.cause, .identityConflict) }
+        presenting.disconnect()
+        XCTAssertEqual(try Data(contentsOf: url), original)
+        winner.disconnect()
+        await fixture.session.close()
+        let reopened = try await fixture.reopen()
+        let (fresh, restored) = try await reopened.adapter()
+        XCTAssertEqual(restored.value, "preserved")
+        XCTAssertTrue(reopened.host.state.receipts.isEmpty)
+        fresh.disconnect()
+        await reopened.close()
+    }
+
+    func testClosingAnUnchangedFieldDoesNotAskTheHostToEncode() async throws {
+        _ = NSApplication.shared
+        let fixture = try await NativeFieldTestFixture.open()
+        let codec = HistoryCodec<String>(
+            identifier: "never", encode: { _ in throw CocoaError(.fileWriteUnknown) },
+            decode: { _ in throw CocoaError(.fileReadUnknown) })
+        let field = HistoryField<String>(
+            id: "title", mappingID: "title.replace", codec: codec, commands: fixture.commands,
+            read: { try fixture.host.snapshot }, makeCommands: { _, value in [value] })
+        let attachment = try fixture.session.attach(owner: NSObject())
+        let editor = NativeHistoryAppKitTextView()
+        let binding = try await attachment.bindAppKit(editors: [(editor, field)])
+        await fixture.session.close()
+        XCTAssertEqual(fixture.session.status.phase, .closed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try fixture.journalURL().path))
+        withExtendedLifetime(binding) {}
+        await fixture.close()
+    }
+}
+#endif

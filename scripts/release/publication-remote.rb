@@ -43,7 +43,9 @@ class PublicationRemote
     object.fetch('sha')
   end
 
-  def publish(id, latest)
+  def publish(id, latest, verified:)
+    raise Invalid, 'draft assets changed before publication' unless verified == asset_identities(id)
+
     api("releases/#{id}", 'PATCH', 'draft' => false, 'make_latest' => latest.to_s)
   end
 
@@ -52,12 +54,15 @@ class PublicationRemote
     raise Invalid, "changed local asset #{name}" unless Digest::SHA256.hexdigest(bytes) == digest
 
     url = "https://uploads.github.com/#{REPOSITORY}/releases/#{id}/assets?name=#{name}"
-    request('--method', 'POST', '-H', 'Content-Type: application/octet-stream', '--input', '-', url, input: bytes)
+    # gh cannot infer Content-Length from a pipe. Send the exact bytes we hashed.
+    request('--method', 'POST', '-H', 'Content-Type: application/octet-stream',
+            '-H', "Content-Length: #{bytes.bytesize}", '--input', '-', url, input: bytes)
   end
 
   def verify_assets(id, approved)
     verified = {}
-    pages("releases/#{id}/assets?per_page=100").each do |asset|
+    before = asset_identities(id)
+    before.each do |asset|
       name = asset.fetch('name')
       sha = approved[name]
       unless sha && !verified.key?(name) && asset['state'] == 'uploaded' && asset['digest'] == "sha256:#{sha}"
@@ -72,10 +77,18 @@ class PublicationRemote
 
       verified[name] = sha
     end
-    verified
+    raise Invalid, 'asset inventory changed during download' unless before == asset_identities(id)
+
+    [verified, before]
   end
 
   private
+
+  def asset_identities(id)
+    pages("releases/#{id}/assets?per_page=100").map do |asset|
+      asset.slice('id', 'name', 'state', 'digest')
+    end.sort_by { |asset| asset.fetch('name') }
+  end
 
   def pages(path)
     pages = JSON.parse(request('--paginate', '--slurp', "#{REPOSITORY}/#{path}"))

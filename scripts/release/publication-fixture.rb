@@ -54,6 +54,7 @@ response = case ARGV.last
              abort unless method == 'POST' && row['draft'] && ARGV.include?('Content-Type: application/octet-stream')
              abort if data['failUpload'] == name || data['uploads'].include?(name)
              bytes = STDIN.binmode.read
+             abort unless ARGV.include?("Content-Length: #{bytes.bytesize}")
              data['uploads'] << name
              if data['changeAttempt'] && data['uploads'].size == 5
                snapshot = ENV.fetch('UNDOKIT_PREFLIGHT_FIXTURE')
@@ -69,7 +70,13 @@ response = case ARGV.last
              row['assets'].last
            when %r{\A#{repo}/releases/assets/(\d+)\z}
              abort unless ARGV.include?('Accept: application/octet-stream')
-             STDOUT.binmode.write(Base64.strict_decode64(data['bytes'].fetch(Regexp.last_match(1))))
+             id = Regexp.last_match(1)
+             STDOUT.binmode.write(Base64.strict_decode64(data['bytes'].fetch(id)))
+             if data['replaceDuringDownload'] && id == '5' &&
+                File.exist?(File.join(ENV.fetch('TAG_FIXTURE'), 'refs/tags', row['tag_name']))
+               row['assets'].first['id'] = 91
+               File.write(path, JSON.generate(data))
+             end
              exit
            else
              abort

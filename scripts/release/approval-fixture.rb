@@ -80,10 +80,14 @@ module ApprovalFixture
     @digest = Digest::SHA256.file(@inventory).hexdigest
   end
 
+  def approval_inputs(state, latest, issue)
+    ['--state', state, '--package', @package, '--inventory-sha256', @digest,
+     '--notes', @notes, '--latest', latest, '--issue', issue]
+  end
+
   def invoke(command, *extra, latest: 'yes', issue: '92')
     Open3.capture2e(@env, RbConfig.ruby, File.join(@tools, 'approval.rb'), command,
-                    '--state', @state, '--package', @package, '--inventory-sha256', @digest,
-                    '--notes', @notes, '--latest', latest, '--issue', issue, *extra)
+                    *approval_inputs(@state, latest, issue), *extra)
   end
 
   def success(command, *args)

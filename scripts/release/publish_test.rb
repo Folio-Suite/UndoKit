@@ -186,6 +186,53 @@ class PublicationTest < Minitest::Test
     assert_empty tag_git('tag', '--list')
   end
 
+  def test_asset_replaced_during_final_download_cannot_be_published
+    approve
+    enable
+    update('replaceDuringDownload' => true)
+    refused
+    assert remote['release']['draft'], 'the changed draft must stay private'
+    assert_equal 91, remote['release']['assets'].first['id']
+    assert_nil remote['promotions']
+  end
+
+  def test_retained_signed_tag_survives_an_interrupted_signature_check
+    approve
+    enable
+    signers = File.join(@root, 'signers')
+    File.rename(signers, signers + '.offline')
+    refused
+    assert_empty tag_git('tag', '--list')
+    retained = tag_git('--git-dir', File.join(@state, 'publication.git'), 'rev-parse', 'refs/tags/0.2.0')
+    File.rename(signers + '.offline', signers)
+    output, status = publish
+    assert status.success?, output
+    assert_equal retained, JSON.parse(output)['tagObject']
+    assert_equal retained, tag_git('rev-parse', 'refs/tags/0.2.0')
+  end
+
+  def test_tag_push_lost_response_records_what_is_public_before_retry
+    approve
+    enable
+    shim = File.join(@root, 'bin', 'git')
+    File.write(shim, <<~'SH')
+      #!/bin/sh
+      case " $* " in
+        *" push "*) /usr/bin/git "$@" && exit 1 ;;
+        *) exec /usr/bin/git "$@" ;;
+      esac
+    SH
+    File.chmod(0o755, shim)
+    assert_includes refused, 'tag 0.2.0 is public'
+    progress = JSON.parse(File.read(File.join(@state, 'publication.json')))
+    assert_equal 'public', progress['tagStatus']
+    assert_equal tag_git('rev-parse', 'refs/tags/0.2.0'), progress['tagObject']
+    assert remote['release']['draft']
+    output, status = publish
+    assert status.success?, output
+    assert_equal progress['tagObject'], JSON.parse(output)['tagObject']
+  end
+
   private
 
   def older_patch
@@ -278,7 +325,6 @@ class PublicationTest < Minitest::Test
 
   def publish(env = @env, state = @state)
     Open3.capture2e(env, RbConfig.ruby, File.join(@tools, 'publish.rb'),
-                    '--state', state, '--package', @package, '--inventory-sha256', @digest,
-                    '--record-sha256', @receipt, '--notes', @notes, '--latest', @latest, '--issue', '92')
+                    *approval_inputs(state, @latest, '92'), '--record-sha256', @receipt)
   end
 end

@@ -59,7 +59,7 @@ class ReleasePublication
       load_plan(*approval.recorded_release)
       row = @remote.release(@plan.fetch('tag'))
       return verify_publication if row && row['draft'] == false
-      recover_creation(row) if @progress['lastCompletedStep'] == 'approved'
+      accept_created_draft(row) if @progress['creatingDraft']
       verify_draft(row)
       @tag.verify(@progress['tagObject']) if @progress['tagObject']
       verify_tag if @progress['tagPublic']
@@ -75,16 +75,20 @@ class ReleasePublication
         @progress['tagObject'] ||= @tag.sign(source)
         save('signed tag')
         verify_draft(@remote.release(@plan.fetch('tag')))
-        @tag.push(@progress.fetch('tagObject'))
+        push_signed_tag
       end
       verify_tag
       @progress['tagPublic'] = true
+      @progress['tagStatus'] = 'public'
       save('public tag')
     end
     with_approval(approval) do
-      check_complete_draft
+      verified = check_complete_draft
       verify_tag
-      @remote.publish(@progress.fetch('releaseID'), @plan.fetch('latest'))
+      verify_latest(@plan.fetch('previousLatest'))
+      @remote.immutable!
+      verify_draft(@remote.release(@plan.fetch('tag')))
+      @remote.publish(@progress.fetch('releaseID'), @plan.fetch('latest'), verified: verified)
       verify_publication
     end
   rescue StandardError => error
@@ -117,6 +121,25 @@ class ReleasePublication
     raise Blocked, 'missing or moved public tag' unless @remote.tag(@plan.fetch('tag')) == signed
   end
 
+  def push_signed_tag
+    @tag.push(@progress.fetch('tagObject'))
+  rescue PublicationTag::Invalid
+    status = observe_tag
+    @progress['tagStatus'] = status
+    @progress['tagPublic'] = true if status == 'public'
+    save(status == 'public' ? 'public tag' : 'signed tag')
+    raise Blocked, "push result uncertain, tag #{@plan.fetch('tag')} is #{status}"
+  end
+
+  def observe_tag
+    oid = @remote.tag(@plan.fetch('tag'))
+    return 'absent' unless oid
+
+    oid == @progress.fetch('tagObject') ? 'public' : 'changed'
+  rescue StandardError
+    'unverified'
+  end
+
   def verify_latest(expected)
     latest = @remote.latest
     unless latest.fetch('tag_name') == expected && (latest.fetch('id') == @progress['releaseID']) == (expected == @plan['tag'])
@@ -133,9 +156,10 @@ class ReleasePublication
       raise Blocked, 'published release missing, mutable or changed'
     end
     verify_latest(@plan.fetch('latest') ? @plan.fetch('tag') : @plan.fetch('previousLatest'))
-    unless @remote.verify_assets(row.fetch('id'), @plan.fetch('assets')) == @plan.fetch('assets')
-      raise Blocked, 'incomplete published release'
-    end
+    verified, = @remote.verify_assets(row.fetch('id'), @plan.fetch('assets'))
+    raise Blocked, 'incomplete published release' unless verified == @plan.fetch('assets')
+
+    @progress['assets'] = verified
     @progress['releaseURL'] = url
     save('verified publication')
   end
@@ -173,35 +197,35 @@ class ReleasePublication
   def check_complete_draft
     id = verify_draft(@remote.release(@plan.fetch('tag')))
     assets = @plan.fetch('assets')
-    @progress['assets'] = @remote.verify_assets(id, assets)
+    @progress['assets'], identities = @remote.verify_assets(id, assets)
     raise Blocked, 'incomplete draft' unless @progress['assets'] == assets
     save('verified draft') unless @progress['tagPublic']
+    identities
   end
 
-  def recover_creation(row)
-    unless row && !@progress.key?('releaseID') && row.fetch('assets').empty?
+  def accept_created_draft(row)
+    unless row && !@progress.key?('releaseID') && row.fetch('assets') == []
       raise Blocked, 'unresolved draft creation, inspect GitHub before continuing'
     end
     @progress['releaseID'] = row.fetch('id')
     verify_draft(row)
+    @progress.delete('creatingDraft')
     save('draft')
   end
 
   def resume_draft
     row = @remote.release(@plan.fetch('tag'))
     unless row
-      raise Blocked, 'missing draft, inspect earlier creation attempt' if @progress['lastCompletedStep']
+      raise Blocked, 'missing draft, inspect earlier creation attempt' if @progress['releaseID'] || @progress['creatingDraft']
 
+      @progress['creatingDraft'] = true
       save('approved')
-      row = @remote.create(@fields.merge('draft' => true))
-      @progress['releaseID'] = row.fetch('id')
-      verify_draft(row)
-      save('draft')
+      accept_created_draft(@remote.create(@fields.merge('draft' => true)))
       row = @remote.release(@plan.fetch('tag'))
     end
     id = verify_draft(row)
     assets = @plan.fetch('assets')
-    present = @remote.verify_assets(id, assets)
+    present, = @remote.verify_assets(id, assets)
     (assets.keys - present.keys).sort.each do |name|
       path = File.join(@options.fetch(:package), 'assets', name)
       @remote.upload(id, name, path, assets.fetch(name))

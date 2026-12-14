@@ -68,6 +68,10 @@ Preserve all evidence and rerun the same command with the original inputs.
 - A matching draft resumes with verified files intact. An unresolved creation
   request without a visible draft needs manual reconciliation. Never delete
   the receipt to force another request.
+- If signing was interrupted, restore access to the trusted signing and
+  verification tools. A retry verifies any retained signed object before use.
+  A failed push records the observed `tagStatus` as `public`, `absent`,
+  `changed` or `unverified`. Inspect the remote before continuing.
 - If the tag is public, compare the exact object with `tagObject` and verify
   its signature and commit. The command accepts only the original object
   for that attempt. Do not force-push, move or delete a tag.

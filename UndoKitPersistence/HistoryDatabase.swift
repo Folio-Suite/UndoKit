@@ -18,6 +18,10 @@ package struct HistoryDatabaseError: Error {
 /// Owns the compiled models and all store-loading policy, including the
 /// read-only V1 coordinator used during explicit conversion.
 @MainActor package final class HistoryDatabase {
+    #if DEBUG
+    @TaskLocal package static var beforeClose: (@MainActor @Sendable () throws -> Void)?
+    #endif
+
     private let container: NSPersistentContainer
     private let url: URL
     package var context: NSManagedObjectContext { container.viewContext }
@@ -28,6 +32,9 @@ package struct HistoryDatabaseError: Error {
     }
 
     package func close() throws {
+        #if DEBUG
+        try Self.beforeClose?()
+        #endif
         let coordinator = container.persistentStoreCoordinator
         for store in coordinator.persistentStores { try coordinator.remove(store) }
     }

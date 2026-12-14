@@ -34,31 +34,6 @@ package enum StoreFiles {
     private static let snapshotSuffixes = ["", "-wal", "-journal"]
     private static let sqliteHeader = Data("SQLite format 3\0".utf8)
 
-    package static func acquireOwner(at url: URL, writable: Bool, creatingStore: Bool,
-                                     createIfMissing: Bool = true) throws(Failure) -> Int32 {
-        var descriptor: Int32 = -1
-        if writable {
-            // Lock a separate file so SQLite can manage its own file locks and journal lifecycle.
-            let flags = O_RDWR | O_CLOEXEC | O_NOFOLLOW | (createIfMissing ? O_CREAT : 0)
-            descriptor = Darwin.open(ownerURL(for: url).path, flags, S_IRUSR | S_IWUSR)
-            if descriptor < 0, !createIfMissing, errno == ENOENT { return -1 }
-            guard descriptor >= 0 else { throw .unavailable(nil) }
-            guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
-                Darwin.close(descriptor)
-                throw .busy(nil)
-            }
-        }
-        // Repeat the occupancy check under the lease to catch another creator winning the race.
-        if creatingStore, FileManager.default.fileExists(atPath: url.path) {
-            if descriptor >= 0 {
-                flock(descriptor, LOCK_UN)
-                Darwin.close(descriptor)
-            }
-            throw .identityConflict
-        }
-        return descriptor
-    }
-
     static func ownerURL(for url: URL) -> URL {
         url.appendingPathExtension("owner")
     }
@@ -80,13 +55,18 @@ package enum StoreFiles {
         [url] + artifactSuffixes.dropFirst().map { URL(fileURLWithPath: url.path + $0) }
     }
 
-    package static func identity(at url: URL) throws -> Identity {
-        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        guard let device = attributes[.systemNumber] as? NSNumber,
-              let inode = attributes[.systemFileNumber] as? NSNumber else {
-            throw Failure.unidentifiableArtifact(url.path)
+    package static func identity(at url: URL) throws(Failure) -> Identity {
+        guard let identity = try identityIfPresent(at: url) else { throw .unidentifiableArtifact(url.path) }
+        return identity
+    }
+
+    static func identityIfPresent(at url: URL) throws(Failure) -> Identity? {
+        var info = stat()
+        if Darwin.lstat(url.path, &info) == 0 {
+            return Identity(device: UInt64(UInt32(bitPattern: info.st_dev)), inode: info.st_ino)
         }
-        return Identity(device: device.uint64Value, inode: inode.uint64Value)
+        if errno == ENOENT { return nil }
+        throw .unidentifiableArtifact(url.path)
     }
 
     package static func artifactStamps(at url: URL) throws(Failure) -> [String: ArtifactStamp] {

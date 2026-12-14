@@ -101,10 +101,7 @@ extension HistoryStore {
         created.storeID = storeIdentity.uuidString
         do {
             #if DEBUG
-            if Self.failInitialRegistrationSave {
-                throw HistoryFailure(.storage, stage: .admission, disposition: .usable,
-                    underlyingDescription: "Injected first registration save failure")
-            }
+            try Self.beforeInitialRegistrationSave?()
             #endif
             try context.save()
         } catch {

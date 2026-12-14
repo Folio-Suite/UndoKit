@@ -63,6 +63,17 @@
                ReferencedContainer = "container:UndoKit.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "51F3C0C66510999E75D5C422"
+               BuildableName = "UndoKitHistoryIntegrityTests.xctest"
+               BlueprintName = "UndoKitHistoryIntegrityTests"
+               ReferencedContainer = "container:UndoKit.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

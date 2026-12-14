@@ -28,7 +28,7 @@ extension V1Conversion {
         guard let checkpoint = try copy(old, excluding: ["family", "stateDigest"]) as? HistoryCheckpointRecord
         else { throw Self.invalid("checkpoint") }
         checkpoint.family = Data(payload.family.utf8)
-        checkpoint.stateDigest = history.digest(payload)
+        checkpoint.stateDigest = history.checkpointDigest(payload)
         dirtyBytes += payload.data.count
     }
 

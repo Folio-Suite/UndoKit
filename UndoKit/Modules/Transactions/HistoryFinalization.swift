@@ -74,8 +74,8 @@ extension HistoryTransactionCoordinator {
             action.ordinal = Int64(ordinal)
             action.kind = transaction.kind
             action.group = transaction
-            history.put(effect.undo, on: action, role: .undo)
-            history.put(effect.redo, on: action, role: .redo)
+            try history.put(effect.undo, on: action, role: .undo)
+            try history.put(effect.redo, on: action, role: .redo)
             try history.addResourceReferences(effect.resources,
                 ownerType: transaction.recordsAction ? "action" : "session", ownerKey: key)
         }

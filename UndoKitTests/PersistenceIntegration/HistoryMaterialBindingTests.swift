@@ -82,7 +82,7 @@ extension HistoryPersistenceFailureTests {
     }
 
     func testReopenedDamagedGroupRefusesUndoBeforeHostDelivery() async throws {
-        for damage in ["missing member", "swapped ordinals", "wrong member", "wrong inverse"] {
+        for damage in ["missing member", "swapped ordinals", "wrong member", "wrong inverse", "wrong direction"] {
             let fixture = try await makeFixture()
             defer { try? FileManager.default.removeItem(at: fixture.directory) }
             let group = HistoryCommand(fingerprint: Data([4, 7]), members: [
@@ -106,9 +106,10 @@ extension HistoryPersistenceFailureTests {
                 actions[0].ordinal = 1
                 actions[1].ordinal = 0
             case "wrong member": actions[1].memberID = UUID().uuidString
+            case "wrong inverse":
+                try swapPayloads(actions[0], "undo", actions[1], "undo")
             default:
-                actions[1].undoPayload = actions[0].undoPayload
-                actions[1].undoDigest = actions[0].undoDigest
+                try swapPayloads(actions[0], "undo", actions[0], "redo")
             }
             try fixture.store.context.save()
             try await fixture.store.close()
@@ -126,8 +127,19 @@ extension HistoryPersistenceFailureTests {
             _ = await engine.reconcile()
             XCTAssertTrue(engine.snapshot.isSuspended, damage)
             XCTAssertFalse(engine.snapshot.canUndo, damage)
+            XCTAssertEqual(host.deliveryCount, fixture.host.deliveryCount, damage)
             XCTAssertEqual(try Data(contentsOf: host.url), before, damage)
             try await store.close()
+        }
+    }
+
+    private func swapPayloads(_ lhs: HistoryActionRecord, _ left: String,
+                              _ rhs: HistoryActionRecord, _ right: String) throws {
+        for field in ["Family", "Version", "Payload", "Digest"] {
+            let original = try XCTUnwrap(lhs.value(forKey: left + field))
+            let replacement = try XCTUnwrap(rhs.value(forKey: right + field))
+            lhs.setValue(replacement, forKey: left + field)
+            rhs.setValue(original, forKey: right + field)
         }
     }
 

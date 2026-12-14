@@ -102,16 +102,27 @@ import XCTest
         let journal = try fixture.journalURL()
         let bytes = try Data(contentsOf: journal)
         let gate = NativeFieldReadGate()
-        if duringRead { fixture.host.fieldReadGate = gate }
-        let retry = Task { await bound.retryDraft() }
-        if duringRead { await gate.waitUntilStarted() }
-        retry.cancel()
-        guard case .unexecuted(let failure) = await retry.value else {
+        let reading = XCTestExpectation(description: "Retry checked the authoritative base")
+        if duringRead {
+            fixture.host.fieldReadAction = {
+                reading.fulfill()
+                await gate.pause()
+            }
+        }
+        let retry = ObservedHistoryTask("Cancelled Retry returned") { await bound.retryDraft() }
+        defer {
+            retry.task.cancel()
+            fixture.host.fieldReadAction = nil
+            gate.resume()
+        }
+        if duringRead, !(await waitForHistoryTestSignal(reading)) { return }
+        retry.task.cancel()
+        guard case .unexecuted(let failure)? = await retry.result() else {
             XCTFail("Cancelled retry was executed")
             return
         }
         XCTAssertEqual(failure.cause, .cancelled)
-        fixture.host.fieldReadGate = nil
+        fixture.host.fieldReadAction = nil
         if duringRead { gate.resume() }
         XCTAssertTrue(fixture.session.status.requiresDraftDecision)
         guard case .unexecuted = await fixture.commands.submit("unrelated") else {

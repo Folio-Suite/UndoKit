@@ -12,6 +12,8 @@ included:
   - UndoKitPersistenceTests
   - UndoKitDraftJournals
   - UndoKitDraftJournalsTests
+  - UndoKitHistoryIntegrity
+  - UndoKitHistoryIntegrityTests
   - UndoKitTests
 
 opt_in_rules:

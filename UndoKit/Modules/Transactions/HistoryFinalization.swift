@@ -5,7 +5,7 @@ import CoreData
 import Foundation
 
 extension HistoryTransactionCoordinator {
-    func finish(commandID: UUID, outcome: HistoryHostOutcome) async -> HistoryResult {
+    func finish(commandID: UUID, outcome: HistoryHostOutcome, verifiedMemberIDs: [UUID]? = nil) async -> HistoryResult {
         do {
             guard let transaction = try history.records.operation(commandID: commandID.uuidString) else {
                 throw HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended)
@@ -29,7 +29,8 @@ extension HistoryTransactionCoordinator {
                 try history.saveContext()
                 return try finalizeRejected(transaction)
             case .accepted(let effects):
-                return try accept(effects, transaction: transaction)
+                let memberIDs = try verifiedMemberIDs ?? history.preparedIDs(transaction)
+                return try accept(effects, transaction: transaction, memberIDs: memberIDs)
             }
         } catch {
             context.rollback()
@@ -39,12 +40,13 @@ extension HistoryTransactionCoordinator {
         }
     }
 
-    private func accept(_ effects: [HistoryEffect], transaction: HistoryOperationRecord) throws -> HistoryResult {
+    private func accept(
+        _ effects: [HistoryEffect], transaction: HistoryOperationRecord, memberIDs: [UUID]
+    ) throws -> HistoryResult {
         // The host may already have committed. A malformed receipt must block publication of
         // the entire group. Each direction becomes a separate future Command, so all Undo
         // bytes must fit together and all Redo bytes must fit together.
-        let ids = try history.preparedIDs(transaction)
-        guard effects.map(\.memberID) == ids,
+        guard effects.map(\.memberID) == memberIDs,
               effects.allSatisfy({
                   history.valid($0.undo) && history.valid($0.redo) && history.valid($0.resources)
               }),

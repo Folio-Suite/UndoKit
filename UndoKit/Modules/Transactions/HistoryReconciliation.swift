@@ -40,6 +40,22 @@ extension HistoryTransactionCoordinator {
                         underlyingDescription: transaction.failureDescription))
             }
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
+        case "acceptancePending":
+            // Finalization verifies the ordered manifest against the staged Actions.
+            return finalize(transaction, accepting: true)
+        default:
+            do {
+                let memberIDs = try history.preparedIDs(transaction)
+                return await reconcilePending(transaction, memberIDs: memberIDs)
+            } catch {
+                suspend()
+                return .failure(HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended))
+            }
+        }
+    }
+
+    private func reconcilePending(_ transaction: HistoryOperationRecord, memberIDs: [UUID]) async -> HistoryResult {
+        switch transaction.stage {
         // The writer saves deliveryStarted before invoking the host. Failure to save
         // cancellation leaves the preparation visible to the next pending scan.
         case "prepared":
@@ -47,12 +63,10 @@ extension HistoryTransactionCoordinator {
             transaction.discardExecutionMaterial()
             do { try history.saveContext() } catch { context.rollback() }
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
-        case "acceptancePending":
-            return finalize(transaction, accepting: true)
         case "rejectionPending":
             return finalize(transaction, accepting: false)
         default:
-            return await reconcileDelivered(transaction)
+            return await reconcileDelivered(transaction, memberIDs: memberIDs)
         }
     }
 
@@ -68,11 +82,11 @@ extension HistoryTransactionCoordinator {
         }
     }
 
-    private func reconcileDelivered(_ transaction: HistoryOperationRecord) async -> HistoryResult {
+    private func reconcileDelivered(_ transaction: HistoryOperationRecord, memberIDs: [UUID]) async -> HistoryResult {
         do {
             let token = try history.token(for: transaction)
             let outcome = await withHostCallback { await host.outcome(for: token) }
-            return await finish(commandID: token.command, outcome: outcome)
+            return await finish(commandID: token.command, outcome: outcome, verifiedMemberIDs: memberIDs)
         } catch {
             suspend()
             return .failure(HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended))

@@ -119,7 +119,8 @@ Verify direct pushes, force pushes and deletion are blocked and the bypass
 list is empty. Read both the repository and inherited fork workflow approval
 policies and verify that all external contributors need approval. Verify
 the issue templates use the managed work-type and triage labels and the
-open milestone plan contains the exact versions `1.0.1` and `1.1.0`.
+open milestone plan matches the [release targets](../../.github/repository/release-lines.json)
+on reviewed `main`. The initial bootstrap targeted `1.0.1` and `1.1.0`.
 Retain readback evidence for existing issue state, individual scheduling
 decisions and unrelated settings that were preserved.
 

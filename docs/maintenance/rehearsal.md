@@ -32,6 +32,10 @@ It cannot send a release, a decision or a tag to GitHub. The website fixtures
 read local files. No rehearsal version was published, no website was changed
 and no real approval was recorded.
 
+Only the disposable test copy of the qualification policy accepts reports
+marked `simulated`. The live freeze, verification and public installation
+commands reject those reports even when the digests match.
+
 ## Repeat the exercise
 
 Use a Mac with the [pinned tools](../../CONTRIBUTING.md#build-and-validation).
@@ -112,8 +116,15 @@ The signed [1.0.0 release](https://github.com/Folio-Suite/UndoKit/releases/tag/1
 at `e77cb0969bf62cac0e577af2b0f3a1b15a92c132` passed a fresh read-only check.
 The annotated tag object was `14bb12cbdafdafdddc2f6682aa9b417e93a99b52`.
 All five downloads, strict signature, publisher identity and timestamp matched.
+The 15 release-note links and GitHub Latest returned HTTP 200. The three
+sampled DocC topics and both search files matched the released archive.
 Both fresh consumers reopened with `alpha-beta`, three receipts and one loaded
-runtime each on arm64 macOS 27.2.1. HTTP checks passed for
+runtime each in Release on arm64 macOS 27.2.1 (26B131) with Xcode 27.2
+(27B52) and Swift 6.4.2. The same toolchain ran Debug and Release patch
+consumers at the maintenance revision above against the 1.0.0 baseline.
+Both SwiftPM and native clients passed on the Mac and iOS 27.2 simulator
+(24B8117). Both temporary devices were deleted. The hosted failure's
+shutdown trigger remains unknown. HTTP checks passed for
 [1.0.0](https://foliosuite.dev/UndoKit/versions/1.0.0/documentation/undokit/)
 and [Latest](https://foliosuite.dev/documentation/undokit/). Browser checks
 covered installation guidance, filtering for HistorySession, symbol navigation,

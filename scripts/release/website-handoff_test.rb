@@ -41,8 +41,13 @@ class WebsiteHandoffTest < Minitest::Test
     File.write(curl, <<~RUBY)
       #!#{RbConfig.ruby} --disable-gems
       url = ARGV.last
-      exit 4 unless url.start_with?('https://foliosuite.dev/')
-      key = url.delete_prefix('https://foliosuite.dev/').tr('/', '!')
+      key = if url == 'https://api.github.com/repos/Folio-Suite/UndoKit/releases/latest'
+              'github-latest'
+            elsif url.start_with?('https://foliosuite.dev/')
+              url.delete_prefix('https://foliosuite.dev/').tr('/', '!')
+            else
+              exit 4
+            end
       path = File.join(ENV.fetch('WEBSITE_RESPONSES'), key)
       exit 22 unless File.file?(path)
       STDOUT.binmode
@@ -69,6 +74,7 @@ class WebsiteHandoffTest < Minitest::Test
   end
 
   def serve_live_site
+    serve('/github-latest', github_release(LATEST))
     serve('/_documentation/undokit/publication.json', {
       'schemaVersion' => 1, 'latest' => '1.1.0',
       'versions' => [
@@ -82,6 +88,42 @@ class WebsiteHandoffTest < Minitest::Test
     serve_docc('/UndoKit/versions/1.0.2/', '1.0.2')
     serve_docc('/UndoKit/versions/1.1.0/', '1.1.0')
     serve_docc('/', '1.1.0')
+    samples = %w[data/documentation/undokit.json data/documentation/undokit/installingundokit.json
+                 data/documentation/undokit/historysession.json index/index.json index/navigator.index]
+    @evidence['documentationSamples'] = samples.to_h do |path|
+      [path, Digest::SHA256.file(File.join(@responses, "UndoKit!versions!1.0.2!" + path.tr('/', '!'))).hexdigest]
+    end
+    File.write(@install, JSON.generate(@evidence))
+    @digest = Digest::SHA256.file(@install).hexdigest
+  end
+
+  def test_numbered_content_must_match_the_released_archive_even_with_the_right_registry_commit
+    serve_live_site
+    serve('/UndoKit/versions/1.0.2/index/navigator.index', 'binary index for another build')
+    output, _, status = handoff('verify')
+    refute status.success?
+    report = JSON.parse(output)
+    assert_includes report.dig('websiteErrors', 'numbered'), 'released archive'
+    assert_equal '1.1.0', report['lastVerifiedDocumentationVersion']
+    refute report.key?('auditEntry')
+  end
+
+  def github_release(version)
+    { 'tag_name' => version, 'html_url' => "https://github.com/Folio-Suite/UndoKit/releases/tag/#{version}",
+      'draft' => false, 'prerelease' => false }
+  end
+
+  def test_latest_changes_after_installation_cannot_produce_a_stale_audit
+    serve_live_site
+    serve('/github-latest', github_release('1.2.0'))
+    output, _, status = handoff('verify')
+    refute status.success?
+    report = JSON.parse(output)
+    assert_equal '1.2.0', report['observedGitHubLatest']
+    assert_equal 'pending', report['websiteVerification']
+    assert_equal '1.1.0', report['lastVerifiedDocumentationVersion']
+    assert_includes report.dig('websiteErrors', 'githubLatest'), '1.2.0'
+    refute report.key?('auditEntry')
   end
 
   def serve_docc(base, version)
@@ -124,6 +166,7 @@ class WebsiteHandoffTest < Minitest::Test
   end
 
   def test_prepares_an_older_release_handoff_with_reviewed_pins_without_advancing_latest
+    serve_live_site
     output, error, status = handoff('prepare')
     assert status.success?, output + error
     report = JSON.parse(output)

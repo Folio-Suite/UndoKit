@@ -19,6 +19,17 @@ module ApprovalFixture
     @options, @env = preparation_fixture(@root)
     @env['GITHUB_ACTIONS'] = nil
     @tools = File.dirname(@options.fetch(:command))
+    # Only this disposable copy accepts simulated evidence. The real tools
+    # intentionally have no switch to authorize rehearsal qualifications.
+    File.open(File.join(@tools, 'qualification-policy.rb'), 'a') do |policy|
+      policy.puts <<~RUBY
+        module QualificationPolicy
+          def self.evidence_mode
+            'simulated'
+          end
+        end
+      RUBY
+    end
     @snapshot = @env.fetch('UNDOKIT_PREFLIGHT_FIXTURE')
   end
 

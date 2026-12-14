@@ -22,14 +22,30 @@ class UndoKitSimulatorLifecycle
     end
 
     @retried_shutdown = true
-    checked!('boot', @simulator.fetch('udid'))
-    trace('boot started after shutdown')
-    checked!('bootstatus', @simulator.fetch('udid'), '-b')
-    trace('boot completed; attempting one install retry')
+    @logger.call("CoreSimulator.SimError 405 (exit #{status.exitstatus}): Shutdown. Retrying installation once.")
+    boot
+    trace('install retry')
     retry_output, retry_status = @command.call('install', @simulator.fetch('udid'), app)
     return retry_output if retry_status.success?
 
     raise "simctl install retry failed (#{retry_status.exitstatus}): #{safe_output(retry_output, app)}"
+  end
+
+  def boot
+    state = trace('before boot')
+    checked!('boot', @simulator.fetch('udid')) if state == 'Shutdown'
+    checked!('bootstatus', @simulator.fetch('udid'), '-b')
+    trace('boot completed')
+  end
+
+  def cleanup
+    state = trace('cleanup')
+    # The device is exclusive to this invocation. Still attempt deletion if
+    # the shutdown command races an independent CoreSimulator shutdown.
+    @command.call('shutdown', @simulator.fetch('udid')) unless state == 'Shutdown'
+    trace('before deletion')
+    checked!('delete', @simulator.fetch('udid'))
+    @logger.call('Simulator lifecycle: temporary consumer device deleted')
   end
 
   def trace(event)

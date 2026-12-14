@@ -9,7 +9,7 @@ Run these commands from reviewed `main` after [verified GitHub publication](publ
 and a successful run of the [public installation verifier](public-install.md).
 Keep the verifier's original stdout JSON as `PUBLIC_INSTALL` and retain its
 SHA-256 separately as `PUBLIC_INSTALL_SHA256`. It binds the installed version
-and source, its five published digests, and the GitHub Latest observed during
+and source, its five published digests, DocC samples and the GitHub Latest observed during
 installation verification. Set `INTENDED_LATEST` from the approved publication
 plan. For a backport use its retained previous Latest. The command stops if the
 observation and plan disagree. Refresh the evidence and review the intended
@@ -60,7 +60,11 @@ Exit 0 from `verify` records `websiteVerification: passed`. The public HTTPS
 checks bind the numbered mount to its release source in the deployed registry,
 open the landing page, installation guide and `HistorySession` symbol by direct
 URL, and check the DocC renderer resources, topic data, links, and search assets.
-Latest must match the GitHub selection recorded by the installation verifier.
+The three topic JSON files, search index and navigator index on the numbered
+site must match the bytes from the reviewed public documentation archive.
+Latest must match the approved selection, the installation receipt and
+a fresh GitHub Latest read at the end of verification. A changed selection
+appears in `observedGitHubLatest` and blocks the audit entry.
 Its sampled topic and search bytes must match that version's numbered mount,
 including when the release being verified is an older backport.
 
@@ -123,4 +127,4 @@ destination before posting.
 Run `ruby scripts/release/website-handoff_test.rb` for isolated HTTP and release
 report fixtures. The tests exercise backport Latest, partial failure and retry,
 coverage of the sampled DocC assets, and the public audit entry. Live checks use
-public HTTPS reads against `foliosuite.dev`.
+public HTTPS reads against `foliosuite.dev` and `api.github.com`.

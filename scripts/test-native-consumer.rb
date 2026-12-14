@@ -28,6 +28,7 @@ class NativeConsumerSimulatorLifecycleTest < Minitest::Test
       return [JSON.generate('devices' => {'iOS-27-2' => rows}), Status.new(true, 0)]
     end
     assert_equal 'temporary-device', args.first
+    return ["cannot delete /private/tmp/secret/device", Status.new(false, 1)] if command == 'delete' && @delete_error
     @state = 'Booted' if command == 'bootstatus'
     if command == 'install' && !@errors.empty?
       @state = 'Shutdown' unless @stay_booted
@@ -41,6 +42,7 @@ class NativeConsumerSimulatorLifecycleTest < Minitest::Test
     assert_equal %w[install boot bootstatus install], @commands.reject { |command| command == 'list' }
     assert_match(/runtime=iOS-27-2.*state=Shutdown/, @log.join("\n"))
     assert_match(/runtime=iOS-27-2.*state=Booted/, @log.join("\n"))
+    assert_includes @log.join, 'CoreSimulator.SimError 405 (exit 149)'
     refute_includes @log.join, APP
   end
 
@@ -64,5 +66,13 @@ class NativeConsumerSimulatorLifecycleTest < Minitest::Test
     assert_includes error.message, 'install retry failed'
     assert_equal 2, @commands.count('install')
     assert_equal 1, @commands.count('boot')
+  end
+
+  def test_cleanup_failure_cannot_pass_or_expose_private_device_information
+    @delete_error = true
+    error = assert_raises(RuntimeError) { @lifecycle.cleanup }
+    assert_includes error.message, 'delete failed'
+    refute_includes error.message, '/private/tmp/secret'
+    assert_equal %w[shutdown delete], @commands.reject { |command| command == 'list' }
   end
 end

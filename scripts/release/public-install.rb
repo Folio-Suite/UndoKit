@@ -66,7 +66,7 @@ class PublicInstall
       verify_tag!
       manifest = release_manifest!
       bundle = unpack_and_verify_signature!(manifest)
-      verify_supporting_assets!(manifest)
+      samples = verify_supporting_assets!(manifest)
       PublicInstallConsumer.new(@work, 'source', git_environment).source!("#{GITHUB}.git", @version, @source_commit)
       runtime_sha = manifest.fetch('variants').fetch('macos').fetch('frameworkBinarySHA256')
       PublicInstallConsumer.new(@work, 'binary', git_environment).binary!(bundle, runtime_sha)
@@ -77,7 +77,7 @@ class PublicInstall
       confirm_tag!
       {'schemaVersion' => 1, 'version' => @version, 'sourceCommit' => @source_commit,
        'assets' => @hashes, 'releaseURL' => @release_url, 'githubLatest' => release('latest').fetch('tag_name'),
-       'installation' => 'passed', 'tagObject' => @tag_object}
+       'installation' => 'passed', 'tagObject' => @tag_object, 'documentationSamples' => samples}
     end
     puts JSON.generate(receipt)
   end
@@ -94,11 +94,9 @@ class PublicInstall
       raise Invalid, 'invalid frozen release inventory'
     end
 
-    @zip = "UndoKit-#{@version}-build#{@build}.xcframework.zip"
-    @manifest = "UndoKit-#{@version}-manifest.json"
-    @qualification = "UndoKit-#{@version}-qualification.json"
-    @docs = "UndoKit-#{@version}-documentation.tar.gz"
-    unless @hashes.keys.sort == [@zip, @manifest, @qualification, @docs, 'SHA256SUMS'].sort &&
+    names = ReleaseAssets.filenames(@version, @build)
+    @zip, @manifest, @qualification, @docs = names.values_at(:zip, :manifest, :qualification, :docs)
+    unless @hashes.keys.sort == names.values.sort &&
            @hashes.values.all? { |hash| SHA256.match?(hash) }
       raise Invalid, 'retained inventory must identify exactly the five release assets'
     end
@@ -225,13 +223,18 @@ class PublicInstall
     # 1.0.0 recorded its candidate identity at the top level before freeze tooling existed.
     record = @version == '1.0.0' && !qualification.key?('candidate') ? qualification : qualification.fetch('candidate')
     fields = %w[candidateID releaseVersion frameworkBuildNumber sourceCommit archiveSHA256]
-    unless qualification['schemaVersion'] == 1 && record.slice(*fields) == manifest.slice(*fields) &&
+    unless qualification['schemaVersion'] == 1 && qualification.fetch('mode', 'live') == 'live' &&
+           record.slice(*fields) == manifest.slice(*fields) &&
            record['manifestSHA256'] == @hashes.fetch(@manifest)
       raise Invalid, 'downloaded qualification record does not identify the retained release'
     end
 
     begin
-      UndoKitDocumentationReleaseAsset.verify_archive!(File.join(@work, @docs), File.join(@work, @manifest))
+      UndoKitDocumentationReleaseAsset.verify_archive!(File.join(@work, @docs), File.join(@work, @manifest)) do |site|
+        UndoKitDocumentationReleaseAsset::SITE_SAMPLES.to_h do |path|
+          [path, Digest::SHA256.file(File.join(site, path)).hexdigest]
+        end
+      end
     rescue StandardError
       raise Invalid, 'downloaded documentation does not match the retained manifest'
     end

@@ -10,9 +10,19 @@ Use the [frozen inventory](../documentation-site.md#freeze-the-five-release-asse
 from before publication and its SHA-256 from the approved record. Trust release
 SSH signers through an independently maintained Git `allowedSignersFile`. The
 file contains public keys authorized to sign UndoKit releases.
+Keep the host details with the private receipt. Record the verifier revision,
+the consumer configuration, the selected tools and the actual macOS host.
 
 ```sh
 umask 077
+set -e
+{
+  git rev-parse HEAD
+  echo 'macOS Release SwiftPM source and XCFramework'
+  ruby scripts/check-toolchain.rb
+  sw_vers
+  uname -m
+} > "$INSTALL_RECEIPT.environment"
 ruby scripts/release/public-install.rb \
   --inventory "$PACKAGE/inventory.json" \
   --inventory-sha256 "$INVENTORY_SHA256" \
@@ -39,11 +49,14 @@ version of the runner. The release's qualification record describes broader
 runtime coverage and limitations.
 
 A successful exit produces one JSON receipt on stdout with the version, signed
-tag object, source commit, five hashes, release URL, observed GitHub Latest
+tag object, source commit, five asset hashes, the DocC topic and index hashes
+from the verified archive, release URL, observed GitHub Latest
 version and `installation` set to `passed`. Keep the receipt and its SHA-256
 for the website handoff. Treat a mismatch between observed and intended Latest
 as a handoff failure. GitHub Latest can name a newer stable release when the
-version under verification is an older maintenance patch.
+version under verification is an older maintenance patch. Open the public
+release notes and check each link and the GitHub Latest redirect. Confirm
+the destination and note any broken links with the receipt.
 
 For 1.0.0, which predates the frozen inventory command, build a schema 1
 inventory from an independently retained publication record. Use

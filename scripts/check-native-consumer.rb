@@ -307,10 +307,10 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
     "runs" => []
   }
   selected_simulator = nil
-  simulator_booted_here = false
   simulator_lifecycle = nil
   consumer_run_id = "#{Time.now.utc.strftime('%Y%m%d%H%M%S')}-#{SecureRandom.hex(4)}"
   simulator_evidence = []
+  at_exit { simulator_lifecycle&.cleanup }
   at_exit do
     simulator_evidence.each do |entry|
       system("xcrun", "simctl", "terminate", entry.fetch(:device), entry.fetch(:bundle), out: File::NULL, err: File::NULL)
@@ -324,14 +324,6 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
       end
       # This exact UUID directory was allocated by this invocation, not a user container.
       FileUtils.rm_rf(directory)
-    end
-    if simulator_booted_here && selected_simulator
-      simulator_lifecycle&.trace("cleanup shutdown; state ownership=invocation")
-      system("xcrun", "simctl", "shutdown", selected_simulator["udid"], out: File::NULL, err: File::NULL)
-    end
-    if selected_simulator
-      simulator_lifecycle&.trace("cleanup delete; state ownership=invocation")
-      system("xcrun", "simctl", "delete", selected_simulator["udid"], out: File::NULL, err: File::NULL)
     end
   end
 
@@ -450,13 +442,7 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
       puts "Installed #{route} resources: #{resource_paths.inspect}"
       bundle_id = "org.foliosuite.undokit.consumer.#{route == 'native' ? 'nativeframework' : 'package'}.#{platform.gsub('-', '')}.#{consumer_run_id}"
       if platform == "ios-simulator"
-        simulator_lifecycle.trace("before boot")
-        booted = JSON.parse(run!("xcrun", "simctl", "list", "devices", "booted", "--json")).fetch("devices").values.flatten
-        unless booted.any? { |entry| entry["udid"] == selected_simulator["udid"] }
-          run!("xcrun", "simctl", "boot", selected_simulator["udid"])
-          simulator_booted_here = true
-        end
-        run!("xcrun", "simctl", "bootstatus", selected_simulator["udid"], "-b")
+        simulator_lifecycle.boot
         simulator_lifecycle.install(app)
         simulator_lifecycle.trace("installed")
         container = run!("xcrun", "simctl", "get_app_container", selected_simulator["udid"], bundle_id, "data").strip

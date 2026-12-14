@@ -7,6 +7,7 @@ require 'json'
 require 'open3'
 require 'optparse'
 require 'time'
+require_relative 'assets'
 
 module WebsiteHandoff
   class Error < StandardError; end
@@ -44,10 +45,10 @@ module WebsiteHandoff
     raise Error, "cannot read #{label} as JSON"
   end
 
-  def self.get(path)
+  def self.get(path, origin: SITE)
     output, _, status = Open3.capture3('curl', '--disable', '--fail', '--silent', '--show-error',
                                       '--proto', '=https', '--max-time', '15', '--max-filesize', '16777216',
-                                      '--write-out', '%{http_code}', SITE + path, binmode: true)
+                                      '--write-out', '%{http_code}', origin + path, binmode: true)
     unless status.success? && output.byteslice(-3, 3) == '200' && output.bytesize > 3
       raise Error, "public request failed for #{path}"
     end
@@ -98,7 +99,8 @@ module WebsiteHandoff
     end
     render_assets.uniq.each { |asset| docc_asset(asset) }
 
-    topic_bytes = TOPICS.map { |route| get("#{base}data/#{route.chomp('/')}.json") }
+    topic_paths = TOPICS.map { |route| "data/#{route.chomp('/')}.json" }
+    topic_bytes = topic_paths.map { |path| get(base + path) }
     landing, guide, symbol = TOPICS.zip(topic_bytes).map { |route, bytes| object(bytes, base + route) }
     linked = landing.fetch('topicSections').flat_map { |section| section.fetch('identifiers') }
     references = landing.fetch('references').values_at(*linked).compact
@@ -127,7 +129,8 @@ module WebsiteHandoff
     end
 
     navigator = docc_asset(base + 'index/navigator.index')
-    (topic_bytes + [search_bytes, navigator]).map { |bytes| Digest::SHA256.hexdigest(bytes) }
+    files = topic_paths + %w[index/index.json index/navigator.index]
+    files.zip(topic_bytes + [search_bytes, navigator]).to_h.transform_values { |bytes| Digest::SHA256.hexdigest(bytes) }
   rescue TypeError, KeyError, NoMethodError
     raise Error, "invalid DocC topic or search metadata at #{base}"
   end
@@ -170,27 +173,42 @@ module WebsiteHandoff
     version = report.fetch('version')
     latest = report.fetch('intendedWebsiteLatest')
     report['lastVerifiedDocumentationVersion'] = previous_latest(options)
-    report['websiteChecks'] = { 'registry' => 'pending', 'numbered' => 'pending', 'latest' => 'pending' }
+    report['websiteChecks'] = { 'registry' => 'pending', 'numbered' => 'pending', 'latest' => 'pending', 'githubLatest' => 'pending' }
     report['websiteErrors'] = {}
     registry = check_website(report, 'registry') { deployment_registry }
     return unless registry
 
     report['observedWebsiteLatest'] = registry.fetch('latest')
-    numbered = check_website(report, 'numbered') do
+    released_digests = check_website(report, 'numbered') do
       deployed_version(registry, version, report.fetch('sourceCommit'))
-      verify_docc(numbered_base(version))
+      digests = verify_docc(numbered_base(version))
+      unless digests == report['documentationSamples']
+        raise Error, 'numbered documentation samples differ from the released archive'
+      end
+      digests
     end
     check_website(report, 'latest') do
       raise Error, "website Latest does not match GitHub Latest #{latest}" unless registry['latest'] == latest
 
+      latest_digests = released_digests
       if latest != version
         deployed_version(registry, latest)
-        numbered = verify_docc(numbered_base(latest))
+        latest_digests = verify_docc(numbered_base(latest))
       end
-      raise Error, 'Latest cannot be verified while its numbered documentation is pending' unless numbered
-      raise Error, "website Latest content differs from numbered documentation #{latest}" unless verify_docc('/') == numbered
+      raise Error, 'Latest cannot be verified while its numbered documentation is pending' unless latest_digests
+      raise Error, "website Latest content differs from numbered documentation #{latest}" unless verify_docc('/') == latest_digests
 
       report['lastVerifiedDocumentationVersion'] = latest
+    end
+    check_website(report, 'githubLatest') do
+      data = object(get('/repos/Folio-Suite/UndoKit/releases/latest', origin: 'https://api.github.com'), 'GitHub Latest')
+      observed = data['tag_name']
+      unless matches?(VERSION, observed) && data['draft'] == false && data['prerelease'] == false &&
+             data['html_url'] == "#{RELEASE}/tag/#{observed}"
+        raise Error, 'invalid GitHub Latest release'
+      end
+      report['observedGitHubLatest'] = observed
+      raise Error, "GitHub Latest is now #{observed}. Review the handoff again." unless observed == latest
     end
     report['websiteVerification'] = 'passed' if report.fetch('websiteErrors').empty?
   end
@@ -235,15 +253,17 @@ module WebsiteHandoff
     raise Error, 'supply the approved Latest version' unless matches?(VERSION, intended)
     raise Error, "GitHub Latest #{latest} differs from intended Latest #{intended}" unless latest == intended
 
-    documentation = "UndoKit-#{version}-documentation.tar.gz"
-    manifest = "UndoKit-#{version}-manifest.json"
     assets = result['assets']
-    expected = ['SHA256SUMS', documentation, manifest, "UndoKit-#{version}-qualification.json"]
-    binary = /\AUndoKit-#{Regexp.escape(version)}-build[1-9][0-9]*\.xcframework\.zip\z/
-    unless assets.is_a?(Hash) && (assets.keys - expected).length == 1 &&
-           (expected - assets.keys).empty? && binary.match?((assets.keys - expected).first) &&
-           assets.values.all? { |sha| matches?(SHA256, sha) }
+    archive = assets.keys.find { |name| name.end_with?('.xcframework.zip') } if assets.is_a?(Hash)
+    build = archive.to_s[/-build([1-9][0-9]*)\.xcframework\.zip\z/, 1]
+    names = ReleaseAssets.filenames(version, build) if build
+    unless names && assets.keys.sort == names.values.sort && assets.values.all? { |sha| matches?(SHA256, sha) }
       raise Error, 'public installation evidence must identify the five released asset digests'
+    end
+    samples = result['documentationSamples']
+    unless samples.is_a?(Hash) && samples.keys.sort == UndoKitDocumentationReleaseAsset::SITE_SAMPLES.sort &&
+           samples.values.all? { |sha| matches?(SHA256, sha) }
+      raise Error, 'refresh public installation evidence to include the released documentation samples'
     end
 
     {
@@ -255,6 +275,7 @@ module WebsiteHandoff
       'githubLatest' => latest,
       'installation' => 'passed',
       'assets' => assets,
+      'documentationSamples' => samples,
       'websiteVerification' => 'pending',
       'intendedWebsiteLatest' => intended,
       'observedWebsiteLatest' => nil,
@@ -263,8 +284,8 @@ module WebsiteHandoff
       'latestURL' => "#{SITE}/#{LANDING}",
       'workflowURL' => WORKFLOW,
       'workflowInputs' => {
-        'version' => version, 'source_sha256' => assets.fetch(documentation),
-        'release_sha256' => assets.fetch(manifest), 'publish' => false
+        'version' => version, 'source_sha256' => assets.fetch(names.fetch(:docs)),
+        'release_sha256' => assets.fetch(names.fetch(:manifest)), 'publish' => false
       }
     }
   end

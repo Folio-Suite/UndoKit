@@ -94,15 +94,31 @@ class PublicInstallTest < Minitest::Test
     assert_empty stderr
     assert_equal({'schemaVersion' => 1, 'version' => VERSION, 'sourceCommit' => source_commit,
                   'releaseURL' => RELEASE, 'githubLatest' => '1.3.0', 'installation' => 'passed',
-                  'tagObject' => @tag_object, 'assets' => JSON.parse(File.read(@inventory)).fetch('assets')},
+                  'tagObject' => @tag_object, 'assets' => JSON.parse(File.read(@inventory)).fetch('assets'),
+                  'documentationSamples' => @expected_samples},
                  JSON.parse(stdout))
   end
 
-  def published_candidate_fixture
+  def test_rejects_a_simulated_qualification_even_with_matching_downloads
+    swift_fixture(published_candidate_fixture(simulated: true))
+    stdout, stderr, status = verify
+    refute status.success?
+    assert_empty stdout
+    assert_match(/qualification/, stderr)
+  end
+
+  def published_candidate_fixture(simulated: false)
     root = File.join(@root, 'candidate-fixture')
     Dir.mkdir(root)
     inputs = fixture(root).merge(version: VERSION, build_number: '4')
+    site = File.join(inputs.fetch(:docs), 'site')
+    FileUtils.mkdir_p(File.join(site, 'data/documentation/undokit'))
+    topics = %w[undokit undokit/installingundokit undokit/historysession].map { |name| "data/documentation/#{name}.json" }
+    topics.each { |path| File.write(File.join(site, path), JSON.generate('topic' => path)) }
     artifacts(inputs)
+    @expected_samples = (topics + %w[index/index.json index/navigator.index]).to_h do |path|
+      [path, Digest::SHA256.file(File.join(site, path)).hexdigest]
+    end
     @candidate_environment = boundary_tools(root)
     output, status = candidate_command(inputs, @candidate_environment)
     assert status.success?, output
@@ -117,6 +133,7 @@ class PublicInstallTest < Minitest::Test
     identity = manifest.slice('schemaVersion', 'candidateID', 'releaseVersion', 'frameworkBuildNumber', 'sourceCommit')
     report = {'schemaVersion' => 1, 'candidate' => identity.merge('archiveSHA256' => manifest.fetch('archiveSHA256'),
               'manifestSHA256' => Digest::SHA256.file(File.join(@root, MANIFEST)).hexdigest)}
+    report['mode'] = 'simulated' if simulated
     File.write(File.join(@root, QUALIFICATION), JSON.generate(report))
     release_fixture(identity: identity)
     trust_signer

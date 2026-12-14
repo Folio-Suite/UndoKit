@@ -44,7 +44,8 @@ internal import UndoKitDraftJournals
         }
     }
     func matches(_ other: HistoryField<String>) -> Bool {
-        declaration.operationIdentity == other.operationIdentity && declaration.mappingID == other.mappingID
+        declaration.id.utf8.elementsEqual(other.id.utf8) && declaration.mappingID == other.mappingID
+            && declaration.operationIdentity == other.operationIdentity
             && declaration.version == other.version && declaration.codec.identifier == other.codec.identifier
             && declaration.codec.configuration == other.codec.configuration && declaration.session === other.session
     }

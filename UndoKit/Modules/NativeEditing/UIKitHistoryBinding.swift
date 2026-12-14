@@ -101,9 +101,8 @@ import UIKit
         guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count,
             editors.allSatisfy({ $0.0.historyFacade == nil })
         else { throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable) }
-        var values: [String] = []
-        for (_, field) in editors { values.append(try await session.nativeCoordinator.register(field)) }
         guard let attachment else { throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable) }
+        let values = try await session.nativeCoordinator.register(editors.map(\.1), on: attachment)
         try attachment.requireCurrent()
         for (index, pair) in editors.enumerated() {
             let (editor, field) = pair

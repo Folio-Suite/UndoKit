@@ -23,6 +23,31 @@ containing its record classes. SwiftPM supplies a resource bundle. Keep the
 [released store fixtures](../scripts/migration/README.md) with the framework
 tests so conversion still exercises the supported History Store entry point.
 
+## Verify private modules
+
+Run these checks when reviewing a target, import or membership change. The
+full hosted workflow repeats them, including on candidate dispatch.
+
+```sh
+ruby scripts/modules/boundaries.rb
+ruby scripts/modules/boundaries_test.rb
+ruby scripts/modules/access.rb
+```
+
+The [module policy](../scripts/modules/policy.json) lists permitted direct
+imports and required dependencies per target. The checker compares the SwiftPM
+manifest and resolved sources with the Xcode project, linked libraries, shared
+scheme, SwiftLint paths and scale inventory. It parses every conditional branch
+with the pinned toolchain's SwiftSyntax libraries. Add a private library and its
+test target to the policy together. Only the SwiftPM tests use ScaleWorkload.
+
+The access probe compiles persistence sources and checks both a permitted
+package call and a denied internal initializer. For an integration change, also
+run the [independent consumers](../CONTRIBUTING.md#build-and-validation) in both
+configurations. They compare the frozen declarations, import the native textual
+interface in isolation and verify the installed resources and runtime identity.
+The native XCTest result check requires a passing case in every test bundle.
+
 ## Run the suites
 
 ```sh

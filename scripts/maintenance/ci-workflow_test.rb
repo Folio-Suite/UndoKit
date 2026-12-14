@@ -71,6 +71,14 @@ class WorkflowTest < Minitest::Test
     refute_match(/\bsecrets[.\[]/, WORKFLOW.to_s)
   end
 
+  def test_full_ci_checks_module_boundaries_and_compiler_access
+    commands = WORKFLOW.dig('jobs', 'maintenance', 'steps').reject { |step| step.key?('if') }
+                       .flat_map { |step| step.fetch('run', '').lines.map(&:strip) }
+    %w[boundaries.rb boundaries_test.rb access.rb].each do |script|
+      assert_includes commands, "ruby scripts/modules/#{script}"
+    end
+  end
+
   def test_dispatch_requires_the_exact_checked_out_candidate
     plan('workflow_dispatch') do |env, command|
       directory = env.fetch('RUNNER_TEMP')

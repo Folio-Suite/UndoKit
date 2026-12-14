@@ -8,6 +8,7 @@ require 'open3'
 require 'rbconfig'
 require 'shellwords'
 require 'tmpdir'
+require_relative 'test-native-ios-results'
 
 class NativeIOSTest < Minitest::Test
   RUNNER = File.join(__dir__, 'test-native-ios.rb')
@@ -110,12 +111,12 @@ class NativeIOSTest < Minitest::Test
     end
   end
 
-  def test_records_both_bundles_and_the_uikit_suite_then_retires_its_device
+  def test_records_all_bundles_and_the_uikit_suite_then_retires_its_device
     with_tools do
       output, status = run_fixture(passing_fixture)
       assert status.success?, output
       report = JSON.parse(File.read(File.join(@output, 'report.json')))
-      assert_equal %w[UndoKitTests UndoKitPersistenceTests], report.fetch('bundles').keys
+      assert_equal required_bundles.sort, report.fetch('bundles').keys.sort
       assert_equal({ 'passed' => 1, 'skipped' => 1, 'failed' => 0, 'expectedFailures' => 0, 'total' => 2 },
                    report.fetch('bundles').fetch('UndoKitTests'))
       assert_equal 1, report.fetch('bundles').fetch('UndoKitPersistenceTests').fetch('passed')
@@ -155,6 +156,14 @@ class NativeIOSTest < Minitest::Test
     fixture = passing_fixture
     persistence_bundle(fixture).fetch('children').clear
     assert_rejected(fixture, /No XCTest cases in UndoKitPersistenceTests/)
+  end
+
+  def test_new_private_test_bundles_must_contribute_passing_tests
+    Dir.mktmpdir do |source|
+      FileUtils.mkdir_p(File.join(source, 'scripts/modules'))
+      File.write(File.join(source, 'scripts/modules/policy.json'), JSON.generate('Private' => {}, 'PrivateTests' => {}))
+      assert_includes UndoKitNativeTestResults.required_bundles(source), 'PrivateTests'
+    end
   end
 
   def test_rejects_an_all_skipped_persistence_bundle
@@ -220,6 +229,10 @@ class NativeIOSTest < Minitest::Test
     bundles(fixture).find { |node| node['name'] == 'UndoKitPersistenceTests' }
   end
 
+  def required_bundles
+    UndoKitNativeTestResults.required_bundles(File.expand_path('..', __dir__))
+  end
+
   def passing_fixture
     runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-27-2'
     passed = { 'nodeType' => 'Test Case', 'name' => 'testEditing()', 'result' => 'Passed' }
@@ -259,9 +272,9 @@ class NativeIOSTest < Minitest::Test
               { 'nodeType' => 'Test Suite', 'name' => 'HistoryUIKitBindingTests', 'children' => [passed] },
               skipped
             ] },
-            { 'nodeType' => 'Unit test bundle', 'name' => 'UndoKitPersistenceTests', 'children' => [
-              passed.dup
-            ] }
+            *required_bundles.drop(1).map do |name|
+              { 'nodeType' => 'Unit test bundle', 'name' => name, 'children' => [passed.dup] }
+            end
           ] }
         ]
       }

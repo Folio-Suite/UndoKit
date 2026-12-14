@@ -124,6 +124,12 @@ def verify_public_surface!(products, route, platform, module_cache, configuratio
   search_flag = route == "native" ? "-F" : "-I"
   architecture = platform == "ios-simulator" ? "arm64" : `uname -m`.strip
   baseline = File.join(API_BASELINE, "#{platform}.tsv")
+  # Textual import can spell inferred attributes explicitly. Compare the frozen
+  # declarations on the original module, and compile the text-only client separately.
+  if route == "native"
+    run!(RbConfig.ruby, script, platform, search_flag, products, architecture, "--require-interface",
+         env: {"CLANG_MODULE_CACHE_PATH" => module_cache}, label: "Isolated textual interface: #{platform}")
+  end
   verify = lambda do |path|
     run!(RbConfig.ruby, script, platform, search_flag, products, architecture, "--check-api-inventory", path,
          env: {"CLANG_MODULE_CACHE_PATH" => module_cache}, label: "Public Swift surface: #{route} #{platform}")

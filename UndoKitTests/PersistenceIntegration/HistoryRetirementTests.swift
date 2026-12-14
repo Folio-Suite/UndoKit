@@ -130,13 +130,17 @@ extension HistoryPersistenceFailureTests {
             XCTAssertEqual(failure.cause, .identityConflict)
             XCTAssertEqual(fixture.host.deliveryCount, 2)
             XCTAssertEqual(fixture.host.value, 2)
-            let gaps = try reopened.context.fetch(HistoryGapRecord.fetchRequest())
-            XCTAssertEqual(gaps.count, 1)
-            XCTAssertEqual(gaps.first?.lowerExclusiveSequence, receipt.token.sequence - 1)
-            XCTAssertEqual(gaps.first?.upperInclusiveSequence, receipt.token.sequence)
+            try checkGap(in: reopened, receipt: receipt)
             try checkRecoveryAcrossGap(restored, before: before.id, after: after, tip: tip.id)
             try await reopened.close()
         }
+    }
+
+    private func checkGap(in reopened: HistoryStore, receipt: HistoryReceipt) throws {
+        let gaps = try reopened.context.fetch(HistoryGapRecord.fetchRequest())
+        XCTAssertEqual(gaps.count, 1)
+        XCTAssertEqual(gaps.first?.lowerExclusiveSequence, receipt.token.sequence - 1)
+        XCTAssertEqual(gaps.first?.upperInclusiveSequence, receipt.token.sequence)
     }
 
     private func checkRecoveryAcrossGap(_ engine: HistoryEngine, before: UUID, after: UUID, tip: UUID) throws {

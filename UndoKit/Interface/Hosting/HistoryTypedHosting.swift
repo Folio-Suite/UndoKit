@@ -79,10 +79,8 @@ public struct HistoryOperationContext: Sendable {
     /// The host-authored historical origin of a restoration Command, when supplied.
     public let restorationOrigin: UUID?
 
-    // Retaining a callback context in the host must not keep its handler alive.
-    weak var registration: (any Sendable & AnyObject)?
-    var memberIDs: [UUID] = []
-    var effectByteLimit: Int?
+    // Only the active callback owns preparation authority. Copies must not extend it.
+    weak var preparation: (any Sendable & AnyObject)?
 
     /// Packages engine delivery metadata for a typed host callback; it does not authorize effects.
     public init(token: HistoryToken, restorationOrigin: UUID? = nil) {
@@ -182,16 +180,19 @@ public protocol HistoryOperationHandler: Actor, HistoryTypedOperationHandler {
     /// Read one member of an active plan with the registered main-actor codec.
     /// No delivery occurs. Visit ascending ordinals going forward and descending ones
     /// going back. Throws on an invalid plan, damaged material or incompatible reader.
+    /// Cancellation observed during the protected read releases the plan and throws.
+    /// A decoding error leaves the plan protected. Release it when finished.
     public func recoveryEffect(
         _ plan: HistoryRecoveryPlan, groupID: UUID, ordinal: Int, from reader: HistorySessionAdvanced
     ) throws -> HistoryRecoveryEffect<Effect> {
         let member = try reader.registeredMember(plan, groupID: groupID, ordinal: ordinal)
-        return try member.decode(for: self, using: (member.host as? HistorySessionMainActorHost<Self>)?.definition)
+        return try member.decode(for: self)
     }
 
     /// Prepare all proposed effects on the main actor in delivery order before saving.
     /// Return the prepared outcome only after committing the domain change and receipt.
     /// Throws for a mismatched handler, invalid group, codec failure or exceeded budget.
+    /// Only the context of the active callback authorizes preparation.
     public func prepareEffects(_ effects: [HistoryTypedEffect<Effect>],
                                context: HistoryOperationContext) throws -> HistoryPreparedEffects<Effect> {
         try context.prepare(effects, for: self)
@@ -202,6 +203,7 @@ extension HistoryOperationHandler {
     /// Prepare the complete ordered group on this actor before saving the change and receipt.
     /// Returns the exact result to report after commit. Throws on a foreign context,
     /// invalid group, encoding error or exceeded budget. No host change is made.
+    /// Only the context of the active callback authorizes preparation.
     public func prepareEffects(_ effects: [HistoryTypedEffect<Effect>],
                                context: HistoryOperationContext) throws -> HistoryPreparedEffects<Effect> {
         try context.prepare(effects, for: self)
@@ -211,10 +213,12 @@ extension HistoryOperationHandler {
     /// Visit increasing ordinals for forward plans and decreasing ordinals for reverse plans.
     /// No edit is delivered. Preserve the plan until the read completes. A missing or
     /// incompatible reader, invalid plan, damaged material or failed decoder throws.
+    /// Cancellation observed during the protected read releases the plan and throws.
+    /// A decoding error leaves the plan protected. Release it when finished.
     public func recoveryEffect(
         _ plan: HistoryRecoveryPlan, groupID: UUID, ordinal: Int, from reader: HistorySessionAdvanced
     ) async throws -> HistoryRecoveryEffect<Effect> {
         let member = try await reader.registeredMember(plan, groupID: groupID, ordinal: ordinal)
-        return try member.decode(for: self, using: (member.host as? HistorySessionActorHost<Self>)?.definition)
+        return try member.decode(for: self)
     }
 }

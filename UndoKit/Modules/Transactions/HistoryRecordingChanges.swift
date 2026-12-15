@@ -43,7 +43,7 @@ extension HistoryTransactionCoordinator {
             row.undoFloorSequence >= row.offStartSequence
         var baselineID: UUID?
         if enabled {
-            guard let baseline, history.valid(baseline), history.valid(resources),
+            guard let baseline, history.valid(baseline), HistoryScopeStorage.valid(resources),
                   history.hasCapacity(bytes: baseline.data.count) else {
                 throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
             }

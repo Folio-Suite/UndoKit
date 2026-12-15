@@ -25,7 +25,8 @@ and authoritative lookup by token. See
 
 A handler can call `prepareEffects(_:context:)` with the complete group before
 saving. The delivery context binds the handler, token, ordered member identities
-and active store limit. A context created by the caller carries no such authority.
+and active store limit. Only the current callback can prepare effects. Both a
+caller-created context and one retained from an earlier callback are refused.
 The two directions have independent byte limits, including the codec envelopes.
 Resource references have their own count and byte checks. A size or resource
 refusal before any host change permits rejection. A codec can also throw.

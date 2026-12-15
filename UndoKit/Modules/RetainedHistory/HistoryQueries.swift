@@ -12,7 +12,8 @@ extension RetainedHistory {
     ) throws -> HistoryCheckpointInfo {
         try activity.requireIdle()
         guard history.valid(state), (name?.utf8.count ?? 0) <= 4096,
-              history.valid(resources), history.hasCapacity(bytes: state.data.count) else {
+              HistoryScopeStorage.valid(resources),
+              history.hasCapacity(bytes: state.data.count) else {
             throw HistoryFailure(.capacity, stage: .admission, disposition: .usable)
         }
         guard try history.records.fetch(HistoryCheckpointRecord.self, predicate: NSPredicate(

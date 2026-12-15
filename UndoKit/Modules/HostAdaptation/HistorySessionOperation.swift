@@ -3,7 +3,7 @@
 
 import Foundation
 
-final class HistorySessionOperationDefinition<Handler: HistoryTypedOperationHandler>: Sendable {
+struct HistorySessionOperationDefinition<Handler: HistoryTypedOperationHandler>: Sendable {
     // This identity binds a handle to the original registration instance.
     // The stable family name separately identifies its persisted payloads.
     let identity = UUID()
@@ -77,14 +77,6 @@ final class HistorySessionOperationDefinition<Handler: HistoryTypedOperationHand
         try effectCodec.decode(effectEnvelope(payload).bytes)
     }
 
-    func context(for delivery: HistoryDelivery) -> HistoryOperationContext {
-        var context = HistoryOperationContext(token: delivery.token, restorationOrigin: delivery.restorationOrigin)
-        context.registration = self
-        context.effectByteLimit = delivery.effectByteLimit
-        context.memberIDs = delivery.members.map(\.id)
-        return context
-    }
-
     private func incompatible() -> HistoryFailure {
         HistoryFailure(.compatibility, stage: .delivery, disposition: .usable)
     }
@@ -128,15 +120,17 @@ extension HistoryOperationHandler {
         let value: HistoryTypedOutcome<Effect>
         // Decode the entire group before the first host effect is possible.
         // A decoding failure can therefore leave the scope usable.
+        let preparation = HistoryEffectPreparation(definition: definition, delivery: delivery)
         do {
-            let context = definition.context(for: delivery)
+            defer { withExtendedLifetime(preparation) {} }
+            let context = preparation.context(for: delivery)
             switch delivery.kind {
             case .command: value = await apply(try definition.commands(delivery.members), context: context)
             case .undo: value = await undo(try definition.effects(delivery.members), context: context)
             case .redo: value = await redo(try definition.effects(delivery.members), context: context)
             }
         } catch { return .failure(HistoryFailure(.compatibility, stage: .delivery, disposition: .usable)) }
-        return definition.outcome(value, token: delivery.token, members: delivery.members.map(\.id))
+        return definition.outcome(value, token: delivery.token, members: preparation.memberIDs)
     }
     func lookupSession(
         _ token: HistoryToken,
@@ -158,15 +152,17 @@ extension HistoryOperationHandler {
         definition: HistorySessionOperationDefinition<Self>
     ) async -> HistoryHostOutcome {
         let value: HistoryTypedOutcome<Effect>
+        let preparation = HistoryEffectPreparation(definition: definition, delivery: delivery)
         do {
-            let context = definition.context(for: delivery)
+            defer { withExtendedLifetime(preparation) {} }
+            let context = preparation.context(for: delivery)
             switch delivery.kind {
             case .command: value = await apply(try definition.commands(delivery.members), context: context)
             case .undo: value = await undo(try definition.effects(delivery.members), context: context)
             case .redo: value = await redo(try definition.effects(delivery.members), context: context)
             }
         } catch { return .failure(HistoryFailure(.compatibility, stage: .delivery, disposition: .usable)) }
-        return definition.outcome(value, token: delivery.token, members: delivery.members.map(\.id))
+        return definition.outcome(value, token: delivery.token, members: preparation.memberIDs)
     }
     func lookupSession(
         _ token: HistoryToken,

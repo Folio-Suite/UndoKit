@@ -14,6 +14,14 @@ struct HistoryEffectBudget {
 
     init(limit: Int) { self.limit = limit }
 
+    static func accepts(_ effects: [HistoryEffect], limit: Int) -> Bool {
+        var budget = HistoryEffectBudget(limit: limit)
+        do {
+            for effect in effects { try budget.include(effect) }
+            return true
+        } catch { return false }
+    }
+
     mutating func include(_ effect: HistoryEffect) throws {
         guard effect.undo.data.count <= limit - undoBytes,
               effect.redo.data.count <= limit - redoBytes,

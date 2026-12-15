@@ -32,20 +32,30 @@ private final class SampleEffect {
     var extraRedo = 0
     var failure: HistoryFailure?
     var loseReply = false
+    var splice = false
+    var previousContext: HistoryOperationContext?
     var deliveries = 0
 
     func apply(_ commands: [(UUID, Int)], context: HistoryOperationContext) async -> HistoryTypedOutcome<SampleEffect> {
         deliveries += 1
-        let effects = commands.map { id, value in
-            let undo = Data(repeating: 0, count: 100 + (value == 4 ? extraUndo : 0))
-            let redo = Data(repeating: UInt8(value), count: 100 + (value == 4 ? extraRedo : 0))
-            return HistoryTypedEffect(memberID: id, undo: SampleEffect(undo),
-                                      redo: SampleEffect(redo), resources: resources)
+        previousContext = context
+        func proposal() -> [HistoryTypedEffect<SampleEffect>] {
+            commands.map { id, value in
+                let undo = Data(repeating: 0, count: 100 + (value == 4 ? extraUndo : 0))
+                let redo = Data(repeating: UInt8(value), count: 100 + (value == 4 ? extraRedo : 0))
+                return HistoryTypedEffect(memberID: id, undo: SampleEffect(undo),
+                                          redo: SampleEffect(redo), resources: resources)
+            }
         }
         do {
+            let effects = proposal()
             let prepared = try prepareEffects(reorder ? effects.reversed() : effects, context: context)
             sizes = [prepared.undoBytes, prepared.redoBytes]
             saved[context.token] = prepared.outcome
+            if splice, case .accepted(let first) = prepared.outcome,
+               case .accepted(let second) = try prepareEffects(proposal(), context: context).outcome {
+                return .accepted([first[0], second[1]])
+            }
             return loseReply ? .unresolved : prepared.outcome
         } catch {
             failure = error as? HistoryFailure
@@ -54,7 +64,23 @@ private final class SampleEffect {
     }
 
     func undo(_ effects: [(UUID, SampleEffect)], context: HistoryOperationContext) async
-        -> HistoryTypedOutcome<SampleEffect> { .unresolved }
+        -> HistoryTypedOutcome<SampleEffect> {
+        deliveries += 1
+        guard let previousContext, let previous = saved[previousContext.token] else { return .unresolved }
+        func proposal() -> [HistoryTypedEffect<SampleEffect>] {
+            effects.map { id, value in
+                HistoryTypedEffect(memberID: id, undo: SampleEffect(value.bytes), redo: SampleEffect(value.bytes))
+            }
+        }
+        for invalid in [previousContext, HistoryOperationContext(token: context.token)] {
+            XCTAssertThrowsError(try prepareEffects(proposal(), context: invalid)) {
+                XCTAssertEqual(($0 as? HistoryFailure)?.cause, .identityConflict)
+            }
+        }
+        guard let prepared = try? prepareEffects(proposal(), context: context) else { return .rejected }
+        saved[context.token] = prepared.outcome
+        return previous
+    }
 
     func redo(_ effects: [(UUID, SampleEffect)], context: HistoryOperationContext) async
         -> HistoryTypedOutcome<SampleEffect> { .unresolved }
@@ -121,6 +147,48 @@ private final class SampleEffect {
             XCTAssertEqual(host.failure?.cause, host === tooLarge ? .capacity : .invalidInput)
             XCTAssertTrue(host.saved.isEmpty)
         }
+    }
+
+    func testInvalidRepliesSuspendUntilTheCorrectReceiptIsRead() async throws {
+        let directory = try testDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let host = PreparedHost()
+        let operation = try HistoryOperation(operation: "sample", commandCodec: HistoryCodec<Int>.json(),
+            effectCodec: SampleEffect.codec, handler: host, fingerprint: { try JSONEncoder().encode($0) })
+        let owners = HistorySessions()
+        let session = await owners.open(configuration: applicationConfig(directory), lease: SessionTestLease(),
+                                        operations: [operation.erased])
+        let commands = try session.commands(for: operation)
+        assertAccepted(await commands.submit(3))
+        // Undo reuses the original member ID. Only the new callback can authorize preparation.
+        guard case .unresolved = await session.undo() else {
+            XCTFail("Accepted a stale token")
+            return
+        }
+        XCTAssertEqual(session.status.phase, .suspended)
+        XCTAssertEqual(try session.advanced.historyPage(limit: 3).count, 1)
+        guard case .accepted? = await session.reconcile() else {
+            XCTFail("Lost the Undo receipt")
+            return
+        }
+        XCTAssertEqual(session.status.phase, .ready)
+        XCTAssertEqual(host.deliveries, 2)
+
+        host.splice = true
+        guard case .unresolved = await commands.submitGroup([3, 4]) else {
+            XCTFail("Mixed two proposals")
+            return
+        }
+        XCTAssertEqual(session.status.phase, .suspended)
+        XCTAssertEqual(try session.advanced.historyPage(limit: 3).count, 2)
+        guard case .accepted? = await session.reconcile() else {
+            XCTFail("Lost the group receipt")
+            return
+        }
+        XCTAssertEqual(session.status.phase, .ready)
+        XCTAssertEqual(try session.advanced.historyPage(limit: 3).count, 3)
+        XCTAssertEqual(host.deliveries, 3)
+        await session.close()
     }
 
     func testCommittedProposalSurvivesLostReplyAndCompatibleReregistration() async throws {

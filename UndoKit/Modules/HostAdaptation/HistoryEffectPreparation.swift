@@ -17,15 +17,36 @@ final class HistoryPreparedGroup: Sendable {
     }
 }
 
+// The callback owns this object. A retained context cannot reuse an old
+// registration and byte limit when Undo delivers the same member IDs again.
+final class HistoryEffectPreparation<Handler: HistoryTypedOperationHandler>: Sendable {
+    let definition: HistorySessionOperationDefinition<Handler>
+    let memberIDs: [UUID]
+    let limit: Int?
+
+    init(definition: HistorySessionOperationDefinition<Handler>, delivery: HistoryDelivery) {
+        self.definition = definition
+        memberIDs = delivery.members.map(\.id)
+        limit = delivery.effectByteLimit
+    }
+
+    func context(for delivery: HistoryDelivery) -> HistoryOperationContext {
+        var context = HistoryOperationContext(token: delivery.token, restorationOrigin: delivery.restorationOrigin)
+        context.preparation = self
+        return context
+    }
+}
+
 extension HistoryOperationContext {
     func prepare<Handler: HistoryTypedOperationHandler>(
         _ effects: [HistoryTypedEffect<Handler.Effect>], for handler: Handler
     ) throws -> HistoryPreparedEffects<Handler.Effect> {
-        guard let definition = registration as? HistorySessionOperationDefinition<Handler>,
-              definition.handler === handler, let effectByteLimit else {
+        guard let preparation = preparation as? HistoryEffectPreparation<Handler>,
+              preparation.definition.handler === handler, let effectByteLimit = preparation.limit else {
             throw HistoryFailure(.identityConflict, stage: .delivery, disposition: .usable)
         }
-        guard effects.map(\.memberID) == memberIDs else {
+        let definition = preparation.definition
+        guard effects.map(\.memberID) == preparation.memberIDs else {
             throw HistoryFailure(.invalidInput, stage: .delivery, disposition: .usable)
         }
         var budget = HistoryEffectBudget(limit: effectByteLimit)
@@ -85,7 +106,19 @@ struct HistoryRegisteredMember: Sendable {
     let material: HistoryRecoveryMaterial
     let host: any HistoryHost
 
-    func decode<Handler: HistoryTypedOperationHandler>(
+    func decode<Handler: HistoryOperationHandler>(
+        for handler: Handler
+    ) throws -> HistoryRecoveryEffect<Handler.Effect> {
+        try decode(for: handler, using: (host as? HistorySessionActorHost<Handler>)?.definition)
+    }
+
+    func decode<Handler: MainActorHistoryOperationHandler>(
+        for handler: Handler
+    ) throws -> HistoryRecoveryEffect<Handler.Effect> {
+        try decode(for: handler, using: (host as? HistorySessionMainActorHost<Handler>)?.definition)
+    }
+
+    private func decode<Handler: HistoryTypedOperationHandler>(
         for handler: Handler, using definition: HistorySessionOperationDefinition<Handler>?
     ) throws -> HistoryRecoveryEffect<Handler.Effect> {
         guard let definition, definition.handler === handler else {

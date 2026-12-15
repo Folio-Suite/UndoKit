@@ -44,9 +44,8 @@ extension HistoryTransactionCoordinator {
         // the entire group. Each direction becomes a separate future Command, so all Undo
         // bytes must fit together and all Redo bytes must fit together.
         let ids = try history.preparedIDs(transaction)
-        var budget = HistoryEffectBudget(limit: limits.maxPayloadBytes)
         guard effects.map(\.memberID) == ids,
-              effects.allSatisfy({ (try? budget.include($0)) != nil }) else {
+              HistoryEffectBudget.accepts(effects, limit: limits.maxPayloadBytes) else {
             suspend()
             return .failure(HistoryFailure(.hostProtocol, stage: .reconciliation, disposition: .suspended))
         }

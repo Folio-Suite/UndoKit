@@ -269,7 +269,11 @@ import Foundation
             throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
         }
         try owner.requireNativeIdle()
-        try engine(mutating: true).store.captureIdleCopy(to: destination, capture: capture)
+        try engine(mutating: true).store.captureIdleCopy(to: destination) { url in
+            try capture(url)
+            // A native Undo registration can block a sibling synchronously during the write.
+            try owner.requireNativeIdle()
+        }
     }
 
     /// Captures a closed history copy and matching host state at one boundary.

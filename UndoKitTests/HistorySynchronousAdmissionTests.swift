@@ -17,14 +17,38 @@ import XCTest
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path), file: file, line: line)
     }
 
-    func testEveryScopeMustBePresentWithLiveEditsAndDraftDecisionsSettled() async throws {
-        let first = try await NativeFieldTestFixture.open()
-        let (attachment, editor) = try await first.adapter()
+    private func sibling(of first: NativeFieldTestFixture) async throws -> HistorySession {
         let second = await first.sessions.open(configuration: HistorySessionConfiguration(
             historyURL: first.root.appendingPathComponent("History.sqlite"), scope: UUID(),
             workingIdentity: first.host.working, mode: .existing, scopeMode: .create),
             lease: SessionTestLease(), operations: [try sessionTestOperation(SessionTestHost()).erased])
         XCTAssertEqual(second.status.phase, .ready)
+        return second
+    }
+
+    func testUnknownUndoRegistrationDuringHostWriteBlocksPublicationAcrossScopes() async throws {
+        let first = try await NativeFieldTestFixture.open()
+        let second = try await sibling(of: first)
+        let attachment = try second.attach(owner: self)
+        let destination = first.root.appendingPathComponent("Invalidated.sqlite")
+        let advanced = first.session.advanced
+        XCTAssertThrowsError(try advanced.withSynchronousCoordinatedCopy(to: destination) { _ in
+            attachment.undoManager.registerUndo(withTarget: NSObject()) { _ in }
+        }) { XCTAssertEqual(($0 as? HistoryFailure)?.cause, .busy) }
+        XCTAssertTrue(attachment.status.isEditingBlocked)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+        try await attachment.reconcileNativeRegistrations()
+        try advanced.withSynchronousCoordinatedCopy(to: destination) { _ in }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+        attachment.disconnect()
+        await second.close()
+        await first.close()
+    }
+
+    func testEveryScopeMustBePresentWithLiveEditsAndDraftDecisionsSettled() async throws {
+        let first = try await NativeFieldTestFixture.open()
+        let (attachment, editor) = try await first.adapter()
+        let second = try await sibling(of: first)
         try editor.change("preserve this edit", composing: true)
         assertBusy(first.session, in: first.root)
         assertBusy(second, in: first.root)
@@ -211,6 +235,27 @@ extension HistorySynchronousAdmissionTests {
         } catch let failure as HistoryFailure { XCTAssertEqual(failure.cause, .cancelled) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         try advanced.withSynchronousCoordinatedCopy(to: url) { _ in }
+        await fixture.close()
+    }
+}
+
+extension HistorySynchronousAdmissionTests {
+    func testAsyncCopyStillAcceptsReleasedOwnerAtAReusedPath() async throws {
+        let fixture = try await NativeFieldTestFixture.open()
+        let destination = fixture.root.appendingPathComponent("Reusable.sqlite")
+        let advanced = fixture.session.advanced
+        try await advanced.withCoordinatedCopy(to: destination) { _ in }
+        let copy = try await HistoryStore.open(at: destination, workingIdentity: UUID(),
+            mode: .independentCopy(sourceWorkingIdentity: fixture.host.working))
+        try await copy.close()
+        let manager = FileManager.default
+        for suffix in ["", "-wal", "-shm", "-journal"] where manager.fileExists(atPath: destination.path + suffix) {
+            try manager.removeItem(atPath: destination.path + suffix)
+        }
+        XCTAssertTrue(manager.fileExists(atPath: destination.appendingPathExtension("owner").path))
+        try await advanced.withCoordinatedCopy(to: destination) { url in
+            XCTAssertTrue(manager.fileExists(atPath: url.path))
+        }
         await fixture.close()
     }
 }

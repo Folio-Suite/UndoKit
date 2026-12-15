@@ -80,15 +80,21 @@ exclusive host coordination. Choose a fresh package separate from the original.
 3. The callback writes matching domain state, receipts and resources for every
    scope. UndoKit refuses new history mutations and native edits across the store.
    Leave the history URL, its SQLite sidecars and owner path unused. UndoKit
-   checks the destination again and creates the closed history file **last**.
+   rechecks native readiness and the destination before creating the closed
+   history file **last**. An unexpected Undo registration during the callback
+   blocks completion until the host reconciles it and retries.
 4. Only a successful return permits publication. The host owns cancellation
    after admission, publication and cleanup. A callback error propagates before
    the history write. A later database or capacity error may leave staged host
    files. Discard the whole attempt and retry with fresh staging after addressing
    the failure. A file's presence alone never establishes success.
 
-The callback, receipt and readiness checks, capacity checks, database save and
-closed SQLite copy all perform synchronous work on the main actor. Prefer
+The host supplies matching receipts for every scope. UndoKit checks for
+pending operations during capture. It compares host receipts with history
+on opening when the host provides `acceptedTokens`.
+
+The callback, readiness and capacity checks, database save and closed
+SQLite copy all perform synchronous work on the main actor. Prefer
 `withCoordinatedCopy(to:capture:)` when the host needs to suspend or the work
 would be too expensive inside a document writer. It still copies the database
 synchronously, then awaits the host callback. When staging early, verify the
@@ -97,8 +103,8 @@ document revision again before publication.
 #### Example capture cost
 
 On an Apple M3 Pro with macOS 27.2.1, Xcode 27.2 and a Release build, 11 local
-writes after 100 accepted single-member edits took a median **9.79 ms**
-(range 9.21–23.00 ms). One temporary package held **1,326,003 logical bytes**.
+writes after 100 accepted single-member edits took a median **11.18 ms**
+(range 10.31–25.30 ms). One temporary package held **1,326,003 logical bytes**.
 That included a 253,952-byte closed database, 23,475 bytes of JSON document
 and receipt data and a 1,048,576-byte asset. Each sample timed the synchronous
 call including host file copies. Directory setup, settlement, verification,

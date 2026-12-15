@@ -11,7 +11,9 @@ The [macOS](macos.tsv) and [iOS Simulator](ios-simulator.tsv) inventories add
 one method per platform for #161. Use
 `HistorySessionAdvanced.withSynchronousCoordinatedCopy(to:capture:)` for an
 [already settled package write](../../store-lifecycle-contract.md#synchronous-package-writers).
-The existing asynchronous method and stored history format are unchanged.
+The synchronous method requires an unused history path, including the
+owner file and SQLite sidecars. The existing asynchronous method retains
+its destination rules. The stored history format is unchanged.
 
 The typed effect work in #160 added 12 declarations and two conditional
 relationships per platform.

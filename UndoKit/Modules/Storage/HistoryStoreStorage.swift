@@ -172,12 +172,19 @@ extension HistoryStore {
             try Self.withFileErrors { try StoreFiles.requireUnusedCopyDestination(at: destination) }
             // Write history last so a failed host write leaves no completed copy.
             try capture(destination)
+            // A host operation can occupy an artifact even under exclusive coordination.
+            try Self.withFileErrors { try StoreFiles.requireUnusedCopyDestination(at: destination) }
             try writeClosedCopy(to: destination)
         }
     }
 
     func copyIdle(to destination: URL, allowingUnresolved: Bool = false) throws {
         try requireIdleForCopy(allowingUnresolved: allowingUnresolved)
+        guard Self.storeArtifactURLs(at: destination).allSatisfy({
+            !FileManager.default.fileExists(atPath: $0.path)
+        }) else {
+            throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
+        }
         try writeClosedCopy(to: destination)
     }
 
@@ -199,8 +206,6 @@ extension HistoryStore {
     }
 
     private func writeClosedCopy(to destination: URL) throws {
-        // Recheck after any host callback. It may have occupied the destination itself.
-        try Self.withFileErrors { try StoreFiles.requireUnusedCopyDestination(at: destination) }
         // The store budget must accommodate both the live family and an estimated full copy.
         let footprint = physicalFootprint()
         guard footprint.totalBytes <= limits.maxStoreBytes / 2 else {

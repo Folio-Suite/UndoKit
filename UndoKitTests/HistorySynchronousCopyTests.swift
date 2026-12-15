@@ -95,35 +95,53 @@ import XCTest
 }
 
 @MainActor final class HistorySynchronousCopyTests: XCTestCase {
-    func testDocumentWriterCapturesMatchingReceiptAndIndependentUndoRedo() async throws {
+    private struct Source {
+        let owners: HistorySessions
+        let config: HistorySessionConfiguration
+        let writer: PackageWriter
+        let session: HistorySession
+        let commands: HistoryCommands<Int>
+    }
+
+    private func openSource() async throws -> Source {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let staging = root.appendingPathComponent("Staging")
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         let owners = HistorySessions()
-        let original = PackageWriter(root)
+        addTeardownBlock {
+            await owners.closeAll()
+            try FileManager.default.removeItem(at: root)
+        }
+        let writer = PackageWriter(root)
         let config = HistorySessionConfiguration(historyURL: root.appendingPathComponent("History.sqlite"),
             scope: UUID(), workingIdentity: UUID(), mode: .create)
-        let (source, commands) = try await original.connect(owners, config)
-        guard case .accepted(let receipt) = await commands.submit(42) else {
+        let (session, commands) = try await writer.connect(owners, config)
+        return Source(owners: owners, config: config, writer: writer, session: session, commands: commands)
+    }
+
+    func testDocumentWriterCapturesMatchingReceiptAndIndependentUndoRedo() async throws {
+        let source = try await openSource()
+        let staging = source.writer.folder.appendingPathComponent("Staging")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        guard case .accepted(let receipt) = await source.commands.submit(42) else {
             XCTFail("Edit failed")
             return
         }
-        let settled = await source.settleEditing()
+        let settled = await source.session.settleEditing()
         XCTAssertEqual(settled, .noChange)
         let history = staging.appendingPathComponent("History.sqlite")
-        try original.write(source, to: history)
-        guard case .accepted = await commands.submit(99) else {
+        try source.writer.write(source.session, to: history)
+        guard case .accepted = await source.commands.submit(99) else {
             XCTFail("Original remained fenced")
             return
         }
         let copy = PackageWriter(staging)
-        let independent = HistorySessionConfiguration(historyURL: history, scope: config.scope, workingIdentity: UUID(),
-            mode: .independentCopy(sourceWorkingIdentity: config.workingIdentity))
-        let (reopened, _) = try await copy.connect(owners, independent)
+        let independent = HistorySessionConfiguration(historyURL: history, scope: source.config.scope,
+            workingIdentity: UUID(),
+            mode: .independentCopy(sourceWorkingIdentity: source.config.workingIdentity))
+        let (reopened, _) = try await copy.connect(source.owners, independent)
         XCTAssertEqual(copy.edits.map(\.token), [receipt.token])
         XCTAssertEqual(copy.value, 42)
-        XCTAssertEqual(try Data(contentsOf: copy.assetURL), try Data(contentsOf: original.assetURL))
+        XCTAssertEqual(try Data(contentsOf: copy.assetURL), try Data(contentsOf: source.writer.assetURL))
         XCTAssertEqual(try reopened.advanced.readIdentity().latestGroupID, receipt.groupID)
         guard case .accepted = await reopened.undo() else {
             XCTFail("Independent Undo failed")
@@ -135,23 +153,18 @@ import XCTest
             return
         }
         XCTAssertEqual(copy.value, 42)
-        XCTAssertEqual(original.value, 99)
-        await owners.closeAll()
+        XCTAssertEqual(source.writer.value, 99)
     }
 }
 
 extension HistorySynchronousCopyTests {
     func testFailedWriterCannotPublishOrMutateAndCanRetry() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let staging = root.appendingPathComponent("Partial")
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let owners = HistorySessions()
-        let writer = PackageWriter(root)
-        let config = HistorySessionConfiguration(historyURL: root.appendingPathComponent("History.sqlite"),
-            scope: UUID(), workingIdentity: UUID(), mode: .create)
-        let (session, commands) = try await writer.connect(owners, config)
-        guard case .accepted = await commands.submit(7) else {
+        let sourceDocument = try await openSource()
+        let session = sourceDocument.session
+        let writer = sourceDocument.writer
+        let staging = writer.folder.appendingPathComponent("Partial")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        guard case .accepted = await sourceDocument.commands.submit(7) else {
             XCTFail("Initial edit failed")
             return
         }
@@ -162,7 +175,7 @@ extension HistorySynchronousCopyTests {
         let partial = staging.appendingPathComponent("Unfinished")
         let occupied = Data("other owner's data".utf8)
         try occupied.write(to: destination)
-        for taken in [config.historyURL, destination] {
+        for taken in [sourceDocument.config.historyURL, destination] {
             XCTAssertThrowsError(try advanced.withSynchronousCoordinatedCopy(to: taken) { _ in
                 XCTFail("Called the writer for an occupied path")
             }) { XCTAssertEqual(($0 as? HistoryFailure)?.cause, .identityConflict) }
@@ -192,7 +205,6 @@ extension HistorySynchronousCopyTests {
             return
         }
         XCTAssertEqual(writer.value, 0)
-        await owners.closeAll()
     }
 }
 
@@ -201,17 +213,12 @@ extension HistorySynchronousCopyTests {
     func testRepeatedPackageWritesIncludeHistoryReceiptsAndAsset() async throws {
         let scaled = ProcessInfo.processInfo.environment["UNDOKIT_SCALE_SMOKE"] == "1"
         let count = scaled ? 100 : 3
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let source = try await openSource()
+        let writer = source.writer
+        let session = source.session
         let manager = FileManager.default
-        try manager.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? manager.removeItem(at: root) }
-        let owners = HistorySessions()
-        let writer = PackageWriter(root)
-        let config = HistorySessionConfiguration(historyURL: root.appendingPathComponent("History.sqlite"),
-            scope: UUID(), workingIdentity: UUID(), mode: .create)
-        let (session, commands) = try await writer.connect(owners, config)
         for value in 1...count {
-            guard case .accepted = await commands.submit(value) else {
+            guard case .accepted = await source.commands.submit(value) else {
                 XCTFail("Source edit failed")
                 return
             }
@@ -220,7 +227,7 @@ extension HistorySynchronousCopyTests {
         XCTAssertEqual(settled, .noChange)
         let document = try Data(contentsOf: writer.dataURL)
         for sample in 1...(scaled ? 11 : 2) {
-            let folder = root.appendingPathComponent("Sample-\(sample)")
+            let folder = writer.folder.appendingPathComponent("Sample-\(sample)")
             try manager.createDirectory(at: folder, withIntermediateDirectories: false)
             let history = folder.appendingPathComponent("History.sqlite")
             let start = ContinuousClock.now
@@ -240,6 +247,5 @@ extension HistorySynchronousCopyTests {
             }
             try manager.removeItem(at: folder)
         }
-        await owners.closeAll()
     }
 }

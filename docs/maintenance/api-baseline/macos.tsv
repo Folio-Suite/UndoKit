@@ -46,6 +46,7 @@ HistoryBranchPage	conformsTo	Swift.Equatable
 HistoryBranchPage	conformsTo	Swift.Sendable
 HistoryBranchPage	conformsTo	Swift.SendableMetatype
 HistoryBranchPage	swift.struct	public	struct HistoryBranchPage
+HistoryBranchPage.ancestryStart	swift.property	public	let ancestryStart: HistoryBranchLink?
 HistoryBranchPage.checkpoints	swift.property	public	let checkpoints: [HistoryBranchCheckpoint]
 HistoryBranchPage.gaps	swift.property	public	let gaps: [ClosedRange<Int64>]
 HistoryBranchPage.nextCursor	swift.property	public	let nextCursor: HistoryBranchCursor?

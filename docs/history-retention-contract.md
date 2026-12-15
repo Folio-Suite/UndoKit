@@ -47,7 +47,11 @@ Queries reuse the existing store format. New Commands keep their proven parent
 even after consolidation disables the ordinary fast traversal links. Some
 older stores lack those links. An unavailable link ends that path. A tip
 describes the known retained edges only. Never fill in a missing relationship
-by sorting sequence numbers.
+by sorting sequence numbers. For repeated forks without a parent key, the
+reader can prove a return to a known baseline by counting recorded Commands,
+Redos and Undos over a gap-free interval. A nonzero depth cannot identify a
+missing parent. Check `ancestryStart` even on an empty page to distinguish
+the requested start from the live position.
 
 A cursor belongs to one open reader, query, generation, committed version and
 observed position. Discard partial results on `.identityConflict`. Reads acquire

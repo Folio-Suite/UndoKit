@@ -35,7 +35,9 @@ func continuations(of groupID: UUID, reader: any HistoryReading) throws -> Histo
 
 Start with `.ancestry(from: nil)` for the current path or supply a group ID to
 inspect a different path. An Undo or Redo ID resolves to the position after that
-transition. Use `.tips` to discover retained leaves, `.checkpoints` to place saved
+transition. Check `ancestryStart` even on an empty page. It distinguishes a root,
+a recording boundary and an unavailable start from the live position.
+Use `.tips` to discover retained leaves, `.checkpoints` to place saved
 states and `.gaps` to display missing transitions. Only a proven `.root` marks
 the beginning. Stop at a recording boundary or an unavailable relationship.
 

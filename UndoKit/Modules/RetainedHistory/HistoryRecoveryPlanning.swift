@@ -214,7 +214,7 @@ extension RetainedHistory {
     }
 
     private func rejectGap(lowerExclusive lower: Int64, upperInclusive upper: Int64) throws {
-        if try history.hasGap(lowerExclusive: lower, upperInclusive: upper) {
+        if try history.records.hasGap(lowerExclusive: lower, upperInclusive: upper) {
             throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
         }
     }

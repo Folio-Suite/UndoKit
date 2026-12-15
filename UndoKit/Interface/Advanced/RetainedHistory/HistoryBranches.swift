@@ -84,6 +84,8 @@ public struct HistoryBranchCursor: Equatable, Sendable {
 public struct HistoryBranchPage: Equatable, Sendable {
     /// Compare positions before combining results from different queries.
     public let position: HistoryBranchPosition
+    /// The resolved start of an ancestry query, even if there are no nodes. Nil for other queries.
+    public let ancestryStart: HistoryBranchLink?
     /// Logical groups matching the query in traversal order.
     public let nodes: [HistoryBranchNode]
     /// Only populated for a checkpoint query.

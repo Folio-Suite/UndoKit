@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT
 
 The [macOS](macos.tsv) and [iOS Simulator](ios-simulator.tsv) inventories on
 `main` include the proposed [branch queries](../../history-retention-contract.md#reading-branches)
-for #159. They add 38 declarations and 27 relationships per platform to the
+for #159. They add 39 declarations and 27 relationships per platform to the
 1.0 baseline. The Debug-only additions are unchanged. A browser can continue
 using `historyPage(limit:)` for chronology or request
 `try reader.branchPage(.ancestry(from: nil), limit: 20)` for the active path.

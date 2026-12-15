@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 the Folio Project
 // SPDX-License-Identifier: MIT
 
-import CoreData
 import Foundation
 
 extension RetainedHistory {
@@ -19,14 +18,16 @@ extension RetainedHistory {
         if let cursor, cursor.reader != branchReaderID || cursor.query != query || cursor.position != position {
             throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
         }
+        var ancestryStart: HistoryBranchLink?
         var nodes: [HistoryBranchNode] = []
         var checkpoints: [HistoryBranchCheckpoint] = []
         var gaps: [ClosedRange<Int64>] = []
         let continuation: Int64?
         switch query {
         case .ancestry(let start):
-            (nodes, continuation) = try tree.ancestry(
-                start: start, current: position.current, cursor: cursor, limit: limit)
+            let link = try start.map { try tree.location(after: tree.group($0)) } ?? position.current
+            ancestryStart = link
+            (nodes, continuation) = try tree.ancestry(from: link, cursor: cursor, limit: limit)
         case .children(let parent):
             (nodes, continuation) = try tree.children(of: parent, after: cursor?.sequence, limit: limit)
         case .tips:
@@ -39,8 +40,8 @@ extension RetainedHistory {
         let next = continuation.map {
             HistoryBranchCursor(reader: branchReaderID, position: position, query: query, sequence: $0)
         }
-        return HistoryBranchPage(position: position, nodes: nodes, checkpoints: checkpoints,
-                                 gaps: gaps, nextCursor: next)
+        return HistoryBranchPage(position: position, ancestryStart: ancestryStart, nodes: nodes,
+                                 checkpoints: checkpoints, gaps: gaps, nextCursor: next)
     }
 }
 
@@ -53,13 +54,7 @@ extension RetainedHistory {
     init(history: HistoryScopeStorage) throws {
         self.history = history
         scopeRow = try history.scopeRecord()
-        let request = HistoryGapRecord.fetchRequest()
-        let key = #keyPath(HistoryGapRecord.upperInclusiveSequence)
-        request.predicate = NSPredicate(format: "%K == %@", #keyPath(HistoryGapRecord.scopeKey),
-                                        history.scope.uuidString)
-        request.sortDescriptors = [NSSortDescriptor(key: key, ascending: false)]
-        request.fetchLimit = 1
-        latestGap = try history.context.fetch(request).first?.upperInclusiveSequence ?? 0
+        latestGap = try history.records.gaps(after: 0, ascending: false, limit: 1).first?.upperInclusiveSequence ?? 0
     }
 
     func current(_ identity: HistoryReadIdentity) throws -> HistoryBranchLink {
@@ -69,13 +64,12 @@ extension RetainedHistory {
         return try location(after: group(id))
     }
 
-    func ancestry(start: UUID?, current: HistoryBranchLink, cursor: HistoryBranchCursor?,
+    func ancestry(from link: HistoryBranchLink, cursor: HistoryBranchCursor?,
                   limit: Int) throws -> ([HistoryBranchNode], Int64?) {
         var row: HistoryOperationRecord?
         if let cursor {
-            row = try history.acceptedGroup(at: cursor.sequence)
+            row = try history.records.acceptedGroup(at: cursor.sequence)
         } else {
-            let link = try start.map { try location(after: group($0)) } ?? current
             row = try command(at: link)
         }
         var nodes: [HistoryBranchNode] = []
@@ -88,51 +82,20 @@ extension RetainedHistory {
     }
 
     func children(of id: UUID?, after sequence: Int64?, limit: Int) throws -> ([HistoryBranchNode], Int64?) {
-        let key = #keyPath(HistoryOperationRecord.previousUndoKey)
-        let filter: NSPredicate
-        if let id {
-            guard try group(id).kind == "command" else {
-                throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
-            }
-            filter = NSPredicate(format: "%K == %@", key, id.uuidString)
-        } else {
-            filter = NSPredicate(format: "%K == nil", key)
+        if let id, try group(id).kind != HistoryEntryKind.command.rawValue {
+            throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable)
         }
-        let (rows, next) = try commands(after: sequence, matching: filter, limit: limit)
-        return (try rows.map(node), next)
+        let rows = try history.records.children(parent: id, after: sequence ?? 0, limit: limit + 1)
+        let page = rows.prefix(limit)
+        return (try page.map(node), rows.count > limit ? page.last?.sequence : nil)
     }
 
     func tips(after sequence: Int64?, limit: Int) throws -> ([HistoryBranchNode], Int64?) {
-        let (rows, next) = try commands(after: sequence, matching: nil, limit: limit, ascending: false)
-        guard !rows.isEmpty else { return ([], nil) }
-        // One distinct key per candidate, even if a fork has thousands of children.
-        let key = #keyPath(HistoryOperationRecord.previousUndoKey)
-        let request = NSFetchRequest<NSDictionary>(entityName: "HistoryOperationRecord")
-        request.resultType = .dictionaryResultType
-        request.propertiesToFetch = [key]
-        request.returnsDistinctResults = true
-        request.predicate = HistoryOperationRecord.retainedGroups(in: history.scope, matching:
-            NSPredicate(format: "%K == %@ AND %K IN %@", #keyPath(HistoryOperationRecord.kind),
-                        "command", key, rows.compactMap { $0.commandID })).predicate
-        request.fetchLimit = rows.count
-        let parents = Set(try history.context.fetch(request).compactMap { $0[key] as? String })
-        return (try rows.filter { !parents.contains($0.commandID ?? "") }.map(node), next)
-    }
-
-    private func commands(after sequence: Int64?, matching filter: NSPredicate?,
-                          limit: Int, ascending: Bool = true) throws -> ([HistoryOperationRecord], Int64?) {
-        let key = #keyPath(HistoryOperationRecord.sequence)
-        let match = NSPredicate(format: ascending ? "%K == %@ AND %K > %@" : "%K == %@ AND %K < %@",
-                                #keyPath(HistoryOperationRecord.kind), "command", key,
-                                NSNumber(value: sequence ?? (ascending ? 0 : Int64.max)))
-        let predicate = filter.map { NSCompoundPredicate(andPredicateWithSubpredicates: [match, $0]) } ?? match
-        let request = HistoryOperationRecord.retainedGroups(in: history.scope, matching: predicate)
-        request.sortDescriptors = [NSSortDescriptor(key: key, ascending: ascending)]
-        request.fetchLimit = limit + 1
-        var rows = try history.context.fetch(request)
-        guard rows.count > limit else { return (rows, nil) }
-        rows.removeLast()
-        return (rows, rows.last?.sequence)
+        let rows = try history.records.newestCommands(before: sequence ?? Int64.max, limit: limit + 1)
+        let page = rows.prefix(limit)
+        let parents = try history.records.parentKeys(in: page.compactMap { $0.commandID })
+        let leaves = try page.filter { !parents.contains($0.commandID ?? "") }.map(node)
+        return (leaves, rows.count > limit ? page.last?.sequence : nil)
     }
 
     private func node(_ row: HistoryOperationRecord) throws -> HistoryBranchNode {
@@ -145,7 +108,7 @@ extension RetainedHistory {
         return try HistoryBranchNode(entry: HistoryEntry(row), parent: parent(of: row), recovery: recovery)
     }
 
-    private func group(_ id: UUID) throws -> HistoryOperationRecord {
+    func group(_ id: UUID) throws -> HistoryOperationRecord {
         guard let row = try history.records.groupRecord(key: id.uuidString) else {
             throw HistoryFailure(.missingHistory, stage: .admission, disposition: .usable)
         }
@@ -157,14 +120,11 @@ extension RetainedHistory {
         return try group(id)
     }
 
-    private func location(after row: HistoryOperationRecord) throws -> HistoryBranchLink {
-        if row.kind == "command" { return .group(try row.uuid(row.commandID)) }
-        guard let key = row.targetGroupID, let original = try history.records.groupRecord(key: key),
-              original.kind == "command", original.sequence < row.sequence else { return .unavailable }
-        switch row.kind {
-        case "undo": return try parent(of: original)
-        case "redo": return .group(try original.uuid(key))
-        default: return .unavailable
+    func location(after row: HistoryOperationRecord) throws -> HistoryBranchLink {
+        switch try history.branchStep(after: row) {
+        case .group(let original): return .group(try original.uuid(original.commandID))
+        case .parent(let original): return try parent(of: original)
+        case .none: return .unavailable
         }
     }
 
@@ -173,38 +133,52 @@ extension RetainedHistory {
     private func recordingBreak(after previous: Int64, before sequence: Int64) throws -> Bool {
         guard sequence > previous, previous >= 0 else { throw invalidMetadata }
         guard latestGap > previous else { return false }
-        return try history.hasGap(lowerExclusive: previous, upperInclusive: sequence - 1)
+        return try history.records.hasGap(lowerExclusive: previous, upperInclusive: sequence - 1)
     }
 
     private func parent(of row: HistoryOperationRecord) throws -> HistoryBranchLink {
         if let key = row.previousUndoKey {
-            guard let parent = try history.records.groupRecord(key: key), parent.kind == "command",
-                  parent.sequence < row.sequence else { return .unavailable }
+            guard let parent = try history.records.groupRecord(key: key),
+                  parent.kind == HistoryEntryKind.command.rawValue, parent.sequence < row.sequence else {
+                return .unavailable
+            }
             return .group(try parent.uuid(key))
         }
         if try recordingBreak(after: row.previousAcceptedSequence, before: row.sequence) {
             return .recordingBoundary
         }
         if row.previousAcceptedSequence == 0 { return .root }
-        // An edit after Undo of the very first group also forks from the root.
-        guard let previous = try history.acceptedGroup(at: row.previousAcceptedSequence), previous.kind == "undo",
-              let target = previous.targetGroupID, let first = try history.records.groupRecord(key: target),
-              first.previousAcceptedSequence == 0 else { return .unavailable }
-        return .root
+        guard let previous = try history.records.acceptedGroup(at: row.previousAcceptedSequence),
+              case .parent(let sibling) = try history.branchStep(after: previous),
+              sibling.previousUndoKey == nil else { return .unavailable }
+        if try recordingBreak(after: sibling.previousAcceptedSequence, before: sibling.sequence) {
+            return .recordingBoundary
+        }
+        if sibling.previousAcceptedSequence == 0 { return .root }
+        return try startBeforeSibling(sibling)
+    }
+
+    // A long series of first edits and their Undos has no parent keys. Prove zero
+    // depth with two store counts instead of replaying the series. Only a complete
+    // interval from a known baseline permits this proof. It cannot identify a group.
+    private func startBeforeSibling(_ sibling: HistoryOperationRecord) throws -> HistoryBranchLink {
+        let baseline = scopeRow.currentBaselineSequence < sibling.sequence ? scopeRow.currentBaselineSequence : 0
+        let records = history.records
+        guard try !records.hasGap(lowerExclusive: baseline, upperInclusive: sibling.sequence) else {
+            return .unavailable
+        }
+        let forward = try records.acceptedCount(after: baseline, before: sibling.sequence,
+            kinds: [HistoryEntryKind.command.rawValue, HistoryEntryKind.redo.rawValue])
+        let reverse = try records.acceptedCount(after: baseline, before: sibling.sequence,
+            kinds: [HistoryEntryKind.undo.rawValue])
+        guard forward == reverse else { return .unavailable }
+        return try records.hasGap(lowerExclusive: 0, upperInclusive: baseline) ? .recordingBoundary : .root
     }
 }
 
 private extension HistoryBranchReader {
     func checkpoints(after sequence: Int64?, limit: Int) throws -> ([HistoryBranchCheckpoint], Int64?) {
-        // Project just the metadata. Fetching managed objects here would include full host state.
-        let request = NSFetchRequest<NSDictionary>(entityName: "HistoryCheckpointRecord")
-        request.resultType = .dictionaryResultType
-        request.propertiesToFetch = ["key", "sequence", "name", "recordedAt", "latestAcceptedSequence"]
-        request.predicate = NSPredicate(format: "scopeKey == %@ AND sequence > %@",
-                                        history.scope.uuidString, NSNumber(value: sequence ?? 0))
-        request.sortDescriptors = [NSSortDescriptor(key: "sequence", ascending: true)]
-        request.fetchLimit = limit + 1
-        let rows = try history.context.fetch(request)
+        let rows = try history.records.checkpointMetadata(after: sequence ?? 0, limit: limit + 1)
         let checkpoints = try rows.prefix(limit).map { row in
             guard let raw = row["key"] as? String, let id = UUID(uuidString: raw),
                   let sequence = row["sequence"] as? Int64,
@@ -217,7 +191,7 @@ private extension HistoryBranchReader {
                 position = .recordingBoundary
             } else if previous == 0 {
                 position = .root
-            } else if let group = try history.acceptedGroup(at: previous) {
+            } else if let group = try history.records.acceptedGroup(at: previous) {
                 position = try location(after: group)
             } else {
                 position = .unavailable
@@ -228,13 +202,7 @@ private extension HistoryBranchReader {
     }
 
     func gaps(after sequence: Int64?, limit: Int) throws -> ([ClosedRange<Int64>], Int64?) {
-        let request = HistoryGapRecord.fetchRequest()
-        let key = #keyPath(HistoryGapRecord.upperInclusiveSequence)
-        request.predicate = NSPredicate(format: "%K == %@ AND %K > %@", #keyPath(HistoryGapRecord.scopeKey),
-                                        history.scope.uuidString, key, NSNumber(value: sequence ?? 0))
-        request.sortDescriptors = [NSSortDescriptor(key: key, ascending: true)]
-        request.fetchLimit = limit + 1
-        let rows = try history.context.fetch(request)
+        let rows = try history.records.gaps(after: sequence ?? 0, ascending: true, limit: limit + 1)
         let ranges = try rows.prefix(limit).map { row in
             guard row.lowerExclusiveSequence >= 0, row.lowerExclusiveSequence < row.upperInclusiveSequence
             else { throw invalidMetadata }

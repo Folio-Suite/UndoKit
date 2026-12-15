@@ -131,7 +131,11 @@ import XCTest
         } while cursor != nil
         return result
     }
+}
 
+// MARK: - Retention and recording boundaries
+
+extension HistoryBranchTests {
     func testCheckpointTracksTheLogicalStateAndSkipsAreNotGaps() async throws {
         let directory = try testDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -189,6 +193,12 @@ import XCTest
         let gaps = try engine.branchPage(.gaps, limit: 1)
         XCTAssertEqual(gaps.gaps, [2...2])
         XCTAssertEqual(try engine.branchPage(.gaps, after: XCTUnwrap(gaps.nextCursor), limit: 1).gaps, [3...3])
+        let undoD = try accepted(await engine.undo())
+        try accepted(await engine.redo())
+        let missing = try engine.branchPage(.ancestry(from: undoD), limit: 1)
+        XCTAssertTrue(missing.nodes.isEmpty)
+        XCTAssertEqual(missing.ancestryStart, .unavailable)
+        XCTAssertEqual(missing.position.current, .group(editD))
         let editE = try await submit(5, to: engine)
         let path = try engine.branchPage(.ancestry(from: nil), limit: 4)
         XCTAssertEqual(path.nodes.map(\.entry.groupID), [editE, editD])
@@ -234,6 +244,37 @@ import XCTest
         XCTAssertTrue(cleared.nodes.isEmpty)
         XCTAssertTrue(try engine.branchPage(.gaps, limit: 1).gaps.isEmpty)
         try await engine.close()
+    }
+
+    func testRepeatedForksPreserveTheOriginalRootOrRecordingBoundary() async throws {
+        for boundary in [HistoryBranchLink.root, .recordingBoundary] {
+            let directory = try testDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let engine = try await HistoryEngine.open(at: directory.appendingPathComponent("History.sqlite"),
+                scope: UUID(), workingIdentity: UUID(), mode: .create,
+                host: CounterHost(url: directory.appendingPathComponent("host.json")))
+            if boundary == .recordingBoundary {
+                try engine.setRecording(.off)
+                _ = try await submit(9, to: engine)
+                _ = try engine.setRecording(.on, baseline: payload(9))
+            }
+            var undos: [UUID] = []
+            for value in 1...35 {
+                _ = try await submit(value, to: engine)
+                undos.append(try accepted(await engine.undo()))
+                XCTAssertEqual(try engine.branchPage(.tips, limit: 1).position.current, boundary)
+            }
+            _ = try await submit(36, to: engine)
+            for undo in [try XCTUnwrap(undos.first), try XCTUnwrap(undos.last)] {
+                let page = try engine.branchPage(.ancestry(from: undo), limit: 1)
+                XCTAssertTrue(page.nodes.isEmpty)
+                XCTAssertEqual(page.ancestryStart, boundary)
+                XCTAssertNotEqual(page.position.current, boundary)
+            }
+            let roots = try engine.branchPage(.children(parent: nil), limit: 36)
+            XCTAssertEqual(roots.nodes.map(\.parent), Array(repeating: boundary, count: 36))
+            try await engine.close()
+        }
     }
 
     func testSmallPagesCanStartAtTheTipOfALargeHistory() async throws {

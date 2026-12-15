@@ -56,8 +56,12 @@ import Foundation
     /// Returns committed structural history in bounded pages without decoding host payloads.
     func historyPage(after sequence: Int64?, limit: Int) throws -> [HistoryEntry]
 
-    /// Reads at most the configured page size. A stale or unrelated cursor fails with
-    /// ``HistoryFailureCause/identityConflict``. Start over with a nil cursor.
+    /// Reads a structural page without changing the document or protecting the returned groups.
+    /// Start with a nil cursor and keep the same query until the returned cursor is nil.
+    /// - Throws: `.capacity` outside `1...maxReadPage`, `.missingHistory` for an absent group,
+    ///   or `.invalidInput` for a child query on an Undo or Redo. A stale or unrelated cursor
+    ///   fails with ``HistoryFailureCause/identityConflict``. Discard the pages and restart.
+    ///   Readers without structural support throw `.compatibility`.
     func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?,
                     limit: Int) throws -> HistoryBranchPage
 

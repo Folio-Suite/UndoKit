@@ -131,28 +131,6 @@ import Foundation
         return group
     }
 
-    func acceptedGroup(at sequence: Int64) throws -> HistoryOperationRecord? {
-        let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
-            NSPredicate(format: "%K == %@", #keyPath(HistoryOperationRecord.sequence), NSNumber(value: sequence)))
-        request.fetchLimit = 1
-        return try context.fetch(request).first
-    }
-
-    // A pruned or invalidated Undo window disables the fast traversal heads. New Commands
-    // can still record the proven logical predecessor without restoring ordinary eligibility.
-    func branchPredecessor(in row: HistoryScopeRecord) throws -> String? {
-        guard row.latestAcceptedSequence > 0, row.latestAcceptedSequence >= row.undoFloorSequence,
-              let previous = try acceptedGroup(at: row.latestAcceptedSequence) else { return nil }
-        switch previous.kind {
-        case "command": return previous.commandID
-        case "redo": return previous.targetGroupID
-        case "undo":
-            guard let key = previous.targetGroupID else { return nil }
-            return try records.groupRecord(key: key)?.previousUndoKey
-        default: return nil
-        }
-    }
-
     func positionGroups() throws -> (groups: [HistoryOperationRecord], invalidated: Bool) {
         let row = try scopeRecord()
         if tracksHeads(row) {
@@ -227,15 +205,29 @@ import Foundation
 }
 
 extension HistoryScopeStorage {
-    func hasGap(lowerExclusive lower: Int64, upperInclusive upper: Int64) throws -> Bool {
-        guard upper > lower else { return false }
-        let request = HistoryGapRecord.fetchRequest()
-        request.predicate = NSPredicate(
-            format: "\(#keyPath(HistoryGapRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryGapRecord.lowerExclusiveSequence)) < %@ AND " +
-                "\(#keyPath(HistoryGapRecord.upperInclusiveSequence)) > %@",
-            scope.uuidString, NSNumber(value: upper), NSNumber(value: lower))
-        request.fetchLimit = 1
-        return try !context.fetch(request).isEmpty
+    enum BranchStep {
+        case group(HistoryOperationRecord)
+        case parent(HistoryOperationRecord)
+    }
+
+    /// Both finalization and browsing resolve an inverse against its original Command.
+    func branchStep(after row: HistoryOperationRecord) throws -> BranchStep? {
+        guard let kind = HistoryEntryKind(rawValue: row.kind ?? "") else { return nil }
+        if kind == .command { return .group(row) }
+        guard let key = row.targetGroupID, let original = try records.groupRecord(key: key),
+              original.kind == HistoryEntryKind.command.rawValue, original.sequence < row.sequence else { return nil }
+        return kind == .undo ? .parent(original) : .group(original)
+    }
+
+    // A pruned or invalidated Undo window disables the fast traversal heads. New Commands
+    // can still record the proven logical predecessor without restoring ordinary eligibility.
+    func branchPredecessor(in row: HistoryScopeRecord) throws -> String? {
+        guard row.latestAcceptedSequence > 0, row.latestAcceptedSequence >= row.undoFloorSequence,
+              let previous = try records.acceptedGroup(at: row.latestAcceptedSequence) else { return nil }
+        switch try branchStep(after: previous) {
+        case .group(let command): return command.commandID
+        case .parent(let command): return command.previousUndoKey
+        case .none: return nil
+        }
     }
 }

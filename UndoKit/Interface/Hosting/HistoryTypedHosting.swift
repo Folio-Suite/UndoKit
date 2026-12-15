@@ -24,6 +24,7 @@ public struct HistoryTypedEffect<Effect> {
     public let redo: Effect
     /// Opaque dependencies secured by the host before reporting acceptance.
     public let resources: [HistoryObjectReference]
+    var prepared: HistoryPreparedGroup?
 
     /// Supplies typed compensation and reapplication evidence for one member.
     /// Values stay on the handler's actor until encoded for durable history.
@@ -43,6 +44,31 @@ public struct HistoryTypedEffect<Effect> {
     }
 }
 
+/// A complete group encoded on the handler's actor before the host commits.
+///
+/// Commit the domain change and durable receipt together, then return ``outcome``.
+/// A successful preparation reserves no storage and does not guarantee finalization.
+public struct HistoryPreparedEffects<Effect> {
+    /// Total encoded Undo bytes, including each member's codec envelope.
+    public let undoBytes: Int
+    /// Total encoded Redo bytes, independently including each envelope.
+    public let redoBytes: Int
+    /// The accepted result for this delivery. Return it unchanged only after committing.
+    public let outcome: HistoryTypedOutcome<Effect>
+}
+
+/// One integrity-checked Recovery Plan member decoded by its registered handler.
+public struct HistoryRecoveryEffect<Effect> {
+    /// Original member identity, independent of traversal direction.
+    public let memberID: UUID
+    /// Original zero-based position in the accepted group.
+    public let ordinal: Int
+    /// The Undo value for reverse traversal or the Redo value for forward traversal.
+    public let effect: Effect
+}
+
+extension HistoryRecoveryEffect: Sendable where Effect: Sendable {}
+
 // MARK: - Handler contracts
 
 /// Structural metadata accompanying a whole-group typed host callback.
@@ -52,6 +78,11 @@ public struct HistoryOperationContext: Sendable {
     public let token: HistoryToken
     /// The host-authored historical origin of a restoration Command, when supplied.
     public let restorationOrigin: UUID?
+
+    // Retaining a callback context in the host must not keep its handler alive.
+    weak var registration: (any Sendable & AnyObject)?
+    var memberIDs: [UUID] = []
+    var effectByteLimit: Int?
 
     /// Packages engine delivery metadata for a typed host callback; it does not authorize effects.
     public init(token: HistoryToken, restorationOrigin: UUID? = nil) {
@@ -84,6 +115,11 @@ public protocol HistoryTypedOperationHandler: AnyObject, Sendable {
 /// - ``apply(_:context:)``
 /// - ``undo(_:context:)``
 /// - ``redo(_:context:)``
+///
+/// ### Prepare and reconstruct typed effects
+///
+/// - ``prepareEffects(_:context:)``
+/// - ``recoveryEffect(_:groupID:ordinal:from:)``
 ///
 /// ### Look up a delivered operation
 ///
@@ -118,6 +154,11 @@ public protocol HistoryOperationHandler: Actor, HistoryTypedOperationHandler {
 /// - ``undo(_:context:)``
 /// - ``redo(_:context:)``
 ///
+/// ### Prepare and reconstruct typed effects
+///
+/// - ``prepareEffects(_:context:)``
+/// - ``recoveryEffect(_:groupID:ordinal:from:)``
+///
 /// ### Look up a delivered operation
 ///
 /// - ``outcome(for:)``
@@ -135,4 +176,45 @@ public protocol HistoryOperationHandler: Actor, HistoryTypedOperationHandler {
     func redo(_ effects: [(UUID, Effect)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Effect>
     /// Reads durable evidence without applying a Command again; absence is unresolved.
     func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<Effect>
+}
+
+@MainActor extension MainActorHistoryOperationHandler {
+    /// Read one member of an active plan with the registered main-actor codec.
+    /// No delivery occurs. Visit ascending ordinals going forward and descending ones
+    /// going back. Throws on an invalid plan, damaged material or incompatible reader.
+    public func recoveryEffect(
+        _ plan: HistoryRecoveryPlan, groupID: UUID, ordinal: Int, from reader: HistorySessionAdvanced
+    ) throws -> HistoryRecoveryEffect<Effect> {
+        let member = try reader.registeredMember(plan, groupID: groupID, ordinal: ordinal)
+        return try member.decode(for: self, using: (member.host as? HistorySessionMainActorHost<Self>)?.definition)
+    }
+
+    /// Prepare all proposed effects on the main actor in delivery order before saving.
+    /// Return the prepared outcome only after committing the domain change and receipt.
+    /// Throws for a mismatched handler, invalid group, codec failure or exceeded budget.
+    public func prepareEffects(_ effects: [HistoryTypedEffect<Effect>],
+                               context: HistoryOperationContext) throws -> HistoryPreparedEffects<Effect> {
+        try context.prepare(effects, for: self)
+    }
+}
+
+extension HistoryOperationHandler {
+    /// Prepare the complete ordered group on this actor before saving the change and receipt.
+    /// Returns the exact result to report after commit. Throws on a foreign context,
+    /// invalid group, encoding error or exceeded budget. No host change is made.
+    public func prepareEffects(_ effects: [HistoryTypedEffect<Effect>],
+                               context: HistoryOperationContext) throws -> HistoryPreparedEffects<Effect> {
+        try context.prepare(effects, for: self)
+    }
+
+    /// Read one member of an active plan through this actor's registered effect codec.
+    /// Visit increasing ordinals for forward plans and decreasing ordinals for reverse plans.
+    /// No edit is delivered. Preserve the plan until the read completes. A missing or
+    /// incompatible reader, invalid plan, damaged material or failed decoder throws.
+    public func recoveryEffect(
+        _ plan: HistoryRecoveryPlan, groupID: UUID, ordinal: Int, from reader: HistorySessionAdvanced
+    ) async throws -> HistoryRecoveryEffect<Effect> {
+        let member = try await reader.registeredMember(plan, groupID: groupID, ordinal: ordinal)
+        return try member.decode(for: self, using: (member.host as? HistorySessionActorHost<Self>)?.definition)
+    }
 }

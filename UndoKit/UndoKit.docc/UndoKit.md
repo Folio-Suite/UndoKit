@@ -135,6 +135,8 @@ history or the qualification limits for this source, see <doc:PreviewCompatibili
 - ``HistoryOperationContext``
 - ``HistoryOperationMetadata``
 - ``HistoryTypedEffect``
+- ``HistoryPreparedEffects``
+- ``HistoryRecoveryEffect``
 - ``HistoryTypedOutcome``
 - ``HistoryCodec``
 

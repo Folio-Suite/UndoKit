@@ -155,8 +155,12 @@ import Foundation
     }
 
     func valid(_ payload: HistoryPayload) -> Bool {
+        Self.valid(payload, limit: limits.maxPayloadBytes)
+    }
+
+    nonisolated static func valid(_ payload: HistoryPayload, limit: Int) -> Bool {
         !payload.family.isEmpty && payload.family.utf8.count <= 256 &&
-            payload.version > 0 && payload.data.count <= limits.maxPayloadBytes
+            payload.version > 0 && payload.data.count <= limit
     }
 
     func valid(_ command: HistoryCommand) -> Bool {

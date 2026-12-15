@@ -377,6 +377,8 @@ HistoryOperationHandler.apply(_:context:)	requirementOf	HistoryOperationHandler
 HistoryOperationHandler.apply(_:context:)	swift.method	public	func apply(_ commands: [(UUID, Self.Command)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Self.Effect>
 HistoryOperationHandler.outcome(for:)	requirementOf	HistoryOperationHandler
 HistoryOperationHandler.outcome(for:)	swift.method	public	func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<Self.Effect>
+HistoryOperationHandler.prepareEffects(_:context:)	swift.method	public	func prepareEffects(_ effects: [HistoryTypedEffect<Self.Effect>], context: HistoryOperationContext) throws -> HistoryPreparedEffects<Self.Effect>
+HistoryOperationHandler.recoveryEffect(_:groupID:ordinal:from:)	swift.method	public	func recoveryEffect(_ plan: HistoryRecoveryPlan, groupID: UUID, ordinal: Int, from reader: HistorySessionAdvanced) async throws -> HistoryRecoveryEffect<Self.Effect>
 HistoryOperationHandler.redo(_:context:)	requirementOf	HistoryOperationHandler
 HistoryOperationHandler.redo(_:context:)	swift.method	public	func redo(_ effects: [(UUID, Self.Effect)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Self.Effect>
 HistoryOperationHandler.submit(_:using:)	swift.method	public	func submit(_ command: Self.Command, using commands: HistoryLocalCommands<Self>) async -> HistorySubmissionResult
@@ -397,6 +399,10 @@ HistoryPayload.data	swift.property	public	let data: Data
 HistoryPayload.family	swift.property	public	let family: String
 HistoryPayload.init(family:version:data:)	swift.init	public	init(family: String, version: Int = 1, data: Data)
 HistoryPayload.version	swift.property	public	let version: Int
+HistoryPreparedEffects	swift.struct	public	struct HistoryPreparedEffects<Effect>
+HistoryPreparedEffects.outcome	swift.property	public	let outcome: HistoryTypedOutcome<Effect>
+HistoryPreparedEffects.redoBytes	swift.property	public	let redoBytes: Int
+HistoryPreparedEffects.undoBytes	swift.property	public	let undoBytes: Int
 HistoryReadIdentity	conformsTo	Swift.Equatable
 HistoryReadIdentity	conformsTo	Swift.Sendable
 HistoryReadIdentity	conformsTo	Swift.SendableMetatype
@@ -468,6 +474,12 @@ HistoryRecoveryDirection	conformsTo	Swift.SendableMetatype
 HistoryRecoveryDirection	swift.enum	public	enum HistoryRecoveryDirection
 HistoryRecoveryDirection.forward	swift.enum.case	public	case forward
 HistoryRecoveryDirection.reverse	swift.enum.case	public	case reverse
+HistoryRecoveryEffect	conformsTo	Swift.Sendable	constraints: {"kind":"conformance","lhs":"Effect","rhs":"Copyable","rhsPrecise":"s:s8CopyableP"}, {"kind":"conformance","lhs":"Effect","rhs":"Escapable","rhsPrecise":"s:s9EscapableP"}, {"kind":"conformance","lhs":"Effect","rhs":"Sendable","rhsPrecise":"s:s8SendableP"}
+HistoryRecoveryEffect	conformsTo	Swift.SendableMetatype	constraints: {"kind":"conformance","lhs":"Effect","rhs":"Copyable","rhsPrecise":"s:s8CopyableP"}, {"kind":"conformance","lhs":"Effect","rhs":"Escapable","rhsPrecise":"s:s9EscapableP"}, {"kind":"conformance","lhs":"Effect","rhs":"Sendable","rhsPrecise":"s:s8SendableP"}
+HistoryRecoveryEffect	swift.struct	public	struct HistoryRecoveryEffect<Effect>
+HistoryRecoveryEffect.effect	swift.property	public	let effect: Effect
+HistoryRecoveryEffect.memberID	swift.property	public	let memberID: UUID
+HistoryRecoveryEffect.ordinal	swift.property	public	let ordinal: Int
 HistoryRecoveryMaterial	conformsTo	Swift.Equatable
 HistoryRecoveryMaterial	conformsTo	Swift.Sendable
 HistoryRecoveryMaterial	conformsTo	Swift.SendableMetatype
@@ -822,6 +834,8 @@ MainActorHistoryOperationHandler.apply(_:context:)	requirementOf	MainActorHistor
 MainActorHistoryOperationHandler.apply(_:context:)	swift.method	public	@MainActor func apply(_ commands: [(UUID, Self.Command)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Self.Effect>
 MainActorHistoryOperationHandler.outcome(for:)	requirementOf	MainActorHistoryOperationHandler
 MainActorHistoryOperationHandler.outcome(for:)	swift.method	public	@MainActor func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<Self.Effect>
+MainActorHistoryOperationHandler.prepareEffects(_:context:)	swift.method	public	@MainActor func prepareEffects(_ effects: [HistoryTypedEffect<Self.Effect>], context: HistoryOperationContext) throws -> HistoryPreparedEffects<Self.Effect>
+MainActorHistoryOperationHandler.recoveryEffect(_:groupID:ordinal:from:)	swift.method	public	@MainActor func recoveryEffect(_ plan: HistoryRecoveryPlan, groupID: UUID, ordinal: Int, from reader: HistorySessionAdvanced) throws -> HistoryRecoveryEffect<Self.Effect>
 MainActorHistoryOperationHandler.redo(_:context:)	requirementOf	MainActorHistoryOperationHandler
 MainActorHistoryOperationHandler.redo(_:context:)	swift.method	public	@MainActor func redo(_ effects: [(UUID, Self.Effect)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Self.Effect>
 MainActorHistoryOperationHandler.submit(_:using:)	swift.method	public	@MainActor func submit(_ command: Self.Command, using commands: HistoryLocalCommands<Self>) async -> HistorySubmissionResult

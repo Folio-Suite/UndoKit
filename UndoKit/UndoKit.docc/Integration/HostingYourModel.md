@@ -84,9 +84,10 @@ For each delivered group:
 1. Look up its complete token in your durable receipt store. If it already has an
    outcome, return that outcome without applying effects again.
 2. Validate **all** members against the current domain state.
-3. Commit the group's complete effect and token-bound receipt atomically in your
+3. Prepare the complete ordered effects with `prepareEffects(_:context:)`.
+4. Commit the group's complete effect and token-bound receipt atomically in your
    own datastore. Never accept a partial group.
-4. Return the corresponding typed effects, preserving each delivered member ID.
+5. Return the prepared outcome unchanged.
 
 Undo and Redo are new deliveries with their own tokens. Their effects and receipts
 follow the same atomicity rule. For a mixed-family atomic group, provide the paired
@@ -108,6 +109,64 @@ If a write might have succeeded, return `.unresolved` until authoritative lookup
 can prove its outcome. The sample reloads the file before answering recovery
 lookup. After a restart, a timeout or an absent receipt leaves a possibly
 delivered Command unresolved unless other authoritative evidence establishes its outcome.
+
+### Check the actual encoded effects
+
+Call `prepareEffects` on the registered handler inside `apply`, `undo` or `redo`.
+Pass the supplied context and one effect per member in delivery order. The
+following helper assumes you have checked for prior receipts, validated the
+group and staged the new state without writing it. Its synchronous commit
+closure saves that state and the complete token-bound evidence together.
+
+```swift
+extension HistoryOperationHandler {
+    func commitChanges(
+        _ proposed: [HistoryTypedEffect<Effect>],
+        context: HistoryOperationContext,
+        save: (HistoryToken, [HistoryTypedEffect<Effect>]) throws -> Void
+    ) -> HistoryTypedOutcome<Effect> {
+        let prepared: HistoryPreparedEffects<Effect>
+        do {
+            prepared = try prepareEffects(proposed, context: context)
+        } catch {
+            return .rejected
+        }
+        do {
+            try save(context.token, proposed)
+            return prepared.outcome
+        } catch {
+            return .unresolved
+        }
+    }
+}
+```
+
+The `undoBytes` and `redoBytes` totals include the actual encoded envelopes.
+Preparation also checks member order, identity and resource limits. It
+reserves no disk space. The host still secures resources, supplies stable
+evidence on restart and handles failed finalization. Keep the staged values
+unchanged through commit. The prepared outcome reuses the checked bytes.
+Rebuilding an accepted outcome from raw values invokes the codec again.
+
+### Read a typed historical member
+
+Keep the session open and the plan active. Use the same registered handler
+and the step's actual ordinal. Read ascending ordinals for a forward plan
+and descending ones for a reverse plan. This helper reads one note effect.
+
+```swift
+func previewNoteMember<Handler: HistoryOperationHandler>(
+    _ handler: Handler, reader: HistorySessionAdvanced, plan: HistoryRecoveryPlan,
+    step: HistoryRecoveryStep, ordinal: Int
+) async throws -> HistoryRecoveryEffect<NoteChange> where Handler.Effect == NoteChange {
+    try await handler.recoveryEffect(plan, groupID: step.groupID, ordinal: ordinal, from: reader)
+}
+```
+
+The result keeps the original member ID and ordinal. Apply its `effect` to an
+isolated preview. Release the plan on every exit. Use a handler method to
+consume a non-Sendable effect on its actor. A main-actor handler can perform
+the same read synchronously on the main actor. No live operation runs.
 
 ## Give the session a domain lease
 

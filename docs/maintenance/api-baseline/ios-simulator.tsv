@@ -665,6 +665,7 @@ HistorySessionAdvanced.setRecording(_:baseline:resources:)	swift.method	public	@
 HistorySessionAdvanced.submit(_:)	swift.method	public	@MainActor func submit(_ command: HistoryCommand) async -> HistorySubmissionResult
 HistorySessionAdvanced.withCoordinatedCopy(to:capture:)	swift.method	public	@MainActor func withCoordinatedCopy(to destination: URL, capture: @MainActor @Sendable (URL) async throws -> Void) async throws
 HistorySessionAdvanced.withRequiredObjects(in:cleanup:)	swift.method	public	@MainActor func withRequiredObjects(in retentionStore: UUID, cleanup: @MainActor @Sendable (HistorySessionAdvanced) async throws -> Void) async throws
+HistorySessionAdvanced.withSynchronousCoordinatedCopy(to:capture:)	swift.method	public	@MainActor func withSynchronousCoordinatedCopy(to destination: URL, capture: @MainActor @Sendable (URL) throws -> Void) throws
 HistorySessionConfiguration	conformsTo	Swift.Sendable
 HistorySessionConfiguration	conformsTo	Swift.SendableMetatype
 HistorySessionConfiguration	swift.struct	public	struct HistorySessionConfiguration

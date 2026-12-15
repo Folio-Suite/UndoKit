@@ -54,8 +54,11 @@ and identity before writable access; the host still coordinates external writers
 moves, document resources and copies.
 
 For an independent document copy, capture domain data and its dependencies inside
-`withCoordinatedCopy(to:capture:)` so they match the closed history copy. Unresolved
-work or insufficient capacity can block the copy. After capture, explicitly adopt
+``HistorySessionAdvanced/withCoordinatedCopy(to:capture:)``. For an already settled
+synchronous package writer, see
+``HistorySessionAdvanced/withSynchronousCoordinatedCopy(to:capture:)`` and
+<doc:HostingYourModel>. Unresolved work or insufficient capacity can block
+the copy. After capture, explicitly adopt
 the copied history with the independent document's working identity. Keep a
 coherent recoverable original for any supported upgrade.
 

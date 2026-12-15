@@ -161,7 +161,27 @@ extension HistoryStore {
         limits.maxRecoveryPlans > 0 && limits.maxRecoveryPlans <= 1_024
     }
 
+    func captureIdleCopy(to destination: URL, capture: @MainActor (URL) throws -> Void) throws {
+        try activity.withIdleMaintenance(in: self) {
+            // A detached scope can have an outstanding Draft Journal outside SQLite.
+            // Every persisted scope needs its live owner to certify native readiness.
+            guard try context.count(for: HistoryScopeRecord.fetchRequest()) == engines.count else {
+                throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
+            }
+            try requireIdleForCopy(allowingUnresolved: false)
+            try Self.withFileErrors { try StoreFiles.requireUnusedCopyDestination(at: destination) }
+            // Write history last so a failed host write leaves no completed copy.
+            try capture(destination)
+            try writeClosedCopy(to: destination)
+        }
+    }
+
     func copyIdle(to destination: URL, allowingUnresolved: Bool = false) throws {
+        try requireIdleForCopy(allowingUnresolved: allowingUnresolved)
+        try writeClosedCopy(to: destination)
+    }
+
+    private func requireIdleForCopy(allowingUnresolved: Bool) throws {
         // A quarantine copy preserves unresolved evidence before an explicit generation reset.
         guard access == .readWrite, !closed, !closing,
               engines.values.allSatisfy({ engine in
@@ -170,17 +190,17 @@ extension HistoryStore {
               }) else {
             throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
         }
-        guard Self.storeArtifactURLs(at: destination).allSatisfy({
-            !FileManager.default.fileExists(atPath: $0.path)
-        }) else {
-            throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable)
-        }
         // Scopes without a live engine can still have durable recovery evidence.
         let pending = HistoryOperationRecord.pending()
         pending.fetchLimit = 1
         guard try allowingUnresolved || context.fetch(pending).isEmpty else {
             throw HistoryFailure(.unresolved, stage: .admission, disposition: .suspended)
         }
+    }
+
+    private func writeClosedCopy(to destination: URL) throws {
+        // Recheck after any host callback. It may have occupied the destination itself.
+        try Self.withFileErrors { try StoreFiles.requireUnusedCopyDestination(at: destination) }
         // The store budget must accommodate both the live family and an estimated full copy.
         let footprint = physicalFootprint()
         guard footprint.totalBytes <= limits.maxStoreBytes / 2 else {

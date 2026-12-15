@@ -19,8 +19,10 @@ import Foundation
     func requireNativeIdle() throws {
         // Maintenance touches the physical store and must account for native
         // draft state in every attached scope, including work outside the engine.
-        for session in sessions.values.compactMap(\.value) {
-            guard session.status.phase == .ready, !session.status.requiresDraftDecision,
+        for registration in sessions.values {
+            // An idle check must not capture a live control or write its journal.
+            guard let session = registration.value, !session.status.isEditingBlocked,
+                session.nativeCoordinator.transaction == nil,
                 try session.nativeCoordinator.capturePrerequisite() == nil
             else {
                 throw HistoryFailure(.busy, stage: .admission, disposition: .usable)

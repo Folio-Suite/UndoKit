@@ -63,6 +63,52 @@ adoption. The host sets up corresponding domain resources and receipts and
 commits its own document save. Restoring historical content uses a new Command.
 See [historical reconstruction](history-reconstruction.md).
 
+### Synchronous package writers
+
+Use `session.advanced.withSynchronousCoordinatedCopy(to:capture:)` when the
+document system supplies a staging directory during a synchronous write.
+The [package writer example](../UndoKit/UndoKit.docc/Integration/HostingYourModel.md#stage-a-synchronous-document-save)
+uses the existing History Session. Keep the source and destination under
+exclusive host coordination. Choose a fresh package separate from the original.
+
+1. Before entering the writer, await `settleEditing()` on each scope. Check
+   the result and resolve outstanding drafts or uncertain receipts. Keep all
+   scopes in the store open. A closed scope could have a separate Draft Journal.
+2. Pass an unused local history URL inside the staging directory. Busy scopes,
+   open edits, admission, reconciliation, another maintenance operation or a
+   detached scope prevent capture. There is no wait for other actor work.
+3. The callback writes matching domain state, receipts and resources for every
+   scope. UndoKit refuses new history mutations and native edits across the store.
+   Leave the history URL, its SQLite sidecars and owner path unused. UndoKit
+   checks the destination again and creates the closed history file **last**.
+4. Only a successful return permits publication. The host owns cancellation
+   after admission, publication and cleanup. A callback error propagates before
+   the history write. A later database or capacity error may leave staged host
+   files. Discard the whole attempt and retry with fresh staging after addressing
+   the failure. A file's presence alone never establishes success.
+
+The callback, receipt and readiness checks, capacity checks, database save and
+closed SQLite copy all perform synchronous work on the main actor. Prefer
+`withCoordinatedCopy(to:capture:)` when the host needs to suspend or the work
+would be too expensive inside a document writer. It still copies the database
+synchronously, then awaits the host callback. When staging early, verify the
+document revision again before publication.
+
+#### Example capture cost
+
+On an Apple M3 Pro with macOS 27.2.1, Xcode 27.2 and a Release build, 11 local
+writes after 100 accepted single-member edits took a median **9.79 ms**
+(range 9.21–23.00 ms). One temporary package held **1,326,003 logical bytes**.
+That included a 253,952-byte closed database, 23,475 bytes of JSON document
+and receipt data and a 1,048,576-byte asset. Each sample timed the synchronous
+call including host file copies. Directory setup, settlement, verification,
+publication and cleanup were outside the timer. These are completed staging
+sizes. Filesystem allocation, transient SQLite work and peak space can differ.
+
+Reproduce with
+`UNDOKIT_SCALE_SMOKE=1 scripts/test-package.sh -c release --filter HistorySynchronousCopyTests/testRepeatedPackageWrites`.
+Measure the host's own packages before choosing this path.
+
 ## Closing, readers and failure isolation
 
 Close explicitly when the document ends. Pending work that never began is

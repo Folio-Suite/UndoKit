@@ -192,6 +192,33 @@ once per scope opening, including accepted Commands that were pruned or ran
 with recording off. Hosts that discard those receipts need another way to
 establish that they opened a matching pair.
 
+## Stage a synchronous document save
+
+When the document system supplies a temporary package directory only inside
+a synchronous writer, await ``HistorySession/settleEditing()`` beforehand.
+Proceed after acceptance or no change. Handle an unresolved outcome or draft
+decision first. Keep the document under exclusive coordination during the write.
+
+```swift
+@MainActor func stageDocument(
+    _ session: HistorySession, in package: URL,
+    writeDocumentReceiptsAndResources: (URL) throws -> Void
+) throws {
+    let history = package.appendingPathComponent("History.sqlite")
+    try session.advanced.withSynchronousCoordinatedCopy(to: history) { destination in
+        try writeDocumentReceiptsAndResources(destination.deletingLastPathComponent())
+    }
+}
+```
+
+The writer stages current host content for every scope. UndoKit refuses new
+mutations and writes the closed history file last. Publish the package only
+after successful return. Discard the entire staging package on error.
+The callback and database copy run on the main actor. For a large package
+or a host on another actor, prefer preparing the copy earlier with
+``HistorySessionAdvanced/withCoordinatedCopy(to:capture:)`` and validating
+the captured document revision at publication.
+
 ## Map native fields
 
 A ``HistoryField`` declares a stable field ID and mapping ID, codec, typed handle,

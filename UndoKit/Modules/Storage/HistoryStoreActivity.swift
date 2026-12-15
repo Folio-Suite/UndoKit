@@ -88,15 +88,30 @@ import Foundation
         HistoryFailure(.cancelled, stage: .admission, disposition: .usable)
     }
 
+    private func beginMaintenance(in store: HistoryStore) throws {
+        try requireMutationAdmission(in: store)
+        try requireClosureAdmission(in: store)
+        maintenance = true
+    }
+
+    // A synchronous writer cannot drain work that needs this actor to finish.
+    func withIdleMaintenance(in store: HistoryStore, operation: @MainActor () throws -> Void) throws {
+        try beginMaintenance(in: store)
+        defer { maintenance = false }
+        guard !isActive() else {
+            throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
+        }
+        if Task.isCancelled { throw cancelled() }
+        try operation()
+    }
+
     /// Fence new mutation, await completion notifications for already admitted
     /// work, and retain exclusion through capture and final history writes.
     func withMaintenance<Result>(
         in store: HistoryStore,
         operation: @MainActor () async throws -> Result
     ) async throws -> Result {
-        try requireMutationAdmission(in: store)
-        try requireClosureAdmission(in: store)
-        maintenance = true
+        try beginMaintenance(in: store)
         defer { maintenance = false }
         try await waitUntilIdle(cancellable: true)
         // The idle notification can win the race with cancellation of the waiter.

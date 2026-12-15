@@ -55,6 +55,15 @@ package enum StoreFiles {
         [url] + artifactSuffixes.dropFirst().map { URL(fileURLWithPath: url.path + $0) }
     }
 
+    // Check directory entries themselves, including dangling symlinks and an owner
+    // that has claimed the path but has not created the database yet.
+    package static func requireUnusedCopyDestination(at url: URL) throws(Failure) {
+        guard url.isFileURL else { throw .identityConflict }
+        for item in artifactURLs(at: url) + [ownerURL(for: url)] {
+            guard try identityIfPresent(at: item) == nil else { throw .identityConflict }
+        }
+    }
+
     package static func identity(at url: URL) throws(Failure) -> Identity {
         guard let identity = try identityIfPresent(at: url) else { throw .unidentifiableArtifact(url.path) }
         return identity

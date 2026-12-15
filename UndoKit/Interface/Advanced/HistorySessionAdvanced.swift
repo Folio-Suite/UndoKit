@@ -46,6 +46,7 @@ import Foundation
 /// - ``requiredObjects(in:after:limit:)``
 /// - ``withRequiredObjects(in:cleanup:)``
 /// - ``withCoordinatedCopy(to:capture:)``
+/// - ``withSynchronousCoordinatedCopy(to:capture:)``
 ///
 /// ### Submit encoded commands and control recording
 ///
@@ -245,6 +246,32 @@ import Foundation
         try session?.storeOwner?.requireNativeIdle()
         try await engine.store.withRequiredObjects(in: retentionStore) { _ in try await cleanup(self) }
     }
+    /// Stages matching host data and a closed history file in a synchronous package writer.
+    ///
+    /// First settle editing asynchronously. Every scope in this store must be open and ready
+    /// with no live edit, draft decision, admission, recovery or maintenance in progress.
+    /// This method never waits for other work. The callback and full store copy perform
+    /// synchronous I/O on the main actor. Prefer ``withCoordinatedCopy(to:capture:)`` when
+    /// the host needs to suspend or prepare a snapshot before entering the writer.
+    ///
+    /// - Parameters:
+    ///   - destination: An unused history file URL in an exclusively coordinated staging package.
+    ///   - capture: Writes matching document data, receipts and resources for all scopes while
+    ///     history mutations are refused. The supplied history URL is reserved for UndoKit.
+    ///     UndoKit writes history there only after this closure returns successfully.
+    /// - Throws: A session, admission, storage or host error. Cancellation is checked before
+    ///   capture. The host controls any later cancellation. Publish only on successful return.
+    ///   On any error discard the entire staging package before retrying. Keep the source intact.
+    public func withSynchronousCoordinatedCopy(
+        to destination: URL, capture: @MainActor (URL) throws -> Void
+    ) throws {
+        guard let owner = session?.storeOwner else {
+            throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
+        }
+        try owner.requireNativeIdle()
+        try engine(mutating: true).store.captureIdleCopy(to: destination, capture: capture)
+    }
+
     /// Captures a closed history copy and matching host state at one boundary.
     ///
     /// Choose an unused destination. Every attached scope must be ready with native

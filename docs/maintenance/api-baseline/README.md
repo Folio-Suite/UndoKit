@@ -8,7 +8,13 @@ SPDX-License-Identifier: MIT
 ## Proposed 1.1 inventory
 
 The [macOS](macos.tsv) and [iOS Simulator](ios-simulator.tsv) inventories add
-12 declarations and two conditional relationships per platform for #160.
+one method per platform for #161. Use
+`HistorySessionAdvanced.withSynchronousCoordinatedCopy(to:capture:)` for an
+[already settled package write](../../store-lifecycle-contract.md#synchronous-package-writers).
+The existing asynchronous method and stored history format are unchanged.
+
+The typed effect work in #160 added 12 declarations and two conditional
+relationships per platform.
 Both typed handler protocols gain preparation and recovery methods through
 extensions. No new conformance requirement or outcome case is needed. Existing
 handlers can keep returning `.accepted(effects)`. To check a group before saving,

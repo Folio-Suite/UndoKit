@@ -214,15 +214,7 @@ extension RetainedHistory {
     }
 
     private func rejectGap(lowerExclusive lower: Int64, upperInclusive upper: Int64) throws {
-        guard upper > lower else { return }
-        let request = HistoryGapRecord.fetchRequest()
-        request.predicate = NSPredicate(
-            format: "\(#keyPath(HistoryGapRecord.scopeKey)) == %@ AND " +
-                "\(#keyPath(HistoryGapRecord.lowerExclusiveSequence)) < %@ AND " +
-                "\(#keyPath(HistoryGapRecord.upperInclusiveSequence)) > %@",
-            scope.uuidString, NSNumber(value: upper), NSNumber(value: lower))
-        request.fetchLimit = 1
-        if try !context.fetch(request).isEmpty {
+        if try history.hasGap(lowerExclusive: lower, upperInclusive: upper) {
             throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
         }
     }

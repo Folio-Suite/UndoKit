@@ -95,6 +95,8 @@ extension HistoryAdmissionParticipant {
     var reconciling: Bool { activity.exclusive == .reconciliation }
     var effectReader: (([HistoryMember]) -> Bool)?
     var positionPolicy = HistoryPositionPolicy()
+    // Capture the IDs alongside eligibility. Browsing must never re-run a host effect reader.
+    var inverseIDs: (undo: UUID?, redo: UUID?) = (nil, nil)
     /// Prepared transactions below this sequence predate this engine session.
     var sessionStartSequence: Int64 = 1
     var sessionEffectBytes: Int64 {

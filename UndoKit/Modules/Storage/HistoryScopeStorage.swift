@@ -131,6 +131,28 @@ import Foundation
         return group
     }
 
+    func acceptedGroup(at sequence: Int64) throws -> HistoryOperationRecord? {
+        let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
+            NSPredicate(format: "%K == %@", #keyPath(HistoryOperationRecord.sequence), NSNumber(value: sequence)))
+        request.fetchLimit = 1
+        return try context.fetch(request).first
+    }
+
+    // A pruned or invalidated Undo window disables the fast traversal heads. New Commands
+    // can still record the proven logical predecessor without restoring ordinary eligibility.
+    func branchPredecessor(in row: HistoryScopeRecord) throws -> String? {
+        guard row.latestAcceptedSequence > 0, row.latestAcceptedSequence >= row.undoFloorSequence,
+              let previous = try acceptedGroup(at: row.latestAcceptedSequence) else { return nil }
+        switch previous.kind {
+        case "command": return previous.commandID
+        case "redo": return previous.targetGroupID
+        case "undo":
+            guard let key = previous.targetGroupID else { return nil }
+            return try records.groupRecord(key: key)?.previousUndoKey
+        default: return nil
+        }
+    }
+
     func positionGroups() throws -> (groups: [HistoryOperationRecord], invalidated: Bool) {
         let row = try scopeRecord()
         if tracksHeads(row) {
@@ -201,5 +223,19 @@ import Foundation
             throw HistoryFailure(.compatibility, stage: .admission, disposition: .resetRequired)
         }
         return row
+    }
+}
+
+extension HistoryScopeStorage {
+    func hasGap(lowerExclusive lower: Int64, upperInclusive upper: Int64) throws -> Bool {
+        guard upper > lower else { return false }
+        let request = HistoryGapRecord.fetchRequest()
+        request.predicate = NSPredicate(
+            format: "\(#keyPath(HistoryGapRecord.scopeKey)) == %@ AND " +
+                "\(#keyPath(HistoryGapRecord.lowerExclusiveSequence)) < %@ AND " +
+                "\(#keyPath(HistoryGapRecord.upperInclusiveSequence)) > %@",
+            scope.uuidString, NSNumber(value: upper), NSNumber(value: lower))
+        request.fetchLimit = 1
+        return try !context.fetch(request).isEmpty
     }
 }

@@ -96,6 +96,11 @@ import Foundation
     public func historyPage(after sequence: Int64? = nil, limit: Int) throws -> [HistoryEntry] {
         try engine().historyPage(after: sequence, limit: limit)
     }
+    /// Reads the committed tree independently of any live field editing.
+    public func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?,
+                           limit: Int) throws -> HistoryBranchPage {
+        try engine().branchPage(query, after: cursor, limit: limit)
+    }
     public func readIdentity() throws -> HistoryReadIdentity { try engine().readIdentity() }
     public func presentation(forGroup id: UUID) throws -> HistoryPayload? { try engine().presentation(forGroup: id) }
     public func nativeActionNames(resolve: (HistoryPayload) throws -> String?) throws -> (

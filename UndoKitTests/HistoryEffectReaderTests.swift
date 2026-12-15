@@ -67,6 +67,11 @@ extension HistoryApplicationSessionTests {
         assertAccepted(await limited.undo())
         XCTAssertFalse(limited.status.canUndo)
         XCTAssertTrue(limited.status.canRedo)
+        let branch = try limited.advanced.branchPage(.ancestry(from: nil), limit: 2)
+        let originals = try limited.advanced.historyPage(limit: 2)
+        XCTAssertNil(branch.position.nextUndo)
+        XCTAssertEqual(branch.position.nextRedo, originals.last?.groupID)
+        XCTAssertEqual(branch.nodes.first?.entry, originals.first)
         guard case .unexecuted(let failure) = await limited.undo() else {
             XCTFail("Missing reader must prevent delivery")
             return

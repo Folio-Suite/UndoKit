@@ -17,6 +17,39 @@ when browsing across possible writes. Fetch a checkpoint's state or a group's
 presentation payload only when you need it. A new edit after Undo can retire
 ordinary Redo eligibility while retaining the displaced continuation's History.
 
+### Browse continuations
+
+Suppose an author makes edits A, B, C and D, undoes D and C, then writes E.
+The chronological reader shows all seven acceptances. The active path follows
+E back through B to A. A branch query at B still finds C and E.
+
+```swift
+import Foundation
+import UndoKit
+
+@MainActor
+func continuations(of groupID: UUID, reader: any HistoryReading) throws -> HistoryBranchPage {
+    try reader.branchPage(.children(parent: groupID), limit: 20)
+}
+```
+
+Start with `.ancestry(from: nil)` for the current path or supply a group ID to
+inspect a different path. An Undo or Redo ID resolves to the position after that
+transition. Use `.tips` to discover retained leaves, `.checkpoints` to place saved
+states and `.gaps` to display missing transitions. Only a proven `.root` marks
+the beginning. Stop at a recording boundary or an unavailable relationship.
+
+Pass the same query and the page's `nextCursor` to
+``HistoryReading/branchPage(_:after:limit:)`` until the cursor is nil. A tips page
+can be empty while more candidates remain. Compare `position` across different
+queries. On ``HistoryFailureCause/identityConflict``, discard stale pages and
+restart. The configured ``HistoryLimits/maxReadPage`` bounds each request.
+
+The position's `nextUndo` and `nextRedo` describe ordinary eligibility. A group
+may be visible long after it loses that eligibility. Each node's `recovery`
+reports structural reachability from the current state. Only a Recovery Plan
+protects the material. A checkpoint may provide a separate starting point.
+
 ### Reconstruct a state without moving Undo
 
 To reconstruct a Historical State, start a ``HistoryRecoveryPlan`` from a stored

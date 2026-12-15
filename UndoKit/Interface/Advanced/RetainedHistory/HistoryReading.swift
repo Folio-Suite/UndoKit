@@ -15,6 +15,7 @@ import Foundation
 /// ### Browse groups
 ///
 /// - ``readIdentity()``
+/// - ``branchPage(_:after:limit:)``
 /// - ``historyPage(limit:)``
 /// - ``historyPage(after:limit:)``
 /// - ``presentation(forGroup:)``
@@ -54,6 +55,11 @@ import Foundation
 
     /// Returns committed structural history in bounded pages without decoding host payloads.
     func historyPage(after sequence: Int64?, limit: Int) throws -> [HistoryEntry]
+
+    /// Reads at most the configured page size. A stale or unrelated cursor fails with
+    /// ``HistoryFailureCause/identityConflict``. Start over with a nil cursor.
+    func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?,
+                    limit: Int) throws -> HistoryBranchPage
 
     // MARK: - Presentation
 
@@ -120,6 +126,17 @@ import Foundation
 // MARK: - Reading conveniences
 
 extension HistoryReading {
+    /// Starts a branch query at its first page.
+    public func branchPage(_ query: HistoryBranchQuery, limit: Int) throws -> HistoryBranchPage {
+        try branchPage(query, after: nil, limit: limit)
+    }
+
+    /// Existing third-party chronological readers can decline branch queries.
+    public func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?,
+                           limit: Int) throws -> HistoryBranchPage {
+        throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
+    }
+
     /// Begins the checkpoint metadata listing at its first page.
     public func checkpoints(limit: Int) throws -> [HistoryCheckpointInfo] {
         try checkpoints(after: nil, limit: limit)
@@ -151,6 +168,12 @@ extension HistoryReading {
 // MARK: - Scope forwarding
 
 extension HistoryEngine {
+    /// Reads the logical history without changing selection or acquiring a Recovery Plan.
+    public func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?,
+                           limit: Int) throws -> HistoryBranchPage {
+        try retained.branchPage(query, after: cursor, limit: limit)
+    }
+
     /// Reads one integrity-checked opaque checkpoint, or nil if absent.
     /// The host decodes and validates its state; this never performs restoration.
     public func checkpoint(id: UUID) throws -> HistoryCheckpoint? {

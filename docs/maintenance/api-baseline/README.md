@@ -5,6 +5,19 @@ SPDX-License-Identifier: MIT
 
 # UndoKit public API baseline
 
+## Proposed 1.1 inventory
+
+The [macOS](macos.tsv) and [iOS Simulator](ios-simulator.tsv) inventories on
+`main` include the proposed [branch queries](../../history-retention-contract.md#reading-branches)
+for #159. They add 38 declarations and 27 relationships per platform to the
+1.0 baseline. The Debug-only additions are unchanged. A browser can continue
+using `historyPage(limit:)` for chronology or request
+`try reader.branchPage(.ancestry(from: nil), limit: 20)` for the active path.
+The example assumes a page size of at least 20. Existing conformers have a
+default implementation that declines the new query with `.compatibility`.
+
+## Published 1.0 baseline
+
 The maintainer approved the public Swift API from
 [PR #109](https://github.com/Folio-Suite/UndoKit/pull/109) on 2026-12-11
 subject to matching consumers and symbols. Those checks passed. This is the
@@ -13,14 +26,14 @@ Publication requires explicit approval of the exact candidate at
 [R1](https://github.com/Folio-Suite/UndoKit/issues/92). The freeze leaves
 [supported histories from 0.2.0](../../history-compatibility.md) intact.
 
-The [macOS inventory](macos.tsv) contains 539 Swift declarations. The
-[iOS Simulator inventory](ios-simulator.tsv) contains 535. Both include the
+The 1.0 tag's macOS inventory contains 539 Swift declarations. Its
+iOS Simulator inventory contains 535. Both include the
 SwiftUI extensions, public signatures and access levels, availability and
 extension constraints when present, and relationships such as protocol
 conformances and requirements. Each line records a declaration or relationship.
 The comparison omits source locations, doc comments, and symbol graph order.
 
-The inventories use Xcode 27.2 (27B52) and Apple Swift 6.4.2. They correspond
+The 1.0 inventories use Xcode 27.2 (27B52) and Apple Swift 6.4.2. They correspond
 to the compiled Swift modules from the unsigned local archive
 `0.2.2-4-558729a7ef68-evolution-272`, source commit
 `558729a7ef68feec4dd0170b7ef7c75c73ef9c02`. The arm64 iOS device archive matches

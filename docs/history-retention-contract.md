@@ -23,6 +23,39 @@ eligibility. The retained continuation is a History Branch that remains
 subject to retention policy. See [historical reconstruction](history-reconstruction.md)
 and [durable acceptance](durable-acceptance-contract.md).
 
+## Reading branches
+
+`HistoryReading.branchPage(_:after:limit:)` reads one scope on the main actor.
+`HistoryEngine` and `HistorySession.advanced` provide this capability. Existing
+third-party readers inherit a default that throws `.compatibility`. Existing
+`historyPage` calls and their chronological cursors keep their meaning.
+
+| Query | Order and stopping rule |
+| --- | --- |
+| `.ancestry(from:)` | Start at the active position for nil or the position after the given acceptance. Follow proven parents toward the root. |
+| `.children(parent:)` | Return direct continuations of an original Command in creation order. With nil, inspect Commands without a stored parent key. Check each link before drawing a root. |
+| `.tips` | Examine a bounded window of original Commands, newest first. Return only those with no known retained child. An empty page can still have a continuation. |
+| `.checkpoints` | Return metadata in sequence order and resolve each saved state's logical position using its accepted predecessor. |
+| `.gaps` | Return known missing accepted intervals in sequence order. A checkpoint or rejected request can consume a sequence without creating a gap. |
+
+The read identity identifies the acceptance chronology. The current logical
+position follows the original Command for a Redo and that Command's parent for
+an Undo. A new restoration links to the position it followed and separately
+names its origin. Session-only Undo targets can have IDs without retained nodes.
+
+Queries reuse the existing store format. New Commands keep their proven parent
+even after consolidation disables the ordinary fast traversal links. Some
+older stores lack those links. An unavailable link ends that path. A tip
+describes the known retained edges only. Never fill in a missing relationship
+by sorting sequence numbers.
+
+A cursor belongs to one open reader, query, generation, committed version and
+observed position. Discard partial results on `.identityConflict`. Reads acquire
+no holds. A node marked `.fromCurrent` has no known structural gap on the
+reverse route. Validate the actual [Recovery Plan](history-reconstruction.md)
+and its effects before using the state. A held state can remain usable despite
+an intervening gap.
+
 ## Undo depth and eligibility
 
 `HistoryLimits.maxUndoGroups` bounds ordinary Undo and Redo together in

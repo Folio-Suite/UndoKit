@@ -3,29 +3,11 @@
 
 import Foundation
 
-/// Recovery evidence ties a draft and any prepared Command to one field mapping
-/// in a specific working copy and History Generation.
-struct HistoryFieldJournal: Codable {
-    let format: Int
-    let scope: UUID
-    let workingIdentity: UUID
-    let generation: UUID
-    let field: String
-    let mapping: String
-    let codec: String
-    let configuration: Data
-    let version: Int
-    let base: Data
-    let revision: Data
-    let proposed: Data
-    let composing: Bool
-    let prepared: HistoryPreparedEvidence.Command?
-    let rejected: Bool
-}
+internal import UndoKitDraftJournals
 
 @MainActor final class HistoryNativeFieldState {
     let declaration: HistoryField<String>
-    let journalURL: URL
+    private let journal: DraftJournalField
     var base: HistoryFieldSnapshot<String>
     var proposed: String
     var composing = false
@@ -36,101 +18,68 @@ struct HistoryFieldJournal: Codable {
     var requiresExplicitDecision: Bool { requiresDecision && !liveRejectionEditable }
     var requiresDecision = false
 
-    init(_ declaration: HistoryField<String>, snapshot: HistoryFieldSnapshot<String>, journalURL: URL) {
-        self.declaration = declaration
-        base = snapshot
-        proposed = snapshot.value
-        self.journalURL = journalURL
+    init(
+        _ field: HistoryField<String>, snapshot: HistoryFieldSnapshot<String>,
+        directory: DraftJournalDirectory, limits: HistoryLimits
+    ) throws {
+        let mapping = DraftFieldMapping(
+            field: field.id, mapping: field.mappingID, codec: field.codec.identifier,
+            configuration: field.codec.configuration, version: field.version)
+        let binding = try directory.bind(
+            mapping, maxPayloadBytes: limits.maxPayloadBytes, maxMembers: limits.maxMembers,
+            decode: { try field.codec.decode($0) })
+        declaration = field
+        journal = binding.handle
+        if let restored = binding.restored {
+            base = HistoryFieldSnapshot(value: restored.base, revision: restored.journal.revision)
+            proposed = restored.proposed
+            composing = restored.journal.composing
+            prepared = restored.journal.prepared?.value
+            rejected = restored.journal.rejected
+            // The original native callbacks belonged to the previous presentation.
+            requiresDecision = true
+        } else {
+            base = snapshot
+            proposed = snapshot.value
+        }
     }
     func matches(_ other: HistoryField<String>) -> Bool {
-        declaration.operationIdentity == other.operationIdentity && declaration.mappingID == other.mappingID
+        declaration.id.utf8.elementsEqual(other.id.utf8) && declaration.mappingID == other.mappingID
+            && declaration.operationIdentity == other.operationIdentity
             && declaration.version == other.version && declaration.codec.identifier == other.codec.identifier
             && declaration.codec.configuration == other.codec.configuration && declaration.session === other.session
     }
-    func persist(configuration: HistorySessionConfiguration, generation: UUID) throws {
-        // At the original value there may still be live native Redo. Only the
-        // journal is unnecessary when composition and recovery evidence are absent.
+    func persist() throws {
+        // Live Redo can survive a return to the baseline without a recovery obligation.
         if proposed == base.value && !composing && prepared == nil && !requiresDecision {
             try removeJournal()
             return
         }
-        let baseData = try declaration.codec.encode(base.value)
-        let proposedData = try declaration.codec.encode(proposed)
-        guard baseData.count <= configuration.limits.maxPayloadBytes,
-            base.revision.count <= configuration.limits.maxPayloadBytes,
-            proposedData.count <= configuration.limits.maxPayloadBytes
-        else {
-            throw HistoryFailure(.capacity, stage: .preparation, disposition: .suspended)
+        try journalMutation {
+            try journal.capture(DraftCapture(
+                base: declaration.codec.encode(base.value), revision: base.revision,
+                proposed: declaration.codec.encode(proposed), composing: composing,
+                prepared: prepared.map(HistoryPreparedEvidence.Command.init), rejected: rejected))
         }
-        if let prepared {
-            var aggregate = prepared.fingerprint.count
-            guard !prepared.members.isEmpty, prepared.members.count <= configuration.limits.maxMembers else {
-                throw HistoryFailure(.capacity, stage: .preparation, disposition: .suspended)
-            }
-            for member in prepared.members { aggregate += member.payload.data.count }
-            aggregate += prepared.presentation?.data.count ?? 0
-            guard aggregate <= configuration.limits.maxPayloadBytes else {
-                throw HistoryFailure(.capacity, stage: .preparation, disposition: .suspended)
-            }
-        }
-        let journal = HistoryFieldJournal(
-            format: 2, scope: configuration.scope,
-            workingIdentity: configuration.workingIdentity, generation: generation,
-            field: declaration.id, mapping: declaration.mappingID, codec: declaration.codec.identifier,
-            configuration: declaration.codec.configuration, version: declaration.version,
-            base: baseData, revision: base.revision, proposed: proposedData,
-            composing: composing, prepared: prepared.map(HistoryPreparedEvidence.Command.init), rejected: rejected)
-        try FileManager.default.createDirectory(
-            at: journalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        #if os(iOS)
-        let options: Data.WritingOptions = [.atomic, .completeFileProtection]
-        #else
-        let options: Data.WritingOptions = .atomic
-        #endif
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let encoded = try encoder.encode(journal)
-        guard encoded.count <= configuration.limits.maxPayloadBytes * 4 else {
-            throw HistoryFailure(.capacity, stage: .preparation, disposition: .suspended)
-        }
-        try encoded.write(to: journalURL, options: options)
-    }
-    func restore(configuration: HistorySessionConfiguration, generation: UUID) throws {
-        guard FileManager.default.fileExists(atPath: journalURL.path) else { return }
-        // The coordinator registers this field only after the entire restore succeeds.
-        let size = try FileManager.default.attributesOfItem(atPath: journalURL.path)[.size] as? NSNumber
-        guard (size?.int64Value ?? 0) <= Int64(configuration.limits.maxPayloadBytes) * 4 else {
-            throw HistoryFailure(.capacity, stage: .preparation, disposition: .suspended)
-        }
-        let bytes = try Data(contentsOf: journalURL)
-        guard bytes.count <= configuration.limits.maxPayloadBytes * 4 else {
-            throw HistoryFailure(.capacity, stage: .preparation, disposition: .suspended)
-        }
-        let journal: HistoryFieldJournal
-        do { journal = try JSONDecoder().decode(HistoryFieldJournal.self, from: bytes) } catch {
-            throw HistoryFailure(.compatibility, stage: .preparation, disposition: .suspended)
-        }
-        guard journal.format == 2, journal.scope == configuration.scope,
-            journal.workingIdentity == configuration.workingIdentity, journal.generation == generation,
-            journal.field == declaration.id, journal.mapping == declaration.mappingID,
-            journal.codec == declaration.codec.identifier, journal.configuration == declaration.codec.configuration,
-            journal.version == declaration.version
-        else {
-            throw HistoryFailure(.compatibility, stage: .preparation, disposition: .suspended)
-        }
-        base = HistoryFieldSnapshot(value: try declaration.codec.decode(journal.base), revision: journal.revision)
-        proposed = try declaration.codec.decode(journal.proposed)
-        composing = journal.composing
-        prepared = journal.prepared?.value
-        rejected = journal.rejected
-        // A reopened journal restores values and Command evidence. Native
-        // callbacks belonged to the old editor, so the draft requires a decision.
-        liveRejectionEditable = false
-        requiresDecision = true
     }
     func removeJournal() throws {
-        if FileManager.default.fileExists(atPath: journalURL.path) {
-            try FileManager.default.removeItem(at: journalURL)
+        try journalMutation { try journal.remove() }
+    }
+    func retire() { journal.retire() }
+
+    private func journalMutation(_ mutation: () throws -> Void) throws {
+        do { try mutation() } catch let error as DraftJournalEntryError {
+            throw error.historyFailure(stage: .preparation)
+        }
+    }
+}
+
+extension DraftJournalEntryError {
+    @MainActor func historyFailure(stage: HistoryFailureStage) -> HistoryFailure {
+        switch self {
+        case .capacity: HistoryFailure(.capacity, stage: stage, disposition: .suspended)
+        case .compatibility: HistoryFailure(.compatibility, stage: stage, disposition: .suspended)
+        case .unreadable(let underlying): HistorySession.describe(underlying, stage: .preparation)
         }
     }
 }

@@ -42,6 +42,13 @@ import XCTest
 
         let savedCheckpoint = try XCTUnwrap(engine.context.fetch(HistoryCheckpointRecord.fetchRequest()).first)
         let savedTip = try XCTUnwrap(engine.context.fetch(HistoryOperationRecord.fetchRequest()).first)
+        savedCheckpoint.state = Data([0, 4, 3])
+        savedTip.presentationPayload = Data([0, 2, 1])
+        try engine.context.save()
+        XCTAssertThrowsError(try engine.checkpoint(id: checkpoint.id))
+        XCTAssertThrowsError(try engine.presentation(forGroup: tip.id))
+        savedCheckpoint.state = baseline.data
+        savedTip.presentationPayload = presentation.data
         savedCheckpoint.family = Data([0xFF])
         savedTip.presentationFamily = Data([0xFF])
         try engine.context.save()

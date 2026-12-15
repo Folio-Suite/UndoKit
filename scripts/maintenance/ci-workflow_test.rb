@@ -100,6 +100,8 @@ class WorkflowTest < Minitest::Test
 
   def test_maintainer_and_pilcrow_use_local_qa_for_framework_and_patch_changes
     assert_equal 'local', pr_plan('UndoKit/History.swift')['mode']
+    assert_equal 'local', pr_plan('UndoKitDraftJournals/Value.swift', 'UndoKitDraftJournalsTests/ValueTests.swift')['mode']
+    assert_equal 'local', pr_plan('UndoKitHistoryIntegrity/Value.swift', 'UndoKitHistoryIntegrityTests/ValueTests.swift')['mode']
     result = pr_plan('UndoKitPersistence/Store.swift', '.github/maintenance/1.0/127.json', author: 368341868)
     assert_equal '[]', result['checks']
     assert_equal 'local-qa', result['rule']

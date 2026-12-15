@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 the Folio Project
 // SPDX-License-Identifier: MIT
 
-import Darwin
 import Foundation
+internal import UndoKitPersistence
 
 /// How a scope is registered inside an already open physical history store.
 public enum HistoryScopeOpenMode: Sendable {
@@ -90,7 +90,8 @@ public struct HistoryScopeInspection: Equatable, Sendable {
 @MainActor public final class HistoryStore {
     @TaskLocal static var deliveringStores: Set<ObjectIdentifier> = []
     #if DEBUG
-    @TaskLocal static var failInitialRegistrationSave = false
+    @TaskLocal static var beforeInitialRegistrationSave: (@MainActor @Sendable () throws -> Void)?
+    static let beforeDatabaseClose = HistoryDatabase.$beforeClose
     #endif
     /// Canonical URL of the registered store, including for a read-only inspection.
     public let url: URL
@@ -102,7 +103,7 @@ public struct HistoryScopeInspection: Equatable, Sendable {
     public let access: HistoryStoreAccess
     let limits: HistoryLimits
     let database: HistoryDatabase
-    var lockDescriptor: Int32
+    private var writerLease: StoreWriterLease?
     var engines: [UUID: HistoryEngine] = [:]
     var closing = false
     var closed = false
@@ -113,22 +114,17 @@ public struct HistoryScopeInspection: Equatable, Sendable {
     var inspectionDirectory: URL?
     init(url: URL, workingIdentity: UUID, storeIdentity: UUID,
          access: HistoryStoreAccess, limits: HistoryLimits,
-         database: HistoryDatabase, lockDescriptor: Int32) {
+         database: HistoryDatabase) {
         self.url = url
         self.workingIdentity = workingIdentity
         self.storeIdentity = storeIdentity
         self.access = access
         self.limits = limits
         self.database = database
-        self.lockDescriptor = lockDescriptor
     }
 
     deinit {
         if let inspectionDirectory { try? FileManager.default.removeItem(at: inspectionDirectory) }
-        if lockDescriptor >= 0 {
-            flock(lockDescriptor, LOCK_UN)
-            Darwin.close(lockDescriptor)
-        }
     }
 
     /// Upgrades a closed 0.2.0 history at a distinct destination. The conversion
@@ -185,50 +181,16 @@ public struct HistoryScopeInspection: Equatable, Sendable {
         }
         let url = requestedURL.standardizedFileURL.resolvingSymlinksInPath()
         try prepareOpening(at: url, mode: opening.mode, access: access)
-        var descriptor = try acquireOwner(at: url, mode: opening.mode, access: access,
-                                          createIfMissing: opening.mode == .create)
-        let preexistingArtifacts = Set(storeArtifactURLs(at: url).filter {
-            FileManager.default.fileExists(atPath: $0.path)
-        })
-        var owned = descriptor >= 0
-        defer { if owned { flock(descriptor, LOCK_UN); Darwin.close(descriptor) } }
-        var openedStore: HistoryStore?
+        if access == .readOnly {
+            return try await makeValidatedInspection(at: url, opening: opening, validate: validateInspection)
+        }
+        let lease = try await acquireWriter(at: url, opening: opening, validateInspection: validateInspection)
         do {
-            if opening.mode != .create {
-                // A transferred file may arrive without an owner file. Validate the snapshot before
-                // creating one, then compare the original stamps under the acquired writer lock.
-                let before = access == .readWrite && descriptor < 0 ? try openingArtifactStamps(at: url) : nil
-                let inspection = try await makeValidatedInspection(at: url, opening: opening,
-                                                                   validate: validateInspection)
-                if access == .readOnly { return inspection }
-                try await inspection.close()
-                if let before {
-                    descriptor = try acquireOwner(at: url, mode: opening.mode, access: access)
-                    owned = true
-                    guard try openingArtifactStamps(at: url) == before else {
-                        throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
-                    }
-                }
-            }
-            let database = try openDatabase(at: url, readOnly: false)
-            let store = HistoryStore(url: url, workingIdentity: opening.workingIdentity,
-                                     storeIdentity: UUID(), access: access, limits: opening.limits,
-                                     database: database, lockDescriptor: descriptor)
-            openedStore = store
-            // From here, the store owns the descriptor, including during failed registration cleanup.
-            owned = false
-            try store.register(mode: opening.mode)
+            let store = try openWritable(at: url, opening: opening, lease: lease)
+            store.writerLease = lease
             return store
         } catch {
-            if case .create = opening.mode {
-                do {
-                    try cleanFailedOpening(at: url, openedStore: openedStore, preexisting: preexistingArtifacts)
-                } catch let cleanupError {
-                    throw HistoryFailure(.storage, stage: .admission, disposition: .suspended,
-                        underlyingDescription: "Creation failed: \(error). " +
-                            "Cleanup preserved artifacts: \(cleanupError)")
-                }
-            }
+            try withFileErrors { try lease.abandon() }
             throw error
         }
     }
@@ -364,6 +326,7 @@ extension HistoryStore {
         let activeEngines = Array(engines.values)
         for engine in activeEngines { engine.beginClosing() }
         for engine in activeEngines { try await engine.close() }
+        guard !closed else { return }
         do {
             if access == .readWrite { try database.context.save() }
             try database.close()
@@ -372,7 +335,8 @@ extension HistoryStore {
             throw HistoryFailure(.storage, stage: .finalization, disposition: .suspended,
                                  underlyingDescription: String(describing: error))
         }
-        if lockDescriptor >= 0 { flock(lockDescriptor, LOCK_UN); Darwin.close(lockDescriptor); lockDescriptor = -1 }
+        writerLease?.release()
+        writerLease = nil
         closed = true
         if let inspectionDirectory {
             try? FileManager.default.removeItem(at: inspectionDirectory)

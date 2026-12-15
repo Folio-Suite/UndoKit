@@ -91,7 +91,7 @@ extension HistoryTransactionCoordinator {
             checkpoint.family = Data(baseline.family.utf8)
             checkpoint.version = Int64(baseline.version)
             checkpoint.state = baseline.data
-            checkpoint.stateDigest = history.digest(baseline)
+            checkpoint.stateDigest = history.checkpointDigest(baseline)
             try history.addResourceReferences(resources, ownerType: "checkpoint",
                                       ownerKey: history.records.transactionKey(checkpointID))
             try history.saveContext()

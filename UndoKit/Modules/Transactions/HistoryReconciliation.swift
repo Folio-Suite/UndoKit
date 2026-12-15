@@ -40,6 +40,24 @@ extension HistoryTransactionCoordinator {
                         underlyingDescription: transaction.failureDescription))
             }
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
+        case "acceptancePending":
+            // Finalization verifies the ordered manifest against the staged Actions.
+            return finalize(transaction, accepting: true)
+        default:
+            do {
+                // Check before consulting the host. Acceptance rechecks the durable
+                // transaction after the suspension, before staging any Actions.
+                _ = try history.preparedIDs(transaction)
+                return await reconcilePending(transaction)
+            } catch {
+                suspend()
+                return .failure(HistoryFailure(.corruptHistory, stage: .reconciliation, disposition: .suspended))
+            }
+        }
+    }
+
+    private func reconcilePending(_ transaction: HistoryOperationRecord) async -> HistoryResult {
+        switch transaction.stage {
         // The writer saves deliveryStarted before invoking the host. Failure to save
         // cancellation leaves the preparation visible to the next pending scan.
         case "prepared":
@@ -47,8 +65,6 @@ extension HistoryTransactionCoordinator {
             transaction.discardExecutionMaterial()
             do { try history.saveContext() } catch { context.rollback() }
             return .failure(HistoryFailure(.busy, stage: .reconciliation, disposition: .usable))
-        case "acceptancePending":
-            return finalize(transaction, accepting: true)
         case "rejectionPending":
             return finalize(transaction, accepting: false)
         default:

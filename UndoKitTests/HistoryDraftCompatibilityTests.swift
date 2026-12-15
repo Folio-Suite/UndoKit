@@ -194,7 +194,7 @@ import AppKit
         }
         bound.disconnect()
         await reopened.session.close()
-        let retained = try JSONDecoder().decode(HistoryFieldJournal.self, from: Data(contentsOf: journal))
+        let retained = try JSONDecoder().decode(DraftJournalTestEvidence.self, from: Data(contentsOf: journal))
         XCTAssertEqual(retained.prepared?.fingerprint, conflict)
         XCTAssertEqual(try Data(contentsOf: domain), accepted)
 
@@ -205,7 +205,7 @@ import AppKit
             XCTFail("Restoring the original intent did not recover the accepted command")
             return
         }
-        let prepared = try JSONDecoder().decode(HistoryFieldJournal.self, from: original).prepared
+        let prepared = try JSONDecoder().decode(DraftJournalTestEvidence.self, from: original).prepared
         XCTAssertEqual(receipt.token.command, prepared?.id)
         XCTAssertEqual(first.host.state.receipts.count, 1)
         XCTAssertEqual(first.host.state.revision, 1)
@@ -236,6 +236,73 @@ import AppKit
         XCTAssertEqual(first.host.state.revision, 1)
         await reopened.session.close()
         XCTAssertEqual(try Data(contentsOf: misnamed), bytes)
+        await first.close()
+    }
+}
+
+extension HistoryDraftCompatibilityTests {
+    func testMixedDirectoryGrantsNoFieldBindingOrCleanupBeforeCompatibleReopen() async throws {
+        let first = try await closedDraft(losingReply: false)
+        let journal = try first.journalURL()
+        let valid = try Data(contentsOf: journal)
+        let invalid = journal.deletingLastPathComponent().appendingPathComponent("unexpected.json")
+        try valid.write(to: invalid)
+
+        let refused = try await first.reopen()
+        XCTAssertEqual(refused.session.status.issue?.cause, .compatibility)
+        XCTAssertEqual(refused.session.status.issue?.stage, .admission)
+        XCTAssertFalse(refused.session.status.requiresDraftDecision)
+        do {
+            _ = try await refused.adapter()
+            XCTFail("A valid entry granted binding authority despite the invalid directory")
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure.cause, .compatibility)
+        }
+        await refused.session.close()
+        XCTAssertEqual(try Data(contentsOf: journal), valid)
+        XCTAssertEqual(try Data(contentsOf: invalid), valid)
+        XCTAssertTrue(first.host.state.receipts.isEmpty)
+
+        try FileManager.default.removeItem(at: invalid)
+        let recovered = try await first.reopen()
+        let (attachment, restored) = try await recovered.adapter()
+        XCTAssertEqual(restored.value, "preserve me")
+        let decision = await attachment.discardDraft()
+        XCTAssertEqual(decision, .noChange)
+        attachment.disconnect()
+        await recovered.close()
+    }
+
+    func testOpeningReportsCapacityAndUnreadableJournalStages() async throws {
+        let limits = HistoryLimits(maxPayloadBytes: 1_024)
+        let first = try await NativeFieldTestFixture.open(limits: limits)
+        let journal = try first.journalURL()
+        await first.session.close()
+        try FileManager.default.createDirectory(
+            at: journal.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let bytes = Data(repeating: 0, count: 4_097)
+        try bytes.write(to: journal)
+        let oversized = try await NativeFieldTestFixture.open(
+            host: first.host, mode: .existing, sessions: first.sessions, limits: limits)
+        XCTAssertEqual(oversized.session.status.issue?.cause, .capacity)
+        XCTAssertEqual(oversized.session.status.issue?.stage, .admission)
+        await oversized.session.close()
+        XCTAssertEqual(try Data(contentsOf: journal), bytes)
+
+        try FileManager.default.removeItem(at: journal)
+        try FileManager.default.createDirectory(at: journal, withIntermediateDirectories: false)
+        let unreadable = try await NativeFieldTestFixture.open(
+            host: first.host, mode: .existing, sessions: first.sessions, limits: limits)
+        XCTAssertEqual(unreadable.session.status.issue?.cause, .storage)
+        XCTAssertEqual(unreadable.session.status.issue?.stage, .preparation)
+        guard case .unexecuted(let failure) = await unreadable.commands.submit("unrelated") else {
+            XCTFail("An unreadable entry allowed editing")
+            return
+        }
+        XCTAssertEqual(failure.cause, .storage)
+        await unreadable.session.close()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: journal.path))
+        XCTAssertTrue(first.host.state.receipts.isEmpty)
         await first.close()
     }
 }

@@ -37,7 +37,7 @@ extension RetainedHistory {
         row.family = Data(state.family.utf8)
         row.version = Int64(state.version)
         row.state = state.data
-        row.stateDigest = history.digest(state)
+        row.stateDigest = history.checkpointDigest(state)
         try history.addResourceReferences(resources, ownerType: "checkpoint",
                                   ownerKey: history.records.transactionKey(id))
         scopeRow.nextSequence = sequence + 1
@@ -57,11 +57,7 @@ extension RetainedHistory {
             format: "\(#keyPath(HistoryCheckpointRecord.scopeKey)) == %@ AND " +
                 "\(#keyPath(HistoryCheckpointRecord.key)) == %@", scope.uuidString, id.uuidString
         )).first else { return nil }
-        let state = HistoryPayload(family: try history.storedFamily(row.family),
-                                   version: Int(row.version), data: row.state ?? Data())
-        guard row.stateDigest == history.digest(state) else {
-            throw HistoryFailure(.storage, stage: .reconciliation, disposition: .suspended)
-        }
+        let state = try history.checkpointPayload(on: row)
         return HistoryCheckpoint(info: try history.checkpointInfo(row), state: state)
     }
 

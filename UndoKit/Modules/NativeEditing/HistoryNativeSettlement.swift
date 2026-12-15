@@ -5,11 +5,11 @@ import Foundation
 
 extension HistoryNativeCoordinator {
     func capturePrerequisite() throws -> UUID? {
-        // A presentation refresh cannot resolve a session's failed journal inspection.
         // Every ordinary reservation passes here. Host reconciliation stays available.
+        if let journalOpeningFailure { throw journalOpeningFailure }
         if let openingFailure = session.issue { throw openingFailure }
         guard !unknown, issue == nil else { throw issue ?? failure(.hostProtocol, suspended: true) }
-        if fields.values.contains(where: \.requiresExplicitDecision) {
+        if !unboundJournals.isEmpty || fields.values.contains(where: \.requiresExplicitDecision) {
             throw failure(.unresolved, suspended: true)
         }
         guard let transaction else { return nil }
@@ -39,7 +39,7 @@ extension HistoryNativeCoordinator {
                 return nil
             }
             // Put the exact Command in the field journal before entering durable delivery.
-            try persist(state)
+            try state.persist()
             let result = await execute(command)
             try await completeSettlement(result, transaction: currentTransaction, state: state)
             refreshAvailability()
@@ -98,11 +98,11 @@ extension HistoryNativeCoordinator {
                 self.transaction?.id == transaction.id
                 && adapters[transaction.attachment]?.value === transaction.adapter
             state.requiresDecision = true
-            try persist(state)
+            try state.persist()
         case .failure:
             state.liveRejectionEditable = false
             state.requiresDecision = true
-            try persist(state)
+            try state.persist()
         }
     }
     func admissionCompleted(_ result: HistoryResult) async {

@@ -1,7 +1,7 @@
 {
   "UndoKit": {
-    "imports": ["AppKit", "CoreData", "CryptoKit", "Darwin", "Foundation", "SwiftUI", "UIKit", "UndoKitPersistence"],
-    "dependencies": ["UndoKitPersistence"]
+    "imports": ["AppKit", "CoreData", "CryptoKit", "Darwin", "Foundation", "SwiftUI", "UIKit", "UndoKitDraftJournals", "UndoKitHistoryIntegrity", "UndoKitPersistence"],
+    "dependencies": ["UndoKitDraftJournals", "UndoKitHistoryIntegrity", "UndoKitPersistence"]
   },
   "UndoKitPersistence": {
     "imports": ["CoreData", "CryptoKit", "Darwin", "Foundation"],
@@ -14,5 +14,21 @@
   "UndoKitTests": {
     "imports": ["AppKit", "CoreData", "CryptoKit", "Darwin", "Foundation", "SQLite3", "ScaleWorkload", "SwiftUI", "UIKit", "UndoKit", "XCTest"],
     "dependencies": ["ScaleWorkload", "UndoKit"]
+  },
+  "UndoKitDraftJournals": {
+    "imports": ["Foundation"],
+    "dependencies": []
+  },
+  "UndoKitDraftJournalsTests": {
+    "imports": ["Foundation", "UndoKitDraftJournals", "XCTest"],
+    "dependencies": ["UndoKitDraftJournals"]
+  },
+  "UndoKitHistoryIntegrity": {
+    "imports": ["CryptoKit", "Foundation"],
+    "dependencies": []
+  },
+  "UndoKitHistoryIntegrityTests": {
+    "imports": ["CryptoKit", "Foundation", "UndoKitHistoryIntegrity", "XCTest"],
+    "dependencies": ["UndoKitHistoryIntegrity"]
   }
 }

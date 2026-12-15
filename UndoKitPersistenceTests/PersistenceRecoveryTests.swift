@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 the Folio Project
 // SPDX-License-Identifier: MIT
 
-import Darwin
 import Foundation
 import UndoKitPersistence
 import XCTest
@@ -60,8 +59,8 @@ import XCTest
         let provenance = Data("original".utf8)
         try writeDatabase(at: source, provenance: provenance)
         let original = try Data(contentsOf: source)
-        let owner = try StoreFiles.acquireOwner(at: source, writable: true, creatingStore: false)
-        defer { _ = close(owner) }
+        let owner = try StoreWriterLease.acquire(at: source)
+        defer { owner.release() }
 
         do {
             try await StoreMigration.run(from: source, to: destination, convert: { _, _, _ in

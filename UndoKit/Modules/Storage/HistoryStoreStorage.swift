@@ -30,20 +30,50 @@ extension HistoryStore {
     #if DEBUG
     @TaskLocal static var failCopyAfterCreation = false
     #endif
-    static func acquireOwner(at url: URL, mode: HistoryOpenMode, access: HistoryStoreAccess,
-                             createIfMissing: Bool = true) throws -> Int32 {
-        try withFileErrors {
-            try StoreFiles.acquireOwner(at: url, writable: access == .readWrite,
-                                        creatingStore: mode == .create, createIfMissing: createIfMissing)
+    static func acquireWriter(
+        at url: URL, opening: Opening, validateInspection: @MainActor (HistoryStore) throws -> Void
+    ) async throws -> StoreWriterLease {
+        if opening.mode == .create {
+            return try withFileErrors { try StoreWriterLease.acquire(at: url, creatingStore: true) }
+        }
+        let preflight = try withFileErrors { try StoreWriterLease.preflight(at: url) }
+        let stamps = try withFileErrors { try StoreFiles.artifactStamps(at: url) }
+        let inspection = try await makeValidatedInspection(at: url, opening: opening, validate: validateInspection)
+        try await inspection.close()
+        return try withFileErrors {
+            // An ownerless transfer acquires its owner only after inspection succeeds.
+            if let preflight {
+                try preflight.validate(matching: stamps)
+                return preflight
+            }
+            return try StoreWriterLease.acquire(at: url, matching: stamps)
         }
     }
 
-    static func cleanFailedOpening(at url: URL, openedStore: HistoryStore?, preexisting: Set<URL>) throws {
-        if let openedStore {
-            try openedStore.removeFailedCreationArtifacts(preexisting: preexisting)
-        } else {
-            try removeCreatedArtifacts(at: url, preexisting: preexisting)
+    static func openWritable(at url: URL, opening: Opening, lease: StoreWriterLease) throws -> HistoryStore {
+        try withFileErrors { try lease.validate() }
+        let database = try openDatabase(at: url, readOnly: false)
+        let store = HistoryStore(url: url, workingIdentity: opening.workingIdentity,
+            storeIdentity: UUID(), access: .readWrite, limits: opening.limits, database: database)
+        let created = try opening.mode == .create ? withFileErrors { try lease.captureCreationArtifacts() } : nil
+        do {
+            try store.register(mode: opening.mode)
+        } catch {
+            do {
+                database.context.rollback()
+                if let created {
+                    try lease.cleanFailedCreation(created) { try database.close() }
+                } else {
+                    try database.close()
+                }
+            } catch let cleanupError {
+                throw HistoryFailure(.storage, stage: .admission, disposition: .suspended,
+                    underlyingDescription: "Registration failed: \(error). " +
+                        "Cleanup preserved artifacts: \(cleanupError)")
+            }
+            throw error
         }
+        return store
     }
 
     static func prepareOpening(at url: URL, mode: HistoryOpenMode, access: HistoryStoreAccess) throws {
@@ -64,31 +94,20 @@ extension HistoryStore {
         }
     }
 
-    typealias FileIdentity = StoreFiles.Identity
-
     static func storeArtifactURLs(at url: URL) -> [URL] {
         StoreFiles.artifactURLs(at: url)
     }
 
-    static func fileIdentity(at url: URL) throws -> FileIdentity {
-        do {
-            return try StoreFiles.identity(at: url)
-        } catch let failure as StoreFiles.Failure {
-            throw failure.historyFailure
-        }
-    }
-
-    static func removeCreatedArtifacts(at url: URL, preexisting: Set<URL>,
-                                       expected: [URL: FileIdentity]? = nil) throws {
+    private static func removeFailedCopyArtifacts(at url: URL) throws {
         let manager = FileManager.default
-        let candidates = storeArtifactURLs(at: url).filter { !preexisting.contains($0) }
+        let candidates = storeArtifactURLs(at: url)
         // Check the whole family before deleting anything. A replaced artifact may belong to another owner.
-        let identities = try expected ?? Dictionary(uniqueKeysWithValues: candidates.compactMap { candidate in
+        let identities = try Dictionary(uniqueKeysWithValues: candidates.compactMap { candidate in
             manager.fileExists(atPath: candidate.path)
-                ? (candidate, try fileIdentity(at: candidate)) : nil
+                ? (candidate, try withFileErrors { try StoreFiles.identity(at: candidate) }) : nil
         })
         for candidate in candidates where manager.fileExists(atPath: candidate.path) {
-            guard identities[candidate] == (try fileIdentity(at: candidate)) else {
+            guard identities[candidate] == (try withFileErrors { try StoreFiles.identity(at: candidate) }) else {
                 throw HistoryFailure(.storage, stage: .admission, disposition: .suspended,
                                      underlyingDescription: "History artifact changed: \(candidate.path)")
             }
@@ -98,25 +117,7 @@ extension HistoryStore {
         }
     }
 
-    func removeFailedCreationArtifacts(preexisting: Set<URL>) throws {
-        // Capture identities before Core Data closes and potentially removes its sidecars.
-        let candidates = Self.storeArtifactURLs(at: url).filter { !preexisting.contains($0) }
-        let identities = try Dictionary(uniqueKeysWithValues: candidates.compactMap { candidate in
-            FileManager.default.fileExists(atPath: candidate.path)
-                ? (candidate, try Self.fileIdentity(at: candidate)) : nil
-        })
-        context.rollback()
-        try database.close()
-        try Self.removeCreatedArtifacts(at: url, preexisting: preexisting, expected: identities)
-    }
-
-    static func openingArtifactStamps(at url: URL) throws -> [String: StoreFiles.ArtifactStamp] {
-        try withFileErrors {
-            try StoreFiles.artifactStamps(at: url)
-        }
-    }
-
-    private static func withFileErrors<Value>(_ operation: () throws -> Value) throws -> Value {
+    static func withFileErrors<Value>(_ operation: () throws -> Value) throws -> Value {
         do {
             return try operation()
         } catch let failure as StoreFiles.Failure {
@@ -134,7 +135,7 @@ extension HistoryStore {
             // Keep the canonical URL as the public identity. The coordinator reads the private files.
             let inspection = HistoryStore(url: url, workingIdentity: opening.workingIdentity,
                 storeIdentity: UUID(), access: .readOnly, limits: opening.limits,
-                database: database, lockDescriptor: -1)
+                database: database)
             inspection.inspectionDirectory = snapshot.directory
             do {
                 try inspection.validateRegistration(mode: opening.mode)
@@ -207,7 +208,7 @@ extension HistoryStore {
         } catch {
             // Never offer an incomplete destination. Preserve the live source and
             // remove every owned destination artifact, including SQLite journals.
-            do { try Self.removeCreatedArtifacts(at: destination, preexisting: []) } catch let cleanupError {
+            do { try Self.removeFailedCopyArtifacts(at: destination) } catch let cleanupError {
                 throw HistoryFailure(.storage, stage: .finalization, disposition: .usable,
                     underlyingDescription: "Copy failed: \(error). Destination cleanup failed: \(cleanupError)")
             }

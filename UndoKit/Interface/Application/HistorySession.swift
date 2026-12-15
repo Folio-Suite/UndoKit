@@ -182,38 +182,11 @@ enum HistoryNativeOperation { case settle, undo, redo }
         do {
             try requireHandle(epoch: handle.epoch, generation: handle.generation, operation: handle.operation.erased)
             guard let engine else { throw failure(.missingHistory) }
-            let reservation: HistoryTransactionCoordinator.Reservation
-            // Encoding may suspend on the handler's actor. Reserve first so
-            // faster encoding cannot overtake an earlier admitted Command.
-            switch engine.transaction.reserve() {
-            case .success(let admitted): reservation = admitted
-            case .failure(let failure): return .unexecuted(failure)
-            }
-            #if DEBUG
-            reservation.injectFinalizationFailure = injectFinalizationFailure
-            #endif
-            let encoding: Task<Void, Never>?
-            do {
-                // Capture before encoding can suspend. The host's capture callback freezes
-                // references; codecs then run on the registered handler's actor.
-                let captured = try values.map(handle.operation.capture)
-                let operation = handle.operation
-                encoding = Task { @MainActor in
-                    do {
-                        let command = try await operation.encodeValues(captured, reservation.generation)
-                        engine.transaction.complete(reservation, request: .command(command))
-                    } catch {
-                        engine.transaction.fail(reservation, failure: Self.describeInput(error))
-                    }
-                }
-            } catch {
-                engine.transaction.fail(reservation, failure: Self.describeInput(error))
-                encoding = nil
-            }
-            let result = await engine.transaction.result(of: reservation)
-            // Cancellation or closure can finish the slot ahead of its codec.
-            // A late completion cannot reactivate a terminal reservation.
-            encoding?.cancel()
+            let operation = handle.operation
+            let result = await engine.transaction.captureAndEnqueue(
+                injectFinalizationFailure: injectFinalizationFailure,
+                capture: { try values.map(operation.capture) },
+                encode: { try await operation.encodeValues($0, $1) })
             return HistorySubmissionResult(result)
         } catch { return .unexecuted(Self.describe(error, stage: .admission)) }
     }
@@ -291,17 +264,16 @@ enum HistoryNativeOperation { case settle, undo, redo }
     func requestNativeOperation(_ kind: HistoryNativeOperation) {
         guard !opening, !closed, !closeRequested, let engine else { return }
         if kind != .settle { nativeCoordinator.prepareExplicitInverse() }
-        guard case .success(let slot) = engine.transaction.reserve() else { return }
         let request: HistoryTransactionCoordinator.Request
         switch kind {
         case .settle: request = .settle
-        case .undo: request = .undo(expectedGeneration: slot.generation)
-        case .redo: request = .redo(expectedGeneration: slot.generation)
+        case .undo: request = .undo(expectedGeneration: engine.snapshot.generation)
+        case .redo: request = .redo(expectedGeneration: engine.snapshot.generation)
         }
-        engine.transaction.complete(slot, request: request)
+        guard case .success(let admission) = engine.transaction.admit(request) else { return }
         let id = UUID()
         nativeOperations[id] = Task { @MainActor [weak self] in
-            _ = await engine.transaction.result(of: slot)
+            _ = await admission.result()
             self?.nativeOperations.removeValue(forKey: id)
         }
     }
@@ -344,11 +316,5 @@ enum HistoryNativeOperation { case settle, undo, redo }
             ?? HistoryFailure(
                 .storage, stage: stage,
                 disposition: .suspended, underlyingDescription: String(describing: error))
-    }
-    private static func describeInput(_ error: Error) -> HistoryFailure {
-        error as? HistoryFailure
-            ?? HistoryFailure(
-                .invalidInput, stage: .admission,
-                disposition: .usable, underlyingDescription: String(describing: error))
     }
 }

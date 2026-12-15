@@ -58,7 +58,8 @@ extension HistoryTransactionCoordinator {
     private func retireGeneration(adopting baseline: HistoryPayload,
                                   resources: [HistoryObjectReference],
                                   protection: any HistoryRecoveryProtection) throws -> UUID {
-        guard history.valid(baseline), history.valid(resources), history.hasCapacity(bytes: baseline.data.count) else {
+        guard history.valid(baseline), HistoryScopeStorage.valid(resources),
+              history.hasCapacity(bytes: baseline.data.count) else {
             throw HistoryFailure(.capacity, stage: .admission, disposition: .usable)
         }
         let generation = UUID()

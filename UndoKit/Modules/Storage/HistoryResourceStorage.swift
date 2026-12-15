@@ -5,7 +5,7 @@ import CoreData
 import Foundation
 
 extension HistoryScopeStorage {
-    func valid(_ resources: [HistoryObjectReference]) -> Bool {
+    nonisolated static func valid(_ resources: [HistoryObjectReference]) -> Bool {
         resources.count <= 1_000 && Set(resources).count == resources.count &&
         resources.allSatisfy { reference in
             !reference.objectKey.isEmpty && reference.objectKey.utf8.count <= 512 &&

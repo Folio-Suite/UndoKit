@@ -45,18 +45,7 @@ extension HistoryTransactionCoordinator {
         // bytes must fit together and all Redo bytes must fit together.
         let ids = try history.preparedIDs(transaction)
         guard effects.map(\.memberID) == ids,
-              effects.allSatisfy({
-                  history.valid($0.undo) && history.valid($0.redo) && history.valid($0.resources)
-              }),
-              effects.reduce(0, { $0 + $1.resources.count }) <= 10_000,
-              effects.reduce(0, { total, effect in
-                  total + effect.resources.reduce(0) { bytes, reference in
-                      bytes + reference.objectKey.utf8.count +
-                          (reference.versionKey?.utf8.count ?? 0) + 64
-                  }
-              }) <= limits.maxPayloadBytes,
-              effects.reduce(0, { $0 + $1.undo.data.count }) <= limits.maxPayloadBytes,
-              effects.reduce(0, { $0 + $1.redo.data.count }) <= limits.maxPayloadBytes else {
+              HistoryEffectBudget.accepts(effects, limit: limits.maxPayloadBytes) else {
             suspend()
             return .failure(HistoryFailure(.hostProtocol, stage: .reconciliation, disposition: .suspended))
         }

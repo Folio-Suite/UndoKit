@@ -25,6 +25,21 @@ reverse ordinal order. A checkpoint-source plan visits groups and members forwar
 A checkpoint target uses that checkpoint as its complete baseline and needs no
 transition reads.
 
+## Typed effect readers
+
+Use `handler.recoveryEffect(_:groupID:ordinal:from:)` with the open session's
+advanced reader for a single member. UndoKit checks the plan and the stored
+member's integrity through the normal material read. It resolves the family
+in that session and verifies the handler, effect version, codec identifier
+and settings before decoding on the handler's actor. Reacquire the correct
+handler at reopen. A codec or representation mismatch fails the typed read.
+Preserve the evidence and supply a compatible reader before retrying.
+
+The member ID and ordinal stay attached to the directional value. Non-Sendable
+values remain on the owning actor. The host applies them to isolated state
+in traversal order and validates the result. Mixed-family hosts that store
+their own opaque formats can continue to read raw material.
+
 ## Bounded read loop
 
 1. Create a plan with `beginRecoveryPlan(from:to:using:)`.

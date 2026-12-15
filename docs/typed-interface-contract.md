@@ -21,6 +21,28 @@ Mixed-family work requires paired callbacks for whole-group atomic execution
 and authoritative lookup by token. See
 [Connect your own model](../UndoKit/UndoKit.docc/Integration/HostingYourModel.md).
 
+## Prepare a typed outcome
+
+A handler can call `prepareEffects(_:context:)` with the complete group before
+saving. The delivery context binds the handler, token, ordered member identities
+and active store limit. Only the current callback can prepare effects. Both a
+caller-created context and one retained from an earlier callback are refused.
+The two directions have independent byte limits, including the codec envelopes.
+Resource references have their own count and byte checks. A size or resource
+refusal before any host change permits rejection. A codec can also throw.
+
+The returned `HistoryPreparedEffects` holds an in-memory proposal. Preserve the
+proposed values and save durable evidence with the change. Return its `outcome`
+only after commit. Live acceptance uses the exact encoded group. Mixing prepared
+members, substituting another token or returning incomplete evidence after a
+possible commit leaves the operation unresolved. Lookup after reopening must
+still establish an authoritative receipt for that token. A host that reconstructs
+typed values from receipts must retain its matching codecs. Ordinary
+`.accepted(effects)` remains supported and encodes those values during delivery.
+
+See [the public host example](../UndoKit/UndoKit.docc/Integration/HostingYourModel.md#check-the-actual-encoded-effects)
+and [typed previews](history-reconstruction.md#typed-effect-readers).
+
 ## Admission and stable intent
 
 Ordinary Command values are transferable. A declaration's capture function

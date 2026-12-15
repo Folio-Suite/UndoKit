@@ -121,6 +121,9 @@ public struct HistoryDelivery: Sendable {
     /// Host-authored historical provenance, if this delivery restores an earlier state.
     public let restorationOrigin: UUID?
 
+    // Only a delivery admitted by the engine carries its actual per-direction budget.
+    var effectByteLimit: Int?
+
     /// Packages a complete delivery without preparing a transaction or establishing acceptance.
     public init(token: HistoryToken, kind: HistoryDeliveryKind, members: [HistoryMember], restorationOrigin: UUID?) {
         self.token = token

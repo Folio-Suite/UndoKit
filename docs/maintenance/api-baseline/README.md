@@ -7,10 +7,19 @@ SPDX-License-Identifier: MIT
 
 ## Proposed 1.1 inventory
 
-The [macOS](macos.tsv) and [iOS Simulator](ios-simulator.tsv) inventories on
-`main` include the proposed [branch queries](../../history-retention-contract.md#reading-branches)
-for #159. They add 39 declarations and 27 relationships per platform to the
-1.0 baseline. The Debug-only additions are unchanged. A browser can continue
+The [macOS](macos.tsv) and [iOS Simulator](ios-simulator.tsv) inventories add
+12 declarations and two conditional relationships per platform for #160.
+Both typed handler protocols gain preparation and recovery methods through
+extensions. No new conformance requirement or outcome case is needed. Existing
+handlers can keep returning `.accepted(effects)`. To check a group before saving,
+use `let prepared = try prepareEffects(effects, context: context)` and return
+`prepared.outcome` after the atomic commit. See the
+[typed host example](../../../UndoKit/UndoKit.docc/Integration/HostingYourModel.md#check-the-actual-encoded-effects)
+and [reader contract](../../history-reconstruction.md#typed-effect-readers).
+The stored codec envelopes and existing history format are unchanged.
+
+The [branch queries](../../history-retention-contract.md#reading-branches) for
+#159 added 39 declarations and 27 relationships per platform to the 1.0 baseline. The Debug-only additions are unchanged. A browser can continue
 using `historyPage(limit:)` for chronology or request
 `try reader.branchPage(.ancestry(from: nil), limit: 20)` for the active path.
 The example assumes a page size of at least 20. Existing conformers have a

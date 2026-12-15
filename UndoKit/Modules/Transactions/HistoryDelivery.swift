@@ -265,9 +265,11 @@ extension HistoryTransactionCoordinator {
         try history.saveContext()
         transaction.stage = "deliveryStarted"
         try history.saveContext()
-        return HistoryDelivery(
+        var delivery = HistoryDelivery(
             token: token, kind: kind, members: command.members,
             restorationOrigin: command.restorationOrigin)
+        delivery.effectByteLimit = limits.maxPayloadBytes
+        return delivery
     }
 
 }

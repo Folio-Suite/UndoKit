@@ -70,32 +70,13 @@ struct HistorySessionOperationDefinition<Handler: HistoryTypedOperationHandler>:
     }
 
     func effects(_ members: [HistoryMember]) throws -> [(UUID, Handler.Effect)] {
-        try members.map { ($0.id, try effectCodec.decode(effectEnvelope($0.payload).bytes)) }
+        try members.map { ($0.id, try decodeEffect($0.payload)) }
     }
 
-    func outcome(_ value: HistoryTypedOutcome<Handler.Effect>, members: [UUID]? = nil) -> HistoryHostOutcome {
-        switch value {
-        case .rejected: return .rejected
-        case .unresolved: return .unresolved
-        case .accepted(let effects):
-            // Acceptance may already be durable on the host. A member mismatch
-            // or encoding failure leaves UndoKit without usable evidence until lookup.
-            guard members == nil || members == effects.map(\.memberID) else { return .unresolved }
-            do {
-                return .accepted(
-                    try effects.map {
-                        HistoryEffect(
-                            memberID: $0.memberID,
-                            undo: HistoryPayload(
-                                family: operation, version: effectVersion,
-                                data: try encodeEnvelope($0.undo, using: effectCodec)),
-                            redo: HistoryPayload(
-                                family: operation, version: effectVersion,
-                                data: try encodeEnvelope($0.redo, using: effectCodec)), resources: $0.resources)
-                    })
-            } catch { return .unresolved }
-        }
+    func decodeEffect(_ payload: HistoryPayload) throws -> Handler.Effect {
+        try effectCodec.decode(effectEnvelope(payload).bytes)
     }
+
     private func incompatible() -> HistoryFailure {
         HistoryFailure(.compatibility, stage: .delivery, disposition: .usable)
     }
@@ -139,21 +120,23 @@ extension HistoryOperationHandler {
         let value: HistoryTypedOutcome<Effect>
         // Decode the entire group before the first host effect is possible.
         // A decoding failure can therefore leave the scope usable.
+        let preparation = HistoryEffectPreparation(definition: definition, delivery: delivery)
         do {
-            let context = HistoryOperationContext(token: delivery.token, restorationOrigin: delivery.restorationOrigin)
+            defer { withExtendedLifetime(preparation) {} }
+            let context = preparation.context(for: delivery)
             switch delivery.kind {
             case .command: value = await apply(try definition.commands(delivery.members), context: context)
             case .undo: value = await undo(try definition.effects(delivery.members), context: context)
             case .redo: value = await redo(try definition.effects(delivery.members), context: context)
             }
         } catch { return .failure(HistoryFailure(.compatibility, stage: .delivery, disposition: .usable)) }
-        return definition.outcome(value, members: delivery.members.map(\.id))
+        return definition.outcome(value, token: delivery.token, members: preparation.memberIDs)
     }
     func lookupSession(
         _ token: HistoryToken,
         definition: HistorySessionOperationDefinition<Self>
     ) async -> HistoryHostOutcome {
-        definition.outcome(await outcome(for: token))
+        definition.outcome(await outcome(for: token), token: token)
     }
 }
 
@@ -169,20 +152,22 @@ extension HistoryOperationHandler {
         definition: HistorySessionOperationDefinition<Self>
     ) async -> HistoryHostOutcome {
         let value: HistoryTypedOutcome<Effect>
+        let preparation = HistoryEffectPreparation(definition: definition, delivery: delivery)
         do {
-            let context = HistoryOperationContext(token: delivery.token, restorationOrigin: delivery.restorationOrigin)
+            defer { withExtendedLifetime(preparation) {} }
+            let context = preparation.context(for: delivery)
             switch delivery.kind {
             case .command: value = await apply(try definition.commands(delivery.members), context: context)
             case .undo: value = await undo(try definition.effects(delivery.members), context: context)
             case .redo: value = await redo(try definition.effects(delivery.members), context: context)
             }
         } catch { return .failure(HistoryFailure(.compatibility, stage: .delivery, disposition: .usable)) }
-        return definition.outcome(value, members: delivery.members.map(\.id))
+        return definition.outcome(value, token: delivery.token, members: preparation.memberIDs)
     }
     func lookupSession(
         _ token: HistoryToken,
         definition: HistorySessionOperationDefinition<Self>
     ) async -> HistoryHostOutcome {
-        definition.outcome(await outcome(for: token))
+        definition.outcome(await outcome(for: token), token: token)
     }
 }

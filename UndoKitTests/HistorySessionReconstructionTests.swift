@@ -63,6 +63,15 @@ private actor AdditionHost {
         }
     }
 
+    private func checkPath(_ reader: any HistoryReading, _ identity: HistoryReadIdentity,
+                           _ firstID: UUID, _ lastID: UUID) throws {
+        let branch = try reader.branchPage(.ancestry(from: nil), limit: 2)
+        XCTAssertEqual(branch.position.identity, identity)
+        XCTAssertEqual(branch.position.nextUndo, lastID)
+        XCTAssertEqual(branch.nodes.map(\.entry.groupID), [lastID, firstID])
+        XCTAssertEqual(branch.nodes.map(\.entry.memberCount), [2, 2])
+    }
+
     func testPagedReconstructionAndActionNamesReferToTheSameAcceptedGroups() async throws {
         let host = AdditionHost()
         let session = try await openSession(host: host)
@@ -77,6 +86,7 @@ private actor AdditionHost {
         let lastID = try XCTUnwrap(entries.last?.groupID)
         let identity = try reader.readIdentity()
         XCTAssertEqual(identity.latestGroupID, lastID)
+        try checkPath(reader, identity, firstID, lastID)
         XCTAssertEqual(try reader.presentation(forGroup: firstID), payload(3))
         let labels = try reader.nativeActionNames { label in
             String(bytes: label.data, encoding: .utf8).map { "Add " + $0 }

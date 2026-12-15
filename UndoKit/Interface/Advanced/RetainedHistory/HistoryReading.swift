@@ -15,6 +15,7 @@ import Foundation
 /// ### Browse groups
 ///
 /// - ``readIdentity()``
+/// - ``branchPage(_:after:limit:)``
 /// - ``historyPage(limit:)``
 /// - ``historyPage(after:limit:)``
 /// - ``presentation(forGroup:)``
@@ -54,6 +55,15 @@ import Foundation
 
     /// Returns committed structural history in bounded pages without decoding host payloads.
     func historyPage(after sequence: Int64?, limit: Int) throws -> [HistoryEntry]
+
+    /// Reads a structural page without changing the document or protecting the returned groups.
+    /// Start with a nil cursor and keep the same query until the returned cursor is nil.
+    /// - Throws: `.capacity` outside `1...maxReadPage`, `.missingHistory` for an absent group,
+    ///   or `.invalidInput` for a child query on an Undo or Redo. A stale or unrelated cursor
+    ///   fails with ``HistoryFailureCause/identityConflict``. Discard the pages and restart.
+    ///   Readers without structural support throw `.compatibility`.
+    func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?,
+                    limit: Int) throws -> HistoryBranchPage
 
     // MARK: - Presentation
 
@@ -120,6 +130,17 @@ import Foundation
 // MARK: - Reading conveniences
 
 extension HistoryReading {
+    /// Starts a branch query at its first page.
+    public func branchPage(_ query: HistoryBranchQuery, limit: Int) throws -> HistoryBranchPage {
+        try branchPage(query, after: nil, limit: limit)
+    }
+
+    /// Existing third-party chronological readers can decline branch queries.
+    public func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?,
+                           limit: Int) throws -> HistoryBranchPage {
+        throw HistoryFailure(.compatibility, stage: .admission, disposition: .usable)
+    }
+
     /// Begins the checkpoint metadata listing at its first page.
     public func checkpoints(limit: Int) throws -> [HistoryCheckpointInfo] {
         try checkpoints(after: nil, limit: limit)
@@ -151,6 +172,12 @@ extension HistoryReading {
 // MARK: - Scope forwarding
 
 extension HistoryEngine {
+    /// Reads the logical history without changing selection or acquiring a Recovery Plan.
+    public func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?,
+                           limit: Int) throws -> HistoryBranchPage {
+        try retained.branchPage(query, after: cursor, limit: limit)
+    }
+
     /// Reads one integrity-checked opaque checkpoint, or nil if absent.
     /// The host decodes and validates its state; this never performs restoration.
     public func checkpoint(id: UUID) throws -> HistoryCheckpoint? {

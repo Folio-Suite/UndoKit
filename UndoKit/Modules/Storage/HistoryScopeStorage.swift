@@ -203,3 +203,31 @@ import Foundation
         return row
     }
 }
+
+extension HistoryScopeStorage {
+    enum BranchStep {
+        case group(HistoryOperationRecord)
+        case parent(HistoryOperationRecord)
+    }
+
+    /// Both finalization and browsing resolve an inverse against its original Command.
+    func branchStep(after row: HistoryOperationRecord) throws -> BranchStep? {
+        guard let kind = HistoryEntryKind(rawValue: row.kind ?? "") else { return nil }
+        if kind == .command { return .group(row) }
+        guard let key = row.targetGroupID, let original = try records.groupRecord(key: key),
+              original.kind == HistoryEntryKind.command.rawValue, original.sequence < row.sequence else { return nil }
+        return kind == .undo ? .parent(original) : .group(original)
+    }
+
+    // A pruned or invalidated Undo window disables the fast traversal heads. New Commands
+    // can still record the proven logical predecessor without restoring ordinary eligibility.
+    func branchPredecessor(in row: HistoryScopeRecord) throws -> String? {
+        guard row.latestAcceptedSequence > 0, row.latestAcceptedSequence >= row.undoFloorSequence,
+              let previous = try records.acceptedGroup(at: row.latestAcceptedSequence) else { return nil }
+        switch try branchStep(after: previous) {
+        case .group(let command): return command.commandID
+        case .parent(let command): return command.previousUndoKey
+        case .none: return nil
+        }
+    }
+}

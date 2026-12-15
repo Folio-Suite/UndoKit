@@ -17,6 +17,66 @@ HistoryAttachment.retryDraft()	swift.method	public	@MainActor func retryDraft() 
 HistoryAttachment.status	swift.property	public	@MainActor var status: HistorySessionStatus { get }
 HistoryAttachment.undo()	swift.method	public	@MainActor func undo() async -> HistorySubmissionResult
 HistoryAttachment.undoManager	swift.property	public	@MainActor var undoManager: UndoManager { get }
+HistoryBranchCheckpoint	conformsTo	Swift.Equatable
+HistoryBranchCheckpoint	conformsTo	Swift.Sendable
+HistoryBranchCheckpoint	conformsTo	Swift.SendableMetatype
+HistoryBranchCheckpoint	swift.struct	public	struct HistoryBranchCheckpoint
+HistoryBranchCheckpoint.info	swift.property	public	let info: HistoryCheckpointInfo
+HistoryBranchCheckpoint.position	swift.property	public	let position: HistoryBranchLink
+HistoryBranchCursor	conformsTo	Swift.Equatable
+HistoryBranchCursor	conformsTo	Swift.Sendable
+HistoryBranchCursor	conformsTo	Swift.SendableMetatype
+HistoryBranchCursor	swift.struct	public	struct HistoryBranchCursor
+HistoryBranchLink	conformsTo	Swift.Equatable
+HistoryBranchLink	conformsTo	Swift.Sendable
+HistoryBranchLink	conformsTo	Swift.SendableMetatype
+HistoryBranchLink	swift.enum	public	enum HistoryBranchLink
+HistoryBranchLink.group(_:)	swift.enum.case	public	case group(UUID)
+HistoryBranchLink.recordingBoundary	swift.enum.case	public	case recordingBoundary
+HistoryBranchLink.root	swift.enum.case	public	case root
+HistoryBranchLink.unavailable	swift.enum.case	public	case unavailable
+HistoryBranchNode	conformsTo	Swift.Equatable
+HistoryBranchNode	conformsTo	Swift.Sendable
+HistoryBranchNode	conformsTo	Swift.SendableMetatype
+HistoryBranchNode	swift.struct	public	struct HistoryBranchNode
+HistoryBranchNode.entry	swift.property	public	let entry: HistoryEntry
+HistoryBranchNode.parent	swift.property	public	let parent: HistoryBranchLink
+HistoryBranchNode.recovery	swift.property	public	let recovery: HistoryBranchRecovery
+HistoryBranchPage	conformsTo	Swift.Equatable
+HistoryBranchPage	conformsTo	Swift.Sendable
+HistoryBranchPage	conformsTo	Swift.SendableMetatype
+HistoryBranchPage	swift.struct	public	struct HistoryBranchPage
+HistoryBranchPage.ancestryStart	swift.property	public	let ancestryStart: HistoryBranchLink?
+HistoryBranchPage.checkpoints	swift.property	public	let checkpoints: [HistoryBranchCheckpoint]
+HistoryBranchPage.gaps	swift.property	public	let gaps: [ClosedRange<Int64>]
+HistoryBranchPage.nextCursor	swift.property	public	let nextCursor: HistoryBranchCursor?
+HistoryBranchPage.nodes	swift.property	public	let nodes: [HistoryBranchNode]
+HistoryBranchPage.position	swift.property	public	let position: HistoryBranchPosition
+HistoryBranchPosition	conformsTo	Swift.Equatable
+HistoryBranchPosition	conformsTo	Swift.Sendable
+HistoryBranchPosition	conformsTo	Swift.SendableMetatype
+HistoryBranchPosition	swift.struct	public	struct HistoryBranchPosition
+HistoryBranchPosition.current	swift.property	public	let current: HistoryBranchLink
+HistoryBranchPosition.identity	swift.property	public	let identity: HistoryReadIdentity
+HistoryBranchPosition.nextRedo	swift.property	public	let nextRedo: UUID?
+HistoryBranchPosition.nextUndo	swift.property	public	let nextUndo: UUID?
+HistoryBranchQuery	conformsTo	Swift.Equatable
+HistoryBranchQuery	conformsTo	Swift.Sendable
+HistoryBranchQuery	conformsTo	Swift.SendableMetatype
+HistoryBranchQuery	swift.enum	public	enum HistoryBranchQuery
+HistoryBranchQuery.ancestry(from:)	swift.enum.case	public	case ancestry(from: UUID?)
+HistoryBranchQuery.checkpoints	swift.enum.case	public	case checkpoints
+HistoryBranchQuery.children(parent:)	swift.enum.case	public	case children(parent: UUID?)
+HistoryBranchQuery.gaps	swift.enum.case	public	case gaps
+HistoryBranchQuery.tips	swift.enum.case	public	case tips
+HistoryBranchRecovery	conformsTo	Swift.Equatable
+HistoryBranchRecovery	conformsTo	Swift.Hashable
+HistoryBranchRecovery	conformsTo	Swift.Sendable
+HistoryBranchRecovery	conformsTo	Swift.SendableMetatype
+HistoryBranchRecovery	swift.enum	public	enum HistoryBranchRecovery
+HistoryBranchRecovery.fromCurrent	swift.enum.case	public	case fromCurrent
+HistoryBranchRecovery.gap	swift.enum.case	public	case gap
+HistoryBranchRecovery.recordingBoundary	swift.enum.case	public	case recordingBoundary
 HistoryCheckpoint	conformsTo	Swift.Equatable
 HistoryCheckpoint	conformsTo	Swift.Sendable
 HistoryCheckpoint	conformsTo	Swift.SendableMetatype
@@ -105,6 +165,7 @@ HistoryEngine	conformsTo	Swift.Sendable
 HistoryEngine	conformsTo	Swift.SendableMetatype
 HistoryEngine	swift.class	public	@MainActor final class HistoryEngine
 HistoryEngine.beginRecoveryPlan(from:to:using:)	swift.method	public	@MainActor func beginRecoveryPlan(from source: HistoryRecoverySource = .current, to target: HistoryRecoveryTarget, using evidence: HistoryReconstructionEvidence) throws -> HistoryRecoveryPlan
+HistoryEngine.branchPage(_:after:limit:)	swift.method	public	@MainActor func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?, limit: Int) throws -> HistoryBranchPage
 HistoryEngine.cancelRecoveryPlan(_:)	swift.method	public	@MainActor func cancelRecoveryPlan(_ plan: HistoryRecoveryPlan)
 HistoryEngine.checkpoint(id:)	swift.method	public	@MainActor func checkpoint(id: UUID) throws -> HistoryCheckpoint?
 HistoryEngine.checkpoints(after:limit:)	swift.method	public	@MainActor func checkpoints(after sequence: Int64? = nil, limit: Int) throws -> [HistoryCheckpointInfo]
@@ -351,6 +412,10 @@ HistoryReading	swift.protocol	public	@MainActor protocol HistoryReading : AnyObj
 HistoryReading.beginRecoveryPlan(from:to:using:)	requirementOf	HistoryReading
 HistoryReading.beginRecoveryPlan(from:to:using:)	swift.method	public	@MainActor func beginRecoveryPlan(from source: HistoryRecoverySource, to target: HistoryRecoveryTarget, using evidence: HistoryReconstructionEvidence) throws -> HistoryRecoveryPlan
 HistoryReading.beginRecoveryPlan(to:using:)	swift.method	public	@MainActor func beginRecoveryPlan(to target: HistoryRecoveryTarget, using evidence: HistoryReconstructionEvidence) throws -> HistoryRecoveryPlan
+HistoryReading.branchPage(_:after:limit:)	defaultImplementationOf	HistoryReading.branchPage(_:after:limit:)
+HistoryReading.branchPage(_:after:limit:)	requirementOf	HistoryReading
+HistoryReading.branchPage(_:after:limit:)	swift.method	public	@MainActor func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?, limit: Int) throws -> HistoryBranchPage
+HistoryReading.branchPage(_:limit:)	swift.method	public	@MainActor func branchPage(_ query: HistoryBranchQuery, limit: Int) throws -> HistoryBranchPage
 HistoryReading.cancelRecoveryPlan(_:)	requirementOf	HistoryReading
 HistoryReading.cancelRecoveryPlan(_:)	swift.method	public	@MainActor func cancelRecoveryPlan(_ plan: HistoryRecoveryPlan)
 HistoryReading.checkpoint(id:)	requirementOf	HistoryReading
@@ -562,6 +627,7 @@ HistorySessionAdvanced	conformsTo	Swift.Sendable
 HistorySessionAdvanced	conformsTo	Swift.SendableMetatype
 HistorySessionAdvanced	swift.class	public	@MainActor final class HistorySessionAdvanced
 HistorySessionAdvanced.beginRecoveryPlan(from:to:using:)	swift.method	public	@MainActor func beginRecoveryPlan(from source: HistoryRecoverySource, to target: HistoryRecoveryTarget, using evidence: HistoryReconstructionEvidence) throws -> HistoryRecoveryPlan
+HistorySessionAdvanced.branchPage(_:after:limit:)	swift.method	public	@MainActor func branchPage(_ query: HistoryBranchQuery, after cursor: HistoryBranchCursor?, limit: Int) throws -> HistoryBranchPage
 HistorySessionAdvanced.cancelRecoveryPlan(_:)	swift.method	public	@MainActor func cancelRecoveryPlan(_ plan: HistoryRecoveryPlan)
 HistorySessionAdvanced.checkpoint(id:)	swift.method	public	@MainActor func checkpoint(id: UUID) throws -> HistoryCheckpoint?
 HistorySessionAdvanced.checkpoints(after:limit:)	swift.method	public	@MainActor func checkpoints(after sequence: Int64? = nil, limit: Int) throws -> [HistoryCheckpointInfo]

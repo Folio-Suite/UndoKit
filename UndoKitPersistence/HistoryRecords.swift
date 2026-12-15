@@ -88,3 +88,94 @@ import Foundation
         return try context.fetch(request)
     }
 }
+
+extension HistoryRecords {
+    package func acceptedGroup(at sequence: Int64) throws -> HistoryOperationRecord? {
+        let request = HistoryOperationRecord.retainedGroups(in: scope, matching:
+            NSPredicate(format: "%K == %@", #keyPath(HistoryOperationRecord.sequence), NSNumber(value: sequence)))
+        request.fetchLimit = 1
+        return try context.fetch(request).first
+    }
+
+    package func acceptedCount(after lower: Int64, before upper: Int64, kinds: [String]) throws -> Int {
+        let key = #keyPath(HistoryOperationRecord.sequence)
+        let filter = NSPredicate(format: "%K > %@ AND %K < %@ AND %K IN %@",
+                                 key, NSNumber(value: lower), key, NSNumber(value: upper),
+                                 #keyPath(HistoryOperationRecord.kind), kinds)
+        return try context.count(for: HistoryOperationRecord.retainedGroups(in: scope, matching: filter))
+    }
+
+    package func hasGap(lowerExclusive lower: Int64, upperInclusive upper: Int64) throws -> Bool {
+        guard upper > lower else { return false }
+        let request = HistoryGapRecord.fetchRequest()
+        request.predicate = NSPredicate(
+            format: "\(#keyPath(HistoryGapRecord.scopeKey)) == %@ AND " +
+                "\(#keyPath(HistoryGapRecord.lowerExclusiveSequence)) < %@ AND " +
+                "\(#keyPath(HistoryGapRecord.upperInclusiveSequence)) > %@",
+            scope.uuidString, NSNumber(value: upper), NSNumber(value: lower))
+        request.fetchLimit = 1
+        return try !context.fetch(request).isEmpty
+    }
+}
+
+extension HistoryRecords {
+    package func children(parent: UUID?, after sequence: Int64, limit: Int) throws -> [HistoryOperationRecord] {
+        let key = #keyPath(HistoryOperationRecord.previousUndoKey)
+        let filter = parent.map { NSPredicate(format: "%K == %@", key, $0.uuidString) }
+            ?? NSPredicate(format: "%K == nil", key)
+        return try commands(after: sequence, ascending: true, matching: filter, limit: limit)
+    }
+
+    package func newestCommands(before sequence: Int64, limit: Int) throws -> [HistoryOperationRecord] {
+        try commands(after: sequence, ascending: false, matching: nil, limit: limit)
+    }
+
+    private func commands(after sequence: Int64, ascending: Bool, matching filter: NSPredicate?,
+                          limit: Int) throws -> [HistoryOperationRecord] {
+        let key = #keyPath(HistoryOperationRecord.sequence)
+        let match = NSPredicate(format: ascending ? "%K == %@ AND %K > %@" : "%K == %@ AND %K < %@",
+                                #keyPath(HistoryOperationRecord.kind), "command", key, NSNumber(value: sequence))
+        let predicate = filter.map { NSCompoundPredicate(andPredicateWithSubpredicates: [match, $0]) } ?? match
+        let request = HistoryOperationRecord.retainedGroups(in: scope, matching: predicate)
+        request.sortDescriptors = [NSSortDescriptor(key: key, ascending: ascending)]
+        request.fetchLimit = limit
+        return try context.fetch(request)
+    }
+
+    // One distinct key per candidate, even if a fork has thousands of children.
+    package func parentKeys(in candidates: [String]) throws -> Set<String> {
+        guard !candidates.isEmpty else { return [] }
+        let key = #keyPath(HistoryOperationRecord.previousUndoKey)
+        let request = NSFetchRequest<NSDictionary>(entityName: "HistoryOperationRecord")
+        request.resultType = .dictionaryResultType
+        request.propertiesToFetch = [key]
+        request.returnsDistinctResults = true
+        request.predicate = HistoryOperationRecord.retainedGroups(in: scope, matching:
+            NSPredicate(format: "%K == %@ AND %K IN %@", #keyPath(HistoryOperationRecord.kind),
+                        "command", key, candidates)).predicate
+        request.fetchLimit = candidates.count
+        return Set(try context.fetch(request).compactMap { $0[key] as? String })
+    }
+
+    package func checkpointMetadata(after sequence: Int64, limit: Int) throws -> [NSDictionary] {
+        // Project just the metadata. Fetching managed objects here would include full host state.
+        let request = NSFetchRequest<NSDictionary>(entityName: "HistoryCheckpointRecord")
+        request.resultType = .dictionaryResultType
+        request.propertiesToFetch = ["key", "sequence", "name", "recordedAt", "latestAcceptedSequence"]
+        request.predicate = NSPredicate(format: "scopeKey == %@ AND sequence > %@",
+                                        scope.uuidString, NSNumber(value: sequence))
+        request.sortDescriptors = [NSSortDescriptor(key: "sequence", ascending: true)]
+        request.fetchLimit = limit
+        return try context.fetch(request)
+    }
+
+    package func gaps(after sequence: Int64, ascending: Bool, limit: Int) throws -> [HistoryGapRecord] {
+        let request = HistoryGapRecord.fetchRequest()
+        let key = #keyPath(HistoryGapRecord.upperInclusiveSequence)
+        request.predicate = NSPredicate(format: "%K == %@ AND %K > %@", #keyPath(HistoryGapRecord.scopeKey),
+                                        scope.uuidString, key, NSNumber(value: sequence))
+        request.sortDescriptors = [NSSortDescriptor(key: key, ascending: ascending)]
+        request.fetchLimit = limit
+        return try context.fetch(request)
+    }
+}

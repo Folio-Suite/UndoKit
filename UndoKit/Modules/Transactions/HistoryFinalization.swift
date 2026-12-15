@@ -136,6 +136,21 @@ extension HistoryTransactionCoordinator {
             retainedTarget = nil
         }
         let scopeRow = try history.scopeRecord()
+        try updatePosition(for: group, kind: kind, retainedTarget: retainedTarget, scopeRow: scopeRow)
+        group.stage = "accepted"
+        // Recovery follows every acceptance, including compensations. This link is
+        // independent of the ordinary Undo and Redo heads above.
+        group.previousAcceptedSequence = scopeRow.latestAcceptedSequence
+        scopeRow.latestAcceptedSequence = group.sequence
+        scopeRow.committedVersion += 1
+        try history.saveContext()
+        updateSnapshot()
+        let token = try history.token(for: group)
+        return .accepted(HistoryReceipt(token: token, groupID: token.command))
+    }
+
+    private func updatePosition(for group: HistoryOperationRecord, kind: HistoryDeliveryKind,
+                                retainedTarget: HistoryOperationRecord?, scopeRow: HistoryScopeRecord) throws {
         let tracksHeads = history.tracksHeads(scopeRow)
         // An ordinary edit after Undo supersedes the available Redo branch. A tracked empty
         // head proves there is no branch to fetch.
@@ -167,18 +182,11 @@ extension HistoryTransactionCoordinator {
                 scopeRow.redoDepth -= 1
             }
         } else {
+            if kind == .command {
+                group.previousUndoKey = try history.branchPredecessor(in: scopeRow)
+            }
             scopeRow.positionTracked = false
         }
-        group.stage = "accepted"
-        // Recovery follows every acceptance, including compensations. This link is
-        // independent of the ordinary Undo and Redo heads above.
-        group.previousAcceptedSequence = scopeRow.latestAcceptedSequence
-        scopeRow.latestAcceptedSequence = group.sequence
-        scopeRow.committedVersion += 1
-        try history.saveContext()
-        updateSnapshot()
-        let token = try history.token(for: group)
-        return .accepted(HistoryReceipt(token: token, groupID: token.command))
     }
 
     private func stagedEffects(for group: HistoryOperationRecord) throws -> [HistoryEffect] {

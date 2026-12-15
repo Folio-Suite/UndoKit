@@ -9,6 +9,7 @@ import Foundation
 /// The transaction module exposes only the activity needed to admit retained-history work.
 @MainActor protocol HistoryRetainedActivity: AnyObject {
     var snapshot: HistorySnapshot { get }
+    var inverseIDs: (undo: UUID?, redo: UUID?) { get }
     var closing: Bool { get }
     var closed: Bool { get }
     func requireIdle() throws
@@ -27,6 +28,7 @@ import Foundation
 @MainActor final class RetainedHistory: HistoryRecoveryProtection {
     let history: HistoryScopeStorage
     let activity: any HistoryRetainedActivity
+    let branchReaderID = UUID()
     private var recoveryPlans: [UUID: HistoryRecoveryPlan] = [:]
 
     var store: HistoryStore { history.store }

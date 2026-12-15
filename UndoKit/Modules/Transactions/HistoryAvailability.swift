@@ -25,31 +25,35 @@ extension HistoryTransactionCoordinator {
         let row = try history.scopeRecord()
         let suspended = row.suspended
         let available = !suspended && !store.writeFailed && !closing && !closed && !store.closing
-        let canUndo: Bool
-        let canRedo: Bool
+        let undo: UUID?
+        let redo: UUID?
         if !available {
-            canUndo = false
-            canRedo = false
+            undo = nil
+            redo = nil
         } else if history.tracksHeads(row) && effectReader == nil && sessionStartSequence == 1 {
             // No earlier session could have written a group under different limits,
             // and no typed reader can disqualify a stored head.
-            canUndo = history.undoHead(row) != nil
-            canRedo = row.redoHeadKey != nil
+            undo = try history.undoHead(row).map { try row.uuid($0) }
+            redo = try row.redoHeadKey.map { try row.uuid($0) }
         } else {
             let retained = try history.positionGroups()
             // Recompute after every position change. Undoing a readable edit may uncover an
             // older encoding for which this host has no decoder.
-            func eligible(_ kind: HistoryDeliveryKind) throws -> Bool {
-                guard let target = positionPolicy.eligibleInverse(for: kind, retained: retained) else { return false }
-                guard case .retained(let group) = target else { return true }
-                if group.sequence < sessionStartSequence && !fitsInverseBudget(group, kind: kind) { return false }
-                guard let effectReader else { return true }
-                return try effectReader(inverseMembers(for: group, kind: kind))
+            func eligible(_ kind: HistoryDeliveryKind) throws -> UUID? {
+                switch positionPolicy.eligibleInverse(for: kind, retained: retained) {
+                case .none: return nil
+                case .session(let group): return group.id
+                case .retained(let group):
+                    if group.sequence < sessionStartSequence && !fitsInverseBudget(group, kind: kind) { return nil }
+                    if let effectReader, try !effectReader(inverseMembers(for: group, kind: kind)) { return nil }
+                    return try group.uuid(group.commandID)
+                }
             }
-            canUndo = try eligible(.undo)
-            canRedo = try eligible(.redo)
+            undo = try eligible(.undo)
+            redo = try eligible(.redo)
         }
-        publishSnapshot(canUndo: canUndo, canRedo: canRedo,
+        inverseIDs = (undo, redo)
+        publishSnapshot(canUndo: undo != nil, canRedo: redo != nil,
                         isSuspended: suspended || store.writeFailed,
                         hasPending: hasPending,
                         generation: try row.uuid(row.generationID))

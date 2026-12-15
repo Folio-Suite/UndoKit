@@ -23,7 +23,7 @@ cache = UndoKitBuild.directory('DocumentationExamples')
 package = File.join(cache, 'Package')
 evidence = UndoKitBuild.directory('Evidence', 'DocumentationExamples',
                                   "#{Time.now.utc.strftime('%Y%m%dT%H%M%SZ')}-#{SecureRandom.hex(3)}")
-guides = %w[FirstUndoGroup.md Integration/HostingYourModel.md Integration/AppKitIntegration.md
+guides = %w[FirstUndoGroup.md RetainedHistoryAndResources.md Integration/HostingYourModel.md Integration/AppKitIntegration.md
             Integration/UIKitIntegration.md Integration/SwiftUIIntegration.md]
 
 def run!(arguments, log, directory)

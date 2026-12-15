@@ -156,6 +156,14 @@ history or the qualification limits for this source, see <doc:PreviewCompatibili
 - ``HistoryEntry``
 - ``HistoryEntryKind``
 - ``HistoryReadIdentity``
+- ``HistoryBranchQuery``
+- ``HistoryBranchPage``
+- ``HistoryBranchCursor``
+- ``HistoryBranchPosition``
+- ``HistoryBranchLink``
+- ``HistoryBranchNode``
+- ``HistoryBranchCheckpoint``
+- ``HistoryBranchRecovery``
 - ``HistoryRecordingMode``
 
 ### Protect checkpoints and resources

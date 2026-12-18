@@ -30,11 +30,13 @@ drafts and window lifetimes. Open a `HistoryEngine` directly or through a
 orders and records them, manages durable Undo and Redo and coordinates recovery.
 Your app must prevent document operations from bypassing an unfinished edit.
 
-A custom editor can also submit a finished edit through the session’s typed Commands.
-Until the editor binds its drafts, the app must protect unfinished work itself. Decide who should
-protect a pending edit when another window acts. Use one owner for each history
-scope. Either way, your app validates edits and saves the model change together
-with a receipt recording its outcome.
+A [host-owned editor](UndoKit/UndoKit.docc/Integration/HostingYourModel.md#keep-your-own-editor-on-the-application-api)
+can bind a paragraph through `HistoryAttachment.bindField`. The app keeps its text
+view and live Undo actions. The session protects the unfinished edit when another
+window acts. If you submit only finished Commands, protect drafts in the app.
+
+Use one owner for each history scope. Either way, your app validates edits
+and saves the model change together with a receipt recording its outcome.
 
 ## Try it in a small app
 

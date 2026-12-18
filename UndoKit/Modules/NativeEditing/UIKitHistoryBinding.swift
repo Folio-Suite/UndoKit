@@ -98,7 +98,7 @@ import UIKit
     }
     func install(
         editors: [(NativeHistoryTextView, HistoryField<String>)], localEditors: [UITextView]
-    ) async throws -> HistoryNativeCoordinator.PreparedFields {
+    ) async throws -> HistoryNativeCoordinator.PreparedFields<String> {
         let all: [UITextView] = editors.map(\.0) + localEditors
         guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count,
             editors.allSatisfy({ $0.0.historyFacade == nil })
@@ -123,7 +123,7 @@ import UIKit
         return prepared
     }
 
-    func finishInstallation(_ prepared: HistoryNativeCoordinator.PreparedFields) {
+    func finishInstallation(_ prepared: HistoryNativeCoordinator.PreparedFields<String>) {
         session.nativeCoordinator.publishFields(prepared)
         for control in controls {
             session.nativeCoordinator.restoreTransaction(

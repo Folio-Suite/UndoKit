@@ -5,12 +5,13 @@ import Foundation
 
 internal import UndoKitDraftJournals
 
-@MainActor protocol HistoryNativePlatformAdapter: AnyObject {
+@MainActor protocol HistoryNativePlatformAdapter<Value>: AnyObject {
+    associatedtype Value: Equatable & Sendable
     var attachmentID: UUID { get }
     var undoManager: UndoManager { get }
     var available: Bool { get set }
-    func capture(control: UUID) -> (value: String, composing: Bool)?
-    func render(field: String, value: String)
+    func capture(control: UUID) -> (value: Value, composing: Bool)?
+    func render(field: String, value: Value)
     func publishAvailability()
     func liveManager(control: UUID) -> UndoManager?
     func retire(transaction: UUID)
@@ -34,7 +35,7 @@ internal import UndoKitDraftJournals
     var journalDirectory: DraftJournalDirectory?
     // Draft decisions and presentation refreshes cannot resolve failed discovery.
     var journalOpeningFailure: HistoryFailure?
-    var fields: [String: HistoryNativeFieldState] = [:]
+    var fields: [String: any NativeDraft] = [:]
     var adapters: [UUID: WeakAdapter] = [:]
     // The transaction pins its adapter until settlement or capture on detach.
     var transaction: Transaction?
@@ -91,10 +92,12 @@ internal import UndoKitDraftJournals
         }
         return true
     }
-    func changed(attachment: UUID, control: UUID, field: String, value: String, composing: Bool) {
+    func changed<Value: Equatable & Sendable>(
+        attachment: UUID, control: UUID, field: String, value: Value, composing: Bool
+    ) {
         guard let transaction, transaction.attachment == attachment, transaction.control == control,
             transaction.field == field,
-            let state = fields[field], !state.requiresExplicitDecision
+            let state = fields[field] as? HistoryNativeFieldState<Value>, !state.requiresExplicitDecision
         else { return }
         state.proposed = value
         state.composing = composing
@@ -163,7 +166,7 @@ internal import UndoKitDraftJournals
     func detach(attachment: UUID) {
         guard let adapter = adapters[attachment]?.value else { return }
         if let transaction, transaction.attachment == attachment {
-            let state: HistoryNativeFieldState?
+            let state: (any NativeDraft)?
             do { state = try captureValues(transaction) } catch {
                 // Preserve exact prepared intent if the control reports an unexplained value.
                 block(error)
@@ -183,32 +186,9 @@ internal import UndoKitDraftJournals
     func capture(_ transaction: Transaction) throws {
         if let state = try captureValues(transaction) { try state.persist() }
     }
-    private func captureValues(_ transaction: Transaction) throws -> HistoryNativeFieldState? {
-        guard let state = fields[transaction.field],
-            let value = transaction.adapter.capture(control: transaction.control)
-        else { return nil }
-        if state.prepared != nil, !state.rejected, value.value != state.proposed {
-            throw failure(.identityConflict, suspended: true)
-        }
-        state.proposed = value.value
-        state.composing = value.composing
+    private func captureValues(_ transaction: Transaction) throws -> (any NativeDraft)? {
+        guard let state = fields[transaction.field], try state.capture(from: transaction) else { return nil }
         return state
-    }
-    func refresh(_ state: HistoryNativeFieldState) async throws {
-        // Keep recovery evidence until the authoritative read succeeds. A removal failure
-        // also blocks publication so a stale journal cannot silently reappear on reopen.
-        let authoritative = try await state.declaration.read()
-        try state.removeJournal()
-        state.base = authoritative
-        state.proposed = authoritative.value
-        state.prepared = nil
-        state.rejected = false
-        state.liveRejectionEditable = false
-        state.composing = false
-        state.requiresDecision = false
-        adapters.values.compactMap(\.value).forEach {
-            $0.render(field: state.declaration.id, value: authoritative.value)
-        }
     }
     func retire(_ transaction: Transaction) {
         // A late completion can release only the matching transaction’s native stack.

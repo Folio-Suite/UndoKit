@@ -5,11 +5,30 @@ import Foundation
 
 internal import UndoKitDraftJournals
 
-@MainActor final class HistoryNativeFieldState {
-    let declaration: HistoryField<String>
+// A session may contain unrelated field types. Keep each value with the declaration
+// that can compare, encode and prepare it. Only lifecycle operations cross this seam.
+@MainActor protocol NativeDraft: AnyObject {
+    var hasChanges: Bool { get }
+    var composing: Bool { get set }
+    var prepared: HistoryCommand? { get set }
+    var rejected: Bool { get set }
+    var liveRejectionEditable: Bool { get set }
+    var requiresExplicitDecision: Bool { get }
+    var requiresDecision: Bool { get set }
+    func capture(from transaction: HistoryNativeCoordinator.Transaction) throws -> Bool
+    func verifyBase() async throws
+    func prepare(generation: UUID) async throws -> HistoryCommand?
+    func refresh(in coordinator: HistoryNativeCoordinator) async throws
+    func persist() throws
+    func retire()
+}
+
+@MainActor final class HistoryNativeFieldState<Value: Equatable & Sendable>: NativeDraft {
+    let declaration: HistoryField<Value>
     private let journal: DraftJournalField
-    var base: HistoryFieldSnapshot<String>
-    var proposed: String
+    var base: HistoryFieldSnapshot<Value>
+    var proposed: Value
+    var hasChanges: Bool { proposed != base.value }
     var composing = false
     var prepared: HistoryCommand?
     var rejected = false
@@ -19,7 +38,7 @@ internal import UndoKitDraftJournals
     var requiresDecision = false
 
     init(
-        _ field: HistoryField<String>, snapshot: HistoryFieldSnapshot<String>,
+        _ field: HistoryField<Value>, snapshot: HistoryFieldSnapshot<Value>,
         directory: DraftJournalDirectory, limits: HistoryLimits
     ) throws {
         let mapping = DraftFieldMapping(
@@ -43,15 +62,54 @@ internal import UndoKitDraftJournals
             proposed = snapshot.value
         }
     }
-    func matches(_ other: HistoryField<String>) -> Bool {
+    func matches(_ other: HistoryField<Value>) -> Bool {
         declaration.id.utf8.elementsEqual(other.id.utf8) && declaration.mappingID == other.mappingID
             && declaration.operationIdentity == other.operationIdentity
             && declaration.version == other.version && declaration.codec.identifier == other.codec.identifier
             && declaration.codec.configuration == other.codec.configuration && declaration.session === other.session
     }
+    func capture(from transaction: HistoryNativeCoordinator.Transaction) throws -> Bool {
+        guard let adapter = transaction.adapter as? any HistoryNativePlatformAdapter<Value> else {
+            throw HistoryFailure(.identityConflict, stage: .admission, disposition: .suspended)
+        }
+        guard let current = adapter.capture(control: transaction.control) else { return false }
+        if prepared != nil, !rejected, current.value != proposed {
+            throw HistoryFailure(.identityConflict, stage: .admission, disposition: .suspended)
+        }
+        proposed = current.value
+        composing = current.composing
+        return true
+    }
+
+    func verifyBase() async throws {
+        guard try await declaration.read() == base else {
+            throw HistoryFailure(.identityConflict, stage: .admission, disposition: .suspended)
+        }
+    }
+
+    func prepare(generation: UUID) async throws -> HistoryCommand? {
+        try await declaration.prepare(base, proposed, generation)
+    }
+
+    func refresh(in coordinator: HistoryNativeCoordinator) async throws {
+        // Preserve the journal until both the authoritative read and removal succeed.
+        let authoritative = try await declaration.read()
+        try removeJournal()
+        base = authoritative
+        proposed = authoritative.value
+        prepared = nil
+        rejected = false
+        liveRejectionEditable = false
+        composing = false
+        requiresDecision = false
+        for adapter in coordinator.adapters.values.compactMap({ $0.value as? any HistoryNativePlatformAdapter<Value> }) {
+            adapter.render(field: declaration.id, value: authoritative.value)
+        }
+    }
+
     func persist() throws {
         // Live Redo can survive a return to the baseline without a recovery obligation.
-        if proposed == base.value && !composing && prepared == nil && !requiresDecision {
+        if !hasChanges && !composing && prepared == nil && !requiresDecision {
             try removeJournal()
             return
         }

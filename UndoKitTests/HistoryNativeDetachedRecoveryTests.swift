@@ -18,7 +18,8 @@ import XCTest
         pair?.0.disconnect()
         pair = nil
         XCTAssertNil(adapter)
-        XCTAssertEqual(fixture.session.nativeCoordinator.fields[fixture.field.id]?.proposed, "Unsettled release")
+        let captured = fixture.session.nativeCoordinator.fields[fixture.field.id] as? HistoryNativeFieldState<String>
+        XCTAssertEqual(captured?.proposed, "Unsettled release")
         XCTAssertTrue(fixture.session.status.requiresDraftDecision)
         await fixture.session.close()
         XCTAssertFalse(fixture.host.closed)
@@ -96,7 +97,7 @@ import XCTest
         pair?.0.disconnect()
         pair = nil
         XCTAssertNotNil(adapter)
-        XCTAssertEqual(state.proposed, "accepted once")
+        XCTAssertEqual((state as? HistoryNativeFieldState<String>)?.proposed, "accepted once")
         XCTAssertEqual(state.prepared?.id, preparedID)
         XCTAssertEqual(fixture.session.status.issue?.cause, .identityConflict)
         adapter?.value = "accepted once"

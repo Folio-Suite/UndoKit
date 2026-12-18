@@ -137,7 +137,9 @@ import XCTest
         XCTAssertEqual(recovered.weight, 1)
         await second.close()
     }
+}
 
+@MainActor final class HistoryHostEditorAdmissionTests: XCTestCase {
     func testRefusesDocumentManagerAndDuplicateOrUnavailableBindings() async throws {
         let fixture = try await NativeFieldTestFixture.open()
         let attachment = try fixture.session.attach(owner: NSObject())

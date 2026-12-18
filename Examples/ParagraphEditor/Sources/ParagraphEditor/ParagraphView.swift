@@ -122,8 +122,12 @@ import UndoKit
         if let rich = input as? NSAttributedString {
             guard rich.length <= limit else { return false }
             text = rich.string
-        } else if let plain = input as? String {
+        } else if type(of: input) == String.self, let plain = input as? String {
             text = plain
+        } else if let string = input as? NSString {
+            // Bridging a mutable NSString can copy its entire backing storage.
+            guard string.length <= limit else { return false }
+            text = string as String
         } else { return false }
         let count = text.utf16.prefix(limit + 1).count
         let target = range.location == NSNotFound ? (hasMarkedText() ? markedRange() : selectedRange()) : range

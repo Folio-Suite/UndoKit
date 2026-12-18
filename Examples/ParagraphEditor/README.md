@@ -32,16 +32,33 @@ The example leaves these temporary files available for inspection.
 1. In A, “Ra” starts bold and the underline on “i” marks independent semantic
    emphasis. Select “Rain” and press Command-B. Confirm that “i” stays underlined.
    B continues showing committed text. **Document → Save Copy** should refuse.
-2. Type an “x”. Undo the typing and formatting with Command-Z. At the original
-   value, Redo should still work. Redo both changes, then choose **Document →
-   Commit** in B. Both windows should display the same result with one host
-   change. **Save Copy** should now succeed.
+2. Move the insertion point to the end and type an “x”. Press Command-Z twice
+   to undo the typing and formatting. Redo should still work at the original
+   value. Redo both changes, then choose **Document → Commit** in A. Both
+   windows should display the same result with one host change. **Save Copy**
+   should now succeed. Repeat an edit and switch to B. Ending the edit or
+   leaving A also asks the session to commit.
 3. Use **Document → Undo Group** to reverse the settled group. Compare this
    with **Edit → Undo** in A during live input. Toggle Flag submits an ordinary
    typed Command through the same session.
 4. Paste a single line that fits. Try a newline and a paste that would exceed
    1,024 UTF-16 units. Both should leave the value unchanged. The example
    accepts plain-text paste and does not import attachments or arbitrary styling.
+
+### Check the Edit menu in both windows
+
+In a graphical login session, run the following with the same scratch path.
+If the app starts in the background, bring window A forward within five seconds.
+
+```sh
+swift run --package-path Examples/ParagraphEditor --scratch-path "$scratch" ParagraphEditor --check-routing
+```
+
+The check invokes **Edit → Bold** through AppKit with no explicit target,
+switches the key window from A to B, waits for one accepted edit and invokes
+Bold again. It verifies that each window receives only its own live edit.
+It discards the second draft, closes the scratch document and prints
+`Routing check passed`. The menu actions are programmatic.
 
 ### Live input method check
 

@@ -252,6 +252,49 @@ import XCTest
         XCTAssertEqual(view.snapshot, .initial)
     }
 
+    func testOversizedObjectiveCInputDoesNotOpenADraft() async throws {
+        let book = try await openBook()
+        let view = book.first.editor
+        let oversized = NSMutableString(string: String(repeating: "x", count: 80_000))
+        let selection = NSRange(location: NSNotFound, length: 0)
+        view.insertText(oversized, replacementRange: selection)
+        view.setMarkedText(oversized, selectedRange: NSRange(location: 0, length: 0), replacementRange: selection)
+        view.insertText(NSAttributedString(string: oversized as String), replacementRange: selection)
+        XCTAssertFalse(view.hasMarkedText())
+        XCTAssertFalse(book.first.attachment.hasLiveTransaction)
+        XCTAssertEqual(view.snapshot, .initial)
+        XCTAssertEqual(book.host.count, 0)
+    }
+
+    func testSuccessfulCommandFollowsConversionBeforeSave() async throws {
+        let book = try await openBook()
+        let editor = book.first.editor
+        editor.markReading()
+        let follower = Task { await book.commands.submit(.toggleFlag) }
+        await waitUntilBusy(book)
+        XCTAssertThrowsError(try book.saveCopy())
+        editor.type("か")
+        guard case .accepted = await follower.value else { return XCTFail("Command did not settle") }
+        XCTAssertEqual(book.host.record.edits.map { $0.after.flag }, [false, true])
+        XCTAssertEqual(book.host.record.edits.map { $0.after.paragraph.text }, ["Rainか", "Rainか"])
+        XCTAssertEqual(book.second.editor.string, "Rainか")
+        XCTAssertEqual(editor.string, "Rainか")
+        XCTAssertNoThrow(try book.saveCopy())
+    }
+
+    func testEditingEndSettlesBeforeTheNextWindowEdits() async throws {
+        let book = try await openBook()
+        let first = book.first.editor
+        first.type("!")
+        NotificationCenter.default.post(name: NSText.didEndEditingNotification, object: first)
+        let limit = ContinuousClock.now + .seconds(2)
+        while book.first.attachment.hasLiveTransaction && ContinuousClock.now < limit { await Task.yield() }
+        XCTAssertEqual(book.host.count, 1)
+        book.second.editor.type("?")
+        XCTAssertEqual(book.second.editor.string, "Rain!?")
+        XCTAssertTrue(book.second.attachment.hasLiveTransaction)
+    }
+
     private func openBook(existing: URL? = nil) async throws -> Book {
         _ = NSApplication.shared
         let root = existing ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -259,7 +302,7 @@ import XCTest
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
             addTeardownBlock { try FileManager.default.removeItem(at: root) }
         }
-        let book = try await Book(at: root, existing: existing != nil)
+        let book = try await Book(at: root, sessions: HistorySessions(), existing: existing != nil)
         addTeardownBlock { await book.close() }
         return book
     }

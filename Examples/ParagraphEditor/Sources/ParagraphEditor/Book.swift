@@ -5,25 +5,32 @@ import AppKit
 import UndoKit
 
 @MainActor final class Book {
-    private let sessions = HistorySessions()
+    private let sessions: HistorySessions
     let host: DocumentHost
     let session: HistorySession
     let commands: HistoryCommands<Intent>
     let first: Presentation
     let second: Presentation
 
-    init(at root: URL, existing: Bool = false) async throws {
+    init(at root: URL, sessions: HistorySessions, existing: Bool = false) async throws {
+        self.sessions = sessions
         let host = DocumentHost(root)
         self.host = host
-        (session, commands) = try await host.connect(sessions, mode: existing ? .existing : .create)
-        let field = HistoryField<Paragraph>(
-            id: "p7", mappingID: "paragraph.v1", codec: Paragraph.codec, commands: commands,
-            read: { HistoryFieldSnapshot(value: host.page.paragraph, revision: host.revision) },
-            makeCommands: { base, proposal in
-                base.value == proposal ? [] : [.replace("p7", base.revision, proposal)]
-            })
-        first = try await Presentation(session, field: field, name: "A")
-        second = try await Presentation(session, field: field, name: "B")
+        do {
+            (session, commands) = try await host.connect(sessions, mode: existing ? .existing : .create)
+            let field = HistoryField<Paragraph>(
+                id: Paragraph.fieldID, mappingID: "paragraph.v1", codec: Paragraph.codec, commands: commands,
+                read: { HistoryFieldSnapshot(value: host.page.paragraph, revision: host.revision) },
+                makeCommands: { base, proposal in
+                    base.value == proposal ? [] : [.replace(Paragraph.fieldID, base.revision, proposal)]
+                })
+            first = try await Presentation(session, field: field, name: "A")
+            second = try await Presentation(session, field: field, name: "B")
+        } catch {
+            // The caller retains the collection even when acquisition or binding fails.
+            await sessions.session(for: root)?.close()
+            throw error
+        }
     }
 
     @discardableResult func saveCopy() throws -> URL {
@@ -47,14 +54,15 @@ import UndoKit
 
     func close() async {
         guard session.status.phase != .closed else { return }
-        await sessions.closeAll()
+        await session.close()
         guard session.status.phase == .closed else { return }
         first.window.close()
         second.window.close()
     }
 }
 
-@MainActor final class Presentation: NSObject, NSWindowDelegate {
+@MainActor final class Presentation: NSObject, NSWindowDelegate, NSTextViewDelegate {
+    private var settling = false
     let editor = ParagraphView()
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 164),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -68,6 +76,7 @@ import UndoKit
         window.delegate = self
         window.contentView = editor
         editor.isRichText = true
+        editor.delegate = self
         editor.allowsUndo = false
         editor.isAutomaticQuoteSubstitutionEnabled = false
         editor.textContainerInset = NSSize(width: 16, height: 18)
@@ -82,5 +91,19 @@ import UndoKit
     }
 
     func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { attachment.undoManager }
+    func textDidEndEditing(_ notification: Notification) { settleIfNeeded() }
+    func windowDidResignKey(_ notification: Notification) { settleIfNeeded() }
+
+    private func settleIfNeeded() {
+        guard !settling, attachment.hasLiveTransaction, !attachment.status.requiresDraftDecision else { return }
+        settling = true
+        Task {
+            defer { settling = false }
+            guard attachment.hasLiveTransaction else { return }
+            let outcome = await attachment.commit()
+            print("Editing ended", outcome)
+        }
+    }
+
     func windowWillClose(_ notification: Notification) { attachment.disconnect() }
 }

@@ -9,6 +9,7 @@ struct Paragraph: Codable, Equatable, Sendable {
     var text: String
     var bold = IndexSet()
     var emphasis = IndexSet()
+    static let fieldID = "p7"
     static let initial = Paragraph(text: "Rain", bold: IndexSet(0..<2), emphasis: IndexSet(integer: 2))
     static let inputLimit = 1_024
     static let payloadLimit = 64 * 1_024
@@ -82,17 +83,20 @@ enum Intent: Codable, Sendable {
         } else { try persist() }
     }
     func close() async throws {}
+    private func receipt(for token: HistoryToken) -> HistoryTypedOutcome<Page>? {
+        record.edits.first { $0.token == token }?.outcome
+    }
     func outcome(for token: HistoryToken) async -> HistoryTypedOutcome<Page> {
-        return record.edits.first { $0.token == token }?.outcome ?? .rejected
+        receipt(for: token) ?? .rejected
     }
     func apply(_ commands: [(UUID, Intent)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Page> {
-        if let saved = record.edits.first(where: { $0.token == context.token }) { return saved.outcome }
+        if let saved = receipt(for: context.token) { return saved }
         guard commands.count == 1, let (id, intent) = commands.first else { return .rejected }
         var next = page
         switch intent {
         case .toggleFlag: next.flag.toggle()
         case .replace(let key, let expected, let value):
-            guard key == "p7", expected == revision, !reject, value.valid else {
+            guard key == Paragraph.fieldID, expected == revision, !reject, value.valid else {
                 return .rejected
             }
             next.paragraph = value
@@ -100,13 +104,12 @@ enum Intent: Codable, Sendable {
         return write([(id,next)], context.token)
     }
     func undo(_ effects: [(UUID, Page)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Page> {
-        return write(effects, context.token)
+        receipt(for: context.token) ?? write(effects, context.token)
     }
     func redo(_ effects: [(UUID, Page)], context: HistoryOperationContext) async -> HistoryTypedOutcome<Page> {
-        return write(effects, context.token)
+        receipt(for: context.token) ?? write(effects, context.token)
     }
-    func write(_ effects: [(UUID, Page)], _ token: HistoryToken) -> HistoryTypedOutcome<Page> {
-        if let saved = record.edits.first(where: { $0.token == token }) { return saved.outcome }
+    private func write(_ effects: [(UUID, Page)], _ token: HistoryToken) -> HistoryTypedOutcome<Page> {
         guard effects.count == 1, let (member, next) = effects.first, next.paragraph.valid else {
             return .rejected
         }
@@ -146,6 +149,10 @@ enum Intent: Codable, Sendable {
                     }
                     return accepted
                 })
+        }
+        guard session.status.phase == .ready else {
+            if let issue = session.status.issue { throw issue }
+            throw CocoaError(.fileReadUnknown)
         }
         return (session, try session.commands(for: operation))
     }

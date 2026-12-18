@@ -27,11 +27,12 @@ The accepted contracts are [binary installation](https://github.com/Folio-Suite/
 [public onboarding](https://github.com/Folio-Suite/UndoKit/issues/10#issuecomment-6104631432).
 Qualification remains governed by [the acceptance gates](https://github.com/Folio-Suite/UndoKit/issues/8).
 
-Use Xcode 27.2 (27B52) and Apple Swift 6.4.2 (`swiftlang-6.4.2.1.9`).
-Both the embedded and standalone clang builds are `2100.4.1.1`.
-Check the toolchain against the selected checkout with
-`ruby scripts/check-toolchain.rb`. If the source, producer or documentation
-changes, assemble a new candidate and repeat the affected checks.
+Start a new candidate with the [latest production Xcode](../CONTRIBUTING.md#build-and-validation).
+Run `ruby scripts/check-toolchain.rb`. Record the Xcode version and build plus
+Apple Swift version from that candidate in its release notes. Keep the full
+compiler identities in the original provenance. If the source, producer or
+documentation changes, assemble a new candidate and repeat the affected checks.
+When verifying an earlier release, use its retained evidence.
 
 ## Maintain the release lines
 
@@ -146,7 +147,7 @@ qualification, prepare a new candidate rather than changing retained bytes.
 Select an exact clean source commit containing the intended release changes.
 For each version and build, verify the [full candidate dispatch](testing.md#full-candidate-check)
 passed on that branch and SHA. Retain the run ID and attempt with the evidence.
-Use the pinned Xcode 27.2 (27B52), Apple Swift 6.4.2 producer. The commands below
+Keep the same producer throughout qualification. The commands below
 use `VERSION` and `BUILD` from the reviewed candidate. Refresh the inventory
 before choosing them. Version 1.0.0 and build 5 below are historical.
 
@@ -159,11 +160,10 @@ Prepare these inputs outside the source checkout:
   resolves inside the supplied assembly directory.
 - A release documentation artifact from `scripts/documentation/site.rb` (#22):
   `manifest.json`, `producer.json`, `archive/` and `site/`. It must describe
-  the selected version, same clean source commit and pinned Xcode/Swift producer, channel `release`,
+  the selected version, same clean source commit and same Xcode build and Swift compiler, channel `release`,
   and base path `/UndoKit/versions/<version>/`. Both original DocC archive and staged
-  output are retained as built. Retain full standalone clang output. This Xcode reports
-  `Apple clang version 21.0.0 (clang-2100.4.1.1)`, while the pinned Swift compiler
-  identifies its embedded clang as `2100.4.1.1`. These are distinct evidence.
+  output are retained as built. Retain the standalone clang output
+  separately from the embedded clang build reported by Swift.
 - A maintainer-approved publisher record. This is an explicit local input,
   supplied through the maintainer's trusted process. Keep the private key in Keychain.
 - A fresh maintainer-reviewed published identity inventory. Refresh it from

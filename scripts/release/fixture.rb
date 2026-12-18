@@ -44,7 +44,9 @@ module CandidateFixture
      output: File.join(directory, 'attempt')}
   end
 
-  def artifacts(options)
+  def artifacts(options, xcode: ['Xcode 27.2', 'Build version 27B52'],
+                swift: 'Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)',
+                clang: 'Apple clang version 21.0.0 (clang-2100.4.1.1)')
     assembly = options.fetch(:assembly)
     bundle = File.join(assembly, 'UndoKit.xcframework')
     FileUtils.mkdir_p(bundle)
@@ -79,8 +81,7 @@ module CandidateFixture
     provenance = {schemaVersion: 1, releaseVersion: options.fetch(:version), frameworkBuildNumber: options.fetch(:build_number),
       sourceCommit: options[:commit], sourceTree: Open3.capture2('git', '-C', options[:source], 'rev-parse', 'HEAD^{tree}').first.strip,
       workingTreeDirtyPaths: [], configuration: 'Release', toolchain: {
-        xcodebuildVersion: ['Xcode 27.2', 'Build version 27B52'],
-        swiftVersion: ['Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)']},
+        xcodebuildVersion: xcode, swiftVersion: [swift]},
       procedure: {codeSigning: 'disabled', script: 'scripts/assemble-xcframework.rb'},
       archives: archives, xcframeworkPath: bundle, xcframeworkTreeSHA256: UndoKit::XCFrameworkAssembly.tree_sha256(bundle)}
     File.write(File.join(assembly, 'provenance.json'), JSON.generate(provenance))
@@ -106,7 +107,7 @@ module CandidateFixture
       digest.hexdigest
     end
     producer = {schemaVersion: 1, sourceCommit: options[:commit], sourceDirty: false,
-      toolchain: {xcode: "Xcode 27.2\nBuild version 27B52", swift: provenance[:toolchain][:swiftVersion].first, clang: 'Apple clang version 21.0.0 (clang-2100.4.1.1)'},
+      toolchain: {xcode: xcode.join("\n"), swift: swift, clang: clang},
       command: ['xcodebuild', 'docbuild'], archiveTreeSHA256: tree_hash.call(File.join(docs, 'archive'))}
     File.write(File.join(docs, 'producer.json'), JSON.generate(producer))
     manifest = {schemaVersion: 1, version: options.fetch(:version), channel: 'release', sourceCommit: options[:commit], sourceDirty: false,

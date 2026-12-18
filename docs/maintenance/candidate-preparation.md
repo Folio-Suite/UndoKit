@@ -46,7 +46,7 @@ branch, production records. After a partial rerun, rerun the entire workflow.
 Retain the successful run ID, attempt, branch and full commit together.
 Recheck the branch tip before signing. Keep the approved identity local.
 
-Preparation assembles the unsigned XCFramework with the pinned producer
+Preparation assembles the unsigned XCFramework with the selected production Xcode
 under the [shared build root](../../CONTRIBUTING.md#build-and-validation).
 Keep the assembly there for resume. To
 use an existing assembly, include `--assembly "$ASSEMBLY"` in both commands and

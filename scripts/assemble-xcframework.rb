@@ -10,6 +10,7 @@ require "open3"
 require "securerandom"
 require "time"
 require_relative "build-support"
+require_relative "toolchain"
 require_relative "xcframework/assembly"
 
 module UndoKit
@@ -199,12 +200,9 @@ module UndoKit
     end
 
     def check_toolchain!(xcode, swift)
-      unless xcode.match?(/\AXcode 27\.2\nBuild version 27B52\s*\z/)
-        raise Assembly::VerificationError, "expected Xcode 27.2 (27B52); found:\n#{xcode}"
-      end
-      unless swift.match?(/Apple Swift version 6\.4\.2 \(swiftlang-6\.4\.2\.1\.9 clang-2100\.4\.1\.1\)/)
-        raise Assembly::VerificationError, "expected Apple Swift 6.4.2 swiftlang-6.4.2.1.9 / clang 2100.4.1.1; found:\n#{swift}"
-      end
+      UndoKitToolchain.identity!(xcode, swift)
+    rescue ArgumentError => error
+      raise Assembly::VerificationError, error.message
     end
 
     def validate_options!(options)

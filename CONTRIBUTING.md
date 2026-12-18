@@ -53,9 +53,24 @@ when changing imported template material.
 
 ## Build and validation
 
-Use Xcode 27.2 (27B52), Apple Swift 6.4.2 and Swift 6 language mode with complete
-concurrency checking. Run `ruby scripts/check-toolchain.rb`, then
-`scripts/test-package.sh` and `scripts/test-package.sh -c release`.
+Develop with the **latest production release of Xcode** and its bundled Apple
+Swift compiler. Keep Swift 6 language mode and complete concurrency checking.
+Install production updates as they ship. Betas and release candidates are for
+experiments.
+
+Run `ruby scripts/check-toolchain.rb`. It prints the selected Xcode build and
+compiler and flags an older selection when a newer production Xcode is installed
+under `/Applications`. Select the intended app with `DEVELOPER_DIR`. Hosted Mac
+jobs select the newest installed production version for that job. These checks
+use local bundle metadata and exclude labeled previews. They cannot tell whether
+Apple has shipped a newer version or identify a preview renamed as a final build.
+Keep the Mac and runner image current.
+
+[Release records](docs/release-preparation.md) identify the actual Xcode version,
+build and Swift compiler for each candidate. A previous release's tools do not
+constrain new development.
+
+Run `scripts/test-package.sh` and `scripts/test-package.sh -c release`.
 See the [test guide](docs/testing.md) for target selection, platform differences
 and coverage across all test bundles.
 

@@ -110,7 +110,7 @@ content from opaque payloads without the host's codecs and resources.
 | iOS/iPadOS device | 17 | arm64 |
 | iOS/iPadOS Simulator | 17 | arm64, x86_64; separate device variant |
 
-Build with **Xcode 27.2 (27B52) and Apple Swift 6.4.2**, in Swift 6 mode
+Develop with the **latest production Xcode** and its Apple Swift compiler in Swift 6 mode
 with complete concurrency checking. The table lists build targets. Check
 the selected release’s evidence for tested environments. Direct Objective-C
 use and other Apple platforms are outside the supported matrix.

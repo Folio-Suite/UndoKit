@@ -141,7 +141,7 @@ class QualificationRunnerTest < Minitest::Test
     Dir.mktmpdir do |directory|
       options = runner_fixture(directory)
       bin = options[:environment]['PATH'].split(':').first
-      File.write(File.join(bin, 'swift'), "#!/bin/sh\necho 'Apple Swift version 6.4.2 (swiftlang-1.2.3 clang-0)'\n")
+      File.write(File.join(bin, 'swift'), "#!/bin/sh\necho 'Apple Swift version 6.4.2 (swiftlang-6.4.2.1.10 clang-2100.4.1.1)'\n")
       check = check_result(options, 'history-package-release')
       assert_equal 'failed', check.fetch('status')
     end

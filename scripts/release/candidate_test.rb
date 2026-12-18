@@ -145,6 +145,42 @@ class ReleaseCandidateCommandTest < Minitest::Test
     end
   end
 
+  def test_candidate_keeps_the_actual_producer
+    Dir.mktmpdir('undokit-candidate-test-') do |directory|
+      options = fixture(directory)
+      artifacts(options, xcode: ['Xcode 27.3', 'Build version 27C47'],
+                swift: 'Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)',
+                clang: 'Apple clang version 21.0.0 (clang-2100.5.3.3)')
+      environment = boundary_tools(directory)
+      text, result = candidate_command(options, environment)
+      assert result.success?, text
+      manifest = File.join(options[:output], 'manifest.json')
+      candidate = JSON.parse(File.read(manifest))
+      assert_equal ['Xcode 27.3', 'Build version 27C47'], candidate.dig('toolchain', 'xcodebuildVersion')
+      assert_includes candidate.dig('toolchain', 'swiftVersion').first, 'swiftlang-6.4.4.3.6'
+
+      # A rewritten summary cannot override the original producer evidence.
+      candidate.fetch('toolchain')['xcodebuildVersion'] = ['Xcode 27.2', 'Build version 27B52']
+      File.write(manifest, JSON.generate(candidate))
+      File.write(File.join(options[:output], 'manifest.sha256'), Digest::SHA256.file(manifest).hexdigest)
+      text, result = Open3.capture2e(environment, RbConfig.ruby, '--disable-gems', COMMAND, 'verify', '--candidate', options[:output])
+      refute result.success?
+      assert_includes text, 'retained assembly provenance differs'
+    end
+  end
+
+  def test_rejects_a_different_assembly_build_before_signing
+    Dir.mktmpdir('undokit-candidate-test-') do |directory|
+      options = fixture(directory)
+      artifacts(options)
+      assembly = File.join(options[:assembly], 'provenance.json')
+      File.write(assembly, File.read(assembly).sub('27B52', '27B53'))
+      text, result = candidate_command(options, boundary_tools(directory))
+      refute result.success?
+      assert_includes text, 'documentation and assembly toolchains differ'
+    end
+  end
+
   def test_documentation_records_standalone_clang_independently_of_swift_embedded_clang
     Dir.mktmpdir('undokit-candidate-test-') do |directory|
       options = fixture(directory)

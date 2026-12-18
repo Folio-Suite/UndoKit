@@ -39,7 +39,7 @@ the Debug and Release package suites, exercise the macOS process interruption
 case and compile the DocC examples in both configurations. With `--run all`,
 `native-mac-debug` and `native-ios-debug` also run both native test bundles
 on the Mac and the current iOS simulator. These Debug results leave the
-Release floor and current runtime checks open. Use the pinned toolchain. The candidate verifier reads the retained signed
+Release floor and current runtime checks open. Use the candidate’s recorded toolchain. The candidate verifier reads the retained signed
 artifact and uses temporary storage to inspect it. The coordinator does
 not sign or publish. SwiftPM and Xcode may fetch dependencies.
 
@@ -78,7 +78,7 @@ Copy the check's method, route and configuration from `qualification.json`.
 Record the actual installed route, toolchain and runtime. The recorded
 execution can be `host`, `hardware`, `vm` or `simulator` where applicable.
 An iPhone report requires `iOS` and an iPad report requires `iPadOS`.
-Compile on the pinned toolchain and document how the build was installed
+Compile with the candidate’s recorded toolchain and document how the build was installed
 when an older OS runs the test. A build receipt cannot satisfy runtime gates.
 Retain the commands, case mapping and observations in a file relative to
 the packet and hash its unchanged bytes. The reviewer opens the retained

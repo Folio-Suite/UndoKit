@@ -71,10 +71,11 @@ qualify a published binary's authentication.
 
 ## Current qualification boundary
 
-The deployment floors are macOS 14 and iOS/iPadOS 17. The producer and initial
-consumer use Xcode 27.2 build 27B52 with Apple Swift 6.4.2, Swift 6 language mode,
-and complete concurrency checking. The supported interface is Swift on these
-platforms. Other toolchains require their own qualification.
+The deployment floors are macOS 14 and iOS/iPadOS 17. Develop with the latest
+production release of Xcode, Swift 6 language mode and complete concurrency
+checking. The supported interface is Swift on these platforms. For a published
+binary, check its release notes for the Xcode build and Apple Swift version used
+to produce it. Other toolchains require their own qualification.
 
 Build and simulator evidence is source/artifact-bound and does not imply
 floor-OS behavior, physical hardware, binary-distribution or release acceptance.

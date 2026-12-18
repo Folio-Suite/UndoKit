@@ -11,6 +11,7 @@ require 'optparse'
 require 'time'
 require 'tmpdir'
 require_relative '../xcframework/assembly'
+require_relative '../toolchain'
 
 module UndoKitCandidate
   module_function
@@ -110,7 +111,6 @@ module UndoKitCandidate
     fail!('assembly source was dirty') unless producer.fetch('workingTreeDirtyPaths') == []
     fail!('assembly release version or build differs from selected identity') unless producer.fetch('releaseVersion') == options[:version] && producer.fetch('frameworkBuildNumber').to_s == options[:build_number]
     fail!('assembly requires unsigned Release configuration') unless producer.fetch('configuration') == 'Release' && producer.fetch('procedure').fetch('codeSigning') == 'disabled'
-    toolchain!(producer.fetch('toolchain').fetch('xcodebuildVersion').join("\n"), producer.fetch('toolchain').fetch('swiftVersion').join("\n"))
     archives = producer.fetch('archives')
     expected = UndoKit::XCFrameworkAssembly::ARCHIVE_TARGETS.map { |target| target.fetch(:name) }.sort
     fail!('assembly must retain all three platform archives') unless archives.keys.sort == expected
@@ -123,9 +123,10 @@ module UndoKitCandidate
     [producer, bundle]
   end
 
-  def toolchain!(xcode, swift)
-    fail!('producer must use Xcode 27.2 (27B52)') unless xcode.strip == "Xcode 27.2\nBuild version 27B52"
-    fail!('producer must use pinned Apple Swift 6.4.2') unless swift.include?('Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)')
+  def matching_toolchains!(assembly, docs)
+    binary = UndoKitToolchain.identity!(assembly.fetch('xcodebuildVersion').join("\n"), assembly.fetch('swiftVersion').join("\n"))
+    documentation = UndoKitToolchain.documentation!(docs.fetch('toolchain'))
+    fail!('documentation and assembly toolchains differ') unless binary == documentation
   end
 
   # #22 schema 1 tree encoding. Kept independent of publication operations.
@@ -173,9 +174,6 @@ module UndoKitCandidate
            producer.fetch('command').is_a?(Array) && !producer.fetch('command').empty?
       fail!('documentation producer provenance differs from release manifest')
     end
-    toolchain!(manifest.fetch('toolchain').fetch('xcode'), manifest.fetch('toolchain').fetch('swift'))
-    clang = manifest.fetch('toolchain').fetch('clang')
-    fail!('documentation producer must record full standalone Apple clang output') unless clang.is_a?(String) && clang.match?(/Apple clang version .+\(clang-[^)]+\)/)
     manifest
   end
 
@@ -262,6 +260,11 @@ module UndoKitCandidate
     options = {version: manifest.fetch('releaseVersion'), build_number: manifest.fetch('frameworkBuildNumber'), commit: manifest.fetch('sourceCommit')}
     docs = docs!(File.join(root, 'inputs', 'documentation'), options)
     fail!('documentation identity differs from manifest') unless docs == manifest.fetch('documentation')
+    assembly = json(File.join(root, 'inputs', 'assembly', 'provenance.json'))
+    unless assembly == manifest.fetch('assemblyProvenance') && assembly.fetch('toolchain') == manifest.fetch('toolchain')
+      fail!('retained assembly provenance differs from candidate manifest')
+    end
+    matching_toolchains!(assembly.fetch('toolchain'), docs)
     approval = approval!(File.join(root, 'inputs', 'publisher-approval.json'))
     Dir.mktmpdir('undokit-candidate-verify-') do |temporary|
       signature = signature!(bundle, approval, File.join(temporary, 'certificates'))
@@ -289,6 +292,7 @@ module UndoKitCandidate
     originals = roots.drop(1).to_h { |path| [path, safe_tree!(path)] }
     assembly, unsigned = assembly!(options)
     docs = docs!(options.fetch(:docs), options)
+    matching_toolchains!(assembly.fetch('toolchain'), docs)
     identity = signing_identity!(approval)
     inputs = File.join(output, 'inputs')
     FileUtils.mkdir_p(inputs)

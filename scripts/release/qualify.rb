@@ -120,7 +120,7 @@ class ReleaseQualification
       require_relative 'qualification-runners'
       directory = File.join(@private, 'runners')
       Dir.mkdir(directory, 0o700)
-      receipts = QualificationRunners.new(source: @source, candidate: @root, output: directory).run(requested)
+      receipts = QualificationRunners.new(source: @source, candidate: @root, producer: @producer, output: directory).run(requested)
       UndoKitCandidate.write_json(File.join(@private, 'repeatable-results.json'), {
         'candidate' => @candidate, 'checks' => receipts
       })
@@ -187,9 +187,10 @@ class ReleaseQualification
     toolchain = manifest.fetch('toolchain')
     xcode = toolchain.fetch('xcodebuildVersion').join("\n")
     swift = toolchain.fetch('swiftVersion').join("\n")
-    QualificationPolicy.toolchain(xcode, swift)
+    @producer = UndoKitToolchain.identity!(xcode, swift)
+    QualificationPolicy.toolchain_summary(@producer)
   rescue ArgumentError
-    raise Invalid, 'candidate manifest omits the pinned Xcode and Swift toolchain'
+    raise Invalid, 'candidate manifest omits the recorded Xcode and Swift toolchain'
   end
 
   def source!
@@ -218,9 +219,11 @@ class ReleaseQualification
 
   def summary(report, report_sha)
     candidate = report.fetch('candidate')
+    tools = candidate.fetch('toolchain')
     decision = report['readyForApproval'] ? 'Ready for maintainer review.' : 'Blocked by missing or failed qualification evidence.'
     lines = ['# Release qualification', '', "**Candidate** #{candidate.fetch('candidateID')}",
              "**Version and build** #{candidate.fetch('releaseVersion')} build #{candidate.fetch('frameworkBuildNumber')}",
+             "**Producer** Xcode #{tools.fetch('xcodeVersion')} (#{tools.fetch('xcodeBuild')}), Apple Swift #{tools.fetch('swiftVersion')}",
              "**Source** #{candidate.fetch('sourceCommit')}", "**Manifest SHA-256** #{candidate.fetch('manifestSHA256')}",
              "**ZIP SHA-256** #{candidate.fetch('archiveSHA256')}", "**Qualification SHA-256** #{report_sha}", '',
              "**Decision** #{decision}", "**Profile** #{report.fetch('profile')}", '',

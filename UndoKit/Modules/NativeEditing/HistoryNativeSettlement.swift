@@ -34,7 +34,7 @@ extension HistoryNativeCoordinator {
             guard !state.composing else { return .failure(failure(.busy)) }
             try await prepareSettlement(state)
             guard let command = state.prepared else {
-                try await refresh(state)
+                try await state.refresh(in: self)
                 retire(currentTransaction)
                 return nil
             }
@@ -50,7 +50,7 @@ extension HistoryNativeCoordinator {
             return .failure(issue!)
         }
     }
-    private func prepareSettlement(_ state: HistoryNativeFieldState) async throws {
+    private func prepareSettlement(_ state: any NativeDraft) async throws {
         if state.rejected {
             // A proved rejection permits a new Command if the original base still holds.
             state.prepared = nil
@@ -68,20 +68,18 @@ extension HistoryNativeCoordinator {
         }
         // The snapshot comparison includes the opaque revision. Equal text alone
         // cannot authorize rebasing captured intent onto a newer domain state.
-        guard try await state.declaration.read() == state.base else {
-            throw failure(.identityConflict, suspended: true)
-        }
+        try await state.verifyBase()
         guard let engine = session.engine, let generation = engine.snapshot.generation else {
             throw failure(.missingHistory)
         }
-        let prepared = try await state.declaration.prepare(state.base, state.proposed, generation)
+        let prepared = try await state.prepare(generation: generation)
         // A cancelled caller cannot replace the recoverable evidence with a
         // fresh identity that will never enter transaction preparation.
         try engine.transaction.checkSettlementCancellation()
         state.prepared = prepared
     }
     private func completeSettlement(
-        _ result: HistoryResult, transaction: Transaction, state: HistoryNativeFieldState
+        _ result: HistoryResult, transaction: Transaction, state: any NativeDraft
     ) async throws {
         settled[transaction.id] = result
         switch result {
@@ -89,7 +87,7 @@ extension HistoryNativeCoordinator {
             // Publication can fail after acceptance. Keep the submission result and
             // report the refresh problem separately through the session’s issue.
             do {
-                try await refresh(state)
+                try await state.refresh(in: self)
                 retire(transaction)
             } catch { block(error) }
         case .rejected:
@@ -108,7 +106,7 @@ extension HistoryNativeCoordinator {
     func admissionCompleted(_ result: HistoryResult) async {
         if case .accepted = result {
             for state in fields.values where state.prepared == nil && !state.requiresDecision {
-                do { try await refresh(state) } catch {
+                do { try await state.refresh(in: self) } catch {
                     block(error)
                     break
                 }

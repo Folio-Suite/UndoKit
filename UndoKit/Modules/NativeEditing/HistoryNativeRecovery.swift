@@ -13,7 +13,7 @@ extension HistoryNativeCoordinator {
         resumeComposition()
         if let transaction { try capture(transaction) }
         for state in fields.values {
-            if state.proposed != state.base.value || state.composing || state.prepared != nil {
+            if state.hasChanges || state.composing || state.prepared != nil {
                 state.requiresDecision = true
             }
             try state.persist()
@@ -26,7 +26,7 @@ extension HistoryNativeCoordinator {
     }
     func retireGeneration() throws {
         guard transaction == nil, !unknown, journalOpeningFailure == nil, unboundJournals.isEmpty,
-            fields.values.allSatisfy({ $0.prepared == nil && !$0.requiresDecision && $0.proposed == $0.base.value })
+            fields.values.allSatisfy({ $0.prepared == nil && !$0.requiresDecision && !$0.hasChanges })
         else {
             throw failure(.busy)
         }
@@ -178,8 +178,8 @@ extension HistoryNativeCoordinator {
     }
     private func discardCurrentFields() async -> HistorySubmissionResult {
         do {
-            for state in fields.values where state.requiresDecision || state.proposed != state.base.value {
-                try await refresh(state)
+            for state in fields.values where state.requiresDecision || state.hasChanges {
+                try await state.refresh(in: self)
             }
             if let transaction { retire(transaction) }
             issue = nil
@@ -195,7 +195,7 @@ extension HistoryNativeCoordinator {
             fields.values.allSatisfy({ $0.prepared == nil && !$0.requiresDecision })
         else { return }
         do {
-            for state in fields.values { try await refresh(state) }
+            for state in fields.values { try await state.refresh(in: self) }
             issue = nil
             refreshAvailability()
         } catch { block(error) }

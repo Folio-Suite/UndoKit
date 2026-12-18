@@ -7,15 +7,6 @@ SPDX-License-Identifier: MIT
 
 ## Proposed 1.1 inventory
 
-For #202 the proposed inventory adds `HistoryFieldBinding<Value>`,
-`HistoryAttachment.bindField(_:liveUndoManager:capture:render:retireLiveEdits:)`
-and `HistoryFieldBinding.performEdit(_:)` on both platforms. The new main-actor
-class also adds two compiler-supplied Sendable relationships. Existing callers
-can keep their native text bindings. To connect a host-owned editor, follow the
-[typed field example](../../../UndoKit/UndoKit.docc/Integration/HostingYourModel.md#keep-your-own-editor-on-the-application-api)
-and wrap every editor mutation in `performEdit`. The journal format stays the same.
-Review the additions with the independent consumers before approving the inventory.
-
 The [macOS](macos.tsv) and [iOS Simulator](ios-simulator.tsv) inventories add
 one method per platform for #161. Use
 `HistorySessionAdvanced.withSynchronousCoordinatedCopy(to:capture:)` for an

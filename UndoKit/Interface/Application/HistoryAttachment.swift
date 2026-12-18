@@ -19,7 +19,6 @@ import Foundation
 ///
 /// ### Route edits and Undo
 ///
-/// - ``bindField(_:liveUndoManager:capture:render:retireLiveEdits:)``
 /// - ``undoManager``
 /// - ``commit()``
 /// - ``undo()``

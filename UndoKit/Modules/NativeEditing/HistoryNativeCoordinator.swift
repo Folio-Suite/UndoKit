@@ -177,7 +177,13 @@ internal import UndoKitDraftJournals
             do { if let state { try state.persist() } } catch { block(error) }
             // The session retains captured values in memory if the journal write fails.
             // Retiring the known live stack leaves unexplained registrations in the session facade.
+            // No editor remains to end marked input. Stop both waiting and queued
+            // followers of this draft before a different window restores it.
+            if settled[transaction.id] == nil {
+                settled[transaction.id] = .failure(failure(.cancelled))
+            }
             retire(transaction)
+            resumeComposition()
         }
         adapter.detach()
         adapters.removeValue(forKey: attachment)

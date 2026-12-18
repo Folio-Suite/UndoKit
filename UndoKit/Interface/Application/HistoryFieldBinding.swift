@@ -23,8 +23,11 @@ extension HistoryAttachment {
     /// the attachment in them. Keep the editor alive through disconnection. Callbacks
     /// run on the main actor and must not reenter binding or lifecycle operations.
     /// A restored proposal needs explicit retry or discard before editing.
-    /// - Throws: A failure if the presentation is occupied, unavailable or retired,
-    ///   the declaration conflicts with a bound field, or recovery data cannot be read.
+    /// Cancellation is checked after the initial read. A failed installation can
+    /// leave an initial value on screen, but grants no right to mutate its journal.
+    /// - Throws: `CancellationError` at the cancellation check, or a failure if the
+    ///   presentation is occupied, unavailable or retired, the declaration conflicts
+    ///   with a bound field, or recovery data cannot be read.
     public func bindField<Value>(
         _ field: HistoryField<Value>, liveUndoManager: UndoManager,
         capture: @escaping @MainActor () -> (value: Value, composing: Bool),
@@ -39,21 +42,25 @@ extension HistoryAttachment {
             attachment: self, field: field.id, live: liveUndoManager,
             capture: capture, render: render, retire: retireLiveEdits)
         platform = binding
+        func validatePresentation() throws {
+            try requireCurrent()
+            guard isAvailable, platform === binding else { throw coordinator.failure(.busy) }
+        }
         do {
             let prepared = try await coordinator.prepareFields([field], on: self)
             try Task.checkCancellation()
-            try requireCurrent()
-            guard isAvailable, platform === binding else { throw coordinator.failure(.busy) }
+            try validatePresentation()
             binding.render(field: field.id, value: prepared.values[0])
-            try requireCurrent()
-            guard isAvailable, platform === binding else { throw coordinator.failure(.busy) }
-            coordinator.publishFields(prepared)
+            try validatePresentation()
+            // Registration posts notifications which can synchronously close this window.
             coordinator.register(binding)
-            try requireCurrent()
+            try validatePresentation()
+            coordinator.publishFields(prepared)
             coordinator.restoreTransaction(attachment: id, control: binding.control, field: field.id)
             coordinator.refreshAvailability()
             return binding
         } catch {
+            coordinator.detach(attachment: id)
             binding.detach()
             if platform === binding { platform = nil }
             throw error

@@ -168,15 +168,110 @@ import XCTest
         XCTAssertEqual(other.weight, 1)
         await fixture.close()
     }
+
+    func testDetachingWhileAnotherWindowWaitsForCompositionCancelsTheFollower() async throws {
+        let fixture = try await NativeFieldTestFixture.open()
+        _ = await fixture.commands.submit("5")
+        let editor = try await ParagraphEditor(fixture)
+        let other = try await ParagraphEditor(fixture)
+        XCTAssertTrue(editor.change(1, composing: true))
+        let waiting = ObservedHistoryTask("Undo must finish after the composing window closes") {
+            await other.attachment.undo()
+        }
+        await waitForHistoryTestState("Document Undo waiting for marked text") {
+            other.attachment.status.phase == .busy
+        }
+        // Allow the Undo invocation to reach the input-method wait after reserving its turn.
+        for _ in 0..<10 { await Task.yield() }
+        editor.attachment.disconnect()
+        guard case .unexecuted = await waiting.result() else {
+            XCTFail("Undo did not stop after the editor disconnected")
+            await fixture.session.close()
+            return
+        }
+        XCTAssertTrue(other.attachment.status.requiresDraftDecision)
+        XCTAssertEqual(fixture.host.state.value, "5")
+        let recovered = try await ParagraphEditor(fixture)
+        XCTAssertEqual(recovered.weight, 1)
+        guard case .accepted = await recovered.attachment.retryDraft() else {
+            return XCTFail("The captured draft could not be retried")
+        }
+        XCTAssertEqual(fixture.host.state.revision, 2)
+        await fixture.close()
+    }
+
+    func testDisconnectDuringRegistrationCannotGrantDiscardAuthority() async throws {
+        let first = try await NativeFieldTestFixture.open()
+        let editor = try await ParagraphEditor(first)
+        XCTAssertTrue(editor.change(1))
+        await first.session.close()
+        let next = try await first.reopen()
+        let journal = try next.journalURL(fieldID: "paragraph")
+        let saved = try Data(contentsOf: journal)
+        let presentation = try next.session.attach(owner: NSObject())
+        let field = HistoryField<Int>(
+            id: "paragraph", mappingID: "weight", codec: .json(), commands: next.commands,
+            read: { .init(value: 0, revision: Data("0".utf8)) }, makeCommands: { _, value in [String(value)] })
+        let center = NotificationCenter.default
+        let observer = center.addObserver(
+            forName: .NSUndoManagerCheckpoint, object: presentation.undoManager, queue: nil
+        ) { _ in MainActor.assumeIsolated { presentation.disconnect() } }
+        defer { center.removeObserver(observer) }
+        do {
+            _ = try await presentation.bindField(
+                field, liveUndoManager: UndoManager(), capture: { (0, false) },
+                render: { _ in }, retireLiveEdits: {})
+            XCTFail("The editor disconnected during installation")
+        } catch let failure as HistoryFailure { XCTAssertEqual(failure.cause, .identityConflict) }
+        let other = try next.session.attach(owner: NSObject())
+        guard case .unexecuted = await other.discardDraft() else {
+            await next.close()
+            return XCTFail("Failed binding allowed removal")
+        }
+        await next.session.close()
+        XCTAssertEqual(try Data(contentsOf: journal), saved)
+        let fresh = try await next.reopen()
+        let restored = try await ParagraphEditor(fresh)
+        XCTAssertEqual(restored.weight, 1)
+        _ = await restored.attachment.discardDraft()
+        await fresh.close()
+    }
+
+    func testOversizedCaptureKeepsThePriorJournalAndBlocksUndo() async throws {
+        let fixture = try await NativeFieldTestFixture.open(limits: HistoryLimits(maxPayloadBytes: 1_024))
+        let editor = try fixture.session.attach(owner: NSObject())
+        let other = try fixture.session.attach(owner: NSObject())
+        let draft = NSMutableString(string: "")
+        let binding = try await editor.bindField(
+            fixture.field, liveUndoManager: UndoManager(),
+            capture: { (draft as String, false) }, render: { draft.setString($0) }, retireLiveEdits: {})
+        XCTAssertTrue(binding.performEdit { draft.setString("last good edit") })
+        let journal = try fixture.journalURL()
+        let prior = try Data(contentsOf: journal)
+        XCTAssertTrue(binding.performEdit { draft.setString(String(repeating: "x", count: 1_025)) })
+        XCTAssertEqual(other.status.issue?.cause, .capacity)
+        guard case .unexecuted = await other.undo() else { return XCTFail("Undo bypassed the draft") }
+        XCTAssertEqual(try Data(contentsOf: journal), prior)
+        _ = await other.discardDraft()
+        await fixture.close()
+    }
 }
 
 @MainActor private final class ParagraphEditor {
     let attachment: HistoryAttachment
+    private final class State {
+        var weight = 0
+        var composing = false
+        var retirements = 0
+    }
+    private let state = State()
     let live = UndoManager()
-    var weight = 0
-    var composing = false
-    var retirements = 0
-    var binding: HistoryFieldBinding<Int>!
+    var weight: Int {
+        get { state.weight }
+        set { state.weight = newValue }
+    }
+    var retirements: Int { state.retirements }
+    let binding: HistoryFieldBinding<Int>
 
     init(_ fixture: NativeFieldTestFixture) async throws {
         let field = HistoryField<Int>(
@@ -187,19 +282,21 @@ import XCTest
             }, makeCommands: { base, value in base.value == value ? [] : [String(value)] })
         attachment = try fixture.session.attach(owner: NSObject())
         live.groupsByEvent = false
+        let state = self.state
+        let live = self.live
         binding = try await attachment.bindField(
             field, liveUndoManager: live,
-            capture: { [unowned self] in (weight, composing) },
-            render: { [unowned self] in weight = $0 },
-            retireLiveEdits: { [unowned self] in
-                retirements += 1
+            capture: { (state.weight, state.composing) },
+            render: { state.weight = $0 },
+            retireLiveEdits: {
+                state.retirements += 1
                 live.removeAllActions()
             })
     }
 
     func change(_ value: Int, composing: Bool = false) -> Bool {
         binding.performEdit {
-            self.composing = composing
+            state.composing = composing
             live.beginUndoGrouping()
             apply(value)
             live.endUndoGrouping()

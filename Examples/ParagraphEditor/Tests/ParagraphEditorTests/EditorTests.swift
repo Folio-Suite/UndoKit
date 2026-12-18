@@ -19,7 +19,10 @@ import XCTest
         XCTAssertEqual(a.snapshot.emphasis, IndexSet(integer: 2))
         XCTAssertEqual(book.host.count, 0)
         XCTAssertThrowsError(try book.saveCopy())
-        guard case .accepted = await book.second.attachment.commit() else { return XCTFail("Commit failed") }
+        guard case .accepted = await book.second.attachment.commit() else {
+            XCTFail("Commit failed")
+            return
+        }
         XCTAssertEqual(book.host.count, 1)
         let saved = try book.saveCopy()
         let expected = a.snapshot
@@ -51,7 +54,10 @@ import XCTest
         XCTAssertTrue(book.first.window.firstResponder?.tryToPerform(#selector(ParagraphView.redo(_:)), with: redo) == true)
         XCTAssertEqual(view.string, "Rainx")
         XCTAssertEqual(book.host.count, 0)
-        guard case .accepted = await book.second.attachment.commit() else { return XCTFail("No edit") }
+        guard case .accepted = await book.second.attachment.commit() else {
+            XCTFail("No edit")
+            return
+        }
         XCTAssertEqual(book.host.count, 1)
         XCTAssertFalse(view.live.canUndo)
     }
@@ -68,7 +74,10 @@ import XCTest
         book.second.editor.type("y")
         XCTAssertEqual(book.second.editor.string, "Rain")
         a.type("か")
-        guard case .accepted = await follower.value else { return XCTFail("Undo failed") }
+        guard case .accepted = await follower.value else {
+            XCTFail("Undo failed")
+            return
+        }
         XCTAssertFalse(a.hasMarkedText())
         XCTAssertEqual(book.host.count, 3)
         let replacement = try XCTUnwrap(book.host.record.edits.dropFirst().first)
@@ -116,11 +125,17 @@ import XCTest
         await waitUntilBusy(book)
         XCTAssertThrowsError(try book.saveCopy())
         editor.type("か")
-        guard case .unexecuted(let failure) = await follower.value else { return XCTFail("Rejection bypassed") }
+        guard case .unexecuted(let failure) = await follower.value else {
+            XCTFail("Rejection bypassed")
+            return
+        }
         XCTAssertEqual(failure.cause, .prerequisiteRejected)
         XCTAssertEqual(editor.string, "Rainか")
         XCTAssertThrowsError(try book.saveCopy())
-        guard case .unexecuted = await book.second.attachment.undo() else { return XCTFail("Reversed older group") }
+        guard case .unexecuted = await book.second.attachment.undo() else {
+            XCTFail("Reversed older group")
+            return
+        }
         XCTAssertTrue(book.host.page.flag)
         XCTAssertEqual(book.host.count, 1)
         _ = await book.first.attachment.discardDraft()
@@ -132,7 +147,8 @@ import XCTest
         book.first.editor.type("!")
         book.host.loseNextReply = true
         guard case .unresolved = await book.first.attachment.commit() else {
-            return XCTFail("Expected interruption after acceptance")
+            XCTFail("Expected interruption after acceptance")
+            return
         }
         let original = try Data(contentsOf: book.host.file)
         let command = try XCTUnwrap(book.host.record.edits.last?.command)
@@ -143,9 +159,13 @@ import XCTest
         XCTAssertThrowsError(try recovered.saveCopy())
         guard case .unexecuted = await recovered.second.attachment.undo(),
               case .unexecuted = await recovered.commands.submit(.toggleFlag)
-        else { return XCTFail("Bypassed recovery") }
+        else {
+            XCTFail("Bypassed recovery")
+            return
+        }
         guard case .accepted = await recovered.first.attachment.retryDraft() else {
-            return XCTFail("Receipt could not be reconciled")
+            XCTFail("Receipt could not be reconciled")
+            return
         }
         XCTAssertEqual(recovered.host.count, 1)
         XCTAssertEqual(recovered.host.record.edits.last?.command, command)
@@ -158,7 +178,8 @@ import XCTest
         book.host.record.stamp = UUID()
         try book.host.persist()
         guard case .unexecuted(let failure) = await book.second.attachment.undo() else {
-            return XCTFail("Stale draft accepted")
+            XCTFail("Stale draft accepted")
+            return
         }
         XCTAssertEqual(failure.cause, .identityConflict)
         XCTAssertEqual(book.host.count, 0)
@@ -274,7 +295,10 @@ import XCTest
         await waitUntilBusy(book)
         XCTAssertThrowsError(try book.saveCopy())
         editor.type("か")
-        guard case .accepted = await follower.value else { return XCTFail("Command did not settle") }
+        guard case .accepted = await follower.value else {
+            XCTFail("Command did not settle")
+            return
+        }
         XCTAssertEqual(book.host.record.edits.map { $0.after.flag }, [false, true])
         XCTAssertEqual(book.host.record.edits.map { $0.after.paragraph.text }, ["Rainか", "Rainか"])
         XCTAssertEqual(book.second.editor.string, "Rainか")

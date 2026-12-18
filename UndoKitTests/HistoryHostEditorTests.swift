@@ -17,7 +17,10 @@ import XCTest
         XCTAssertThrowsError(try fixture.session.advanced.withSynchronousCoordinatedCopy(
             to: fixture.root.appendingPathComponent("copy.sqlite")
         ) { _ in XCTFail("Save published live work") })
-        guard case .accepted = await other.attachment.commit() else { return XCTFail("Settlement failed") }
+        guard case .accepted = await other.attachment.commit() else {
+            XCTFail("Settlement failed")
+            return
+        }
         XCTAssertEqual(other.weight, 1)
         XCTAssertEqual(fixture.host.state.receipts.count, 1)
         XCTAssertEqual(first.retirements, 1)
@@ -45,13 +48,17 @@ import XCTest
         XCTAssertFalse(other.change(8))
         XCTAssertTrue(fixture.host.state.receipts.isEmpty)
         XCTAssertTrue(first.change(2))
-        guard case .accepted = await command.result() else { return XCTFail("Follower failed") }
+        guard case .accepted = await command.result() else {
+            XCTFail("Follower failed")
+            return
+        }
         XCTAssertEqual(other.weight, 3)
         XCTAssertEqual(fixture.host.state.revision, 2)
         XCTAssertTrue(first.change(4))
         fixture.host.rejectNext = true
         guard case .unexecuted(let failure) = await other.attachment.undo() else {
-            return XCTFail("Undo crossed a refused draft")
+            XCTFail("Undo crossed a refused draft")
+            return
         }
         XCTAssertEqual(failure.cause, .prerequisiteRejected)
         XCTAssertEqual(other.weight, 3)
@@ -71,7 +78,10 @@ import XCTest
         XCTAssertTrue(editor.attachment.hasLiveTransaction)
         XCTAssertTrue(editor.binding.performEdit { editor.live.redo() })
         XCTAssertEqual(editor.weight, 1)
-        guard case .accepted = await editor.attachment.commit() else { return XCTFail("No durable group") }
+        guard case .accepted = await editor.attachment.commit() else {
+            XCTFail("No durable group")
+            return
+        }
         XCTAssertFalse(editor.live.canUndo)
         XCTAssertEqual(editor.retirements, 1)
         XCTAssertEqual(fixture.host.state.receipts.count, 1)
@@ -119,7 +129,10 @@ import XCTest
         XCTAssertTrue(recovered.attachment.status.requiresDraftDecision)
         XCTAssertEqual(recovered.weight, 1)
         XCTAssertFalse(recovered.change(3))
-        guard case .accepted = await recovered.attachment.retryDraft() else { return XCTFail("Retry failed") }
+        guard case .accepted = await recovered.attachment.retryDraft() else {
+            XCTFail("Retry failed")
+            return
+        }
         XCTAssertEqual(second.host.state.receipts.count, 1)
         XCTAssertEqual(recovered.weight, 1)
         await second.close()
@@ -194,7 +207,8 @@ import XCTest
         let recovered = try await ParagraphEditor(fixture)
         XCTAssertEqual(recovered.weight, 1)
         guard case .accepted = await recovered.attachment.retryDraft() else {
-            return XCTFail("The captured draft could not be retried")
+            XCTFail("The captured draft could not be retried")
+            return
         }
         XCTAssertEqual(fixture.host.state.revision, 2)
         await fixture.close()
@@ -226,7 +240,8 @@ import XCTest
         let other = try next.session.attach(owner: NSObject())
         guard case .unexecuted = await other.discardDraft() else {
             await next.close()
-            return XCTFail("Failed binding allowed removal")
+            XCTFail("Failed binding allowed removal")
+            return
         }
         await next.session.close()
         XCTAssertEqual(try Data(contentsOf: journal), saved)
@@ -250,7 +265,10 @@ import XCTest
         let prior = try Data(contentsOf: journal)
         XCTAssertTrue(binding.performEdit { draft.setString(String(repeating: "x", count: 1_025)) })
         XCTAssertEqual(other.status.issue?.cause, .capacity)
-        guard case .unexecuted = await other.undo() else { return XCTFail("Undo bypassed the draft") }
+        guard case .unexecuted = await other.undo() else {
+            XCTFail("Undo bypassed the draft")
+            return
+        }
         XCTAssertEqual(try Data(contentsOf: journal), prior)
         _ = await other.discardDraft()
         await fixture.close()

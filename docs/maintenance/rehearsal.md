@@ -130,19 +130,27 @@ and [Latest](https://foliosuite.dev/documentation/undokit/). Browser checks
 covered installation guidance, filtering for HistorySession, symbol navigation,
 switching versions and direct refresh.
 
+## Hosted follow-up
+
+The December 13 fork result above came from a controlled fixture. On
+December 16, the maintainer [closed M08](https://github.com/Folio-Suite/UndoKit/issues/145#issuecomment-7794291102)
+with evidence from a routine Swift PR, a production fix and a gate replay.
+The [waiver](../testing.md#hosted-acceptance) covers only the live fork
+observation. The [simulator follow-up](https://github.com/Folio-Suite/UndoKit/issues/172)
+records a successful maintenance run with the updated runner in
+[#181](https://github.com/Folio-Suite/UndoKit/pull/181).
+
 ## Remaining live work
 
-- Record actual routine code, production fix with records and external fork
-  PRs in [M08](https://github.com/Folio-Suite/UndoKit/issues/145). Record the
-  [simulator follow-up](https://github.com/Folio-Suite/UndoKit/issues/172) on
-  the first full maintenance run using the updated trusted runner. The hosted
-  #174 pass predates that change. No live fork or production fix was invented.
+These steps describe the release work outstanding at the December 13 rehearsal.
+
 - Before the first real release, check the [support registry](../support.md),
   [repository controls](repository-settings.md) including effective immutability,
   milestone, release inventory, publisher and [port audit](forward-port-audit.md).
   Obtain the [full candidate check](../testing.md#full-candidate-check).
-  A live documentation-only dispatch with matching and mismatched inputs
-  remains an acceptance observation. No fixture or PR can qualify a version.
+  Track the [documentation-only dispatch observations](../testing.md#hosted-acceptance)
+  in [#137](https://github.com/Folio-Suite/UndoKit/issues/137).
+  No fixture or PR can qualify a version.
 - The release maintainer owns [qualification](qualification.md), including
   manual runtime checks and any explicit scope limits, and the
   [exact decision](release-approval.md). Resume [publication](publication.md)

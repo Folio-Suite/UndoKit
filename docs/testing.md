@@ -190,10 +190,19 @@ Before requiring the job, capture the run URL, checked SHA, job summary,
 elapsed time and runner minutes for internal code, prose, release tooling and
 a production fix. Push a second revision, verify the new result belongs to
 that revision and confirm there was no push run after the update or merge.
-Exercise a fork without secrets,
-verify a selected job failure blocks the gate and run a documentation-only
-candidate with both correct and incorrect SHAs. Check the native iOS log
+Verify a selected job failure blocks the gate. Check the native iOS log
 for per-bundle totals and UIKit coverage.
+
+On December 16, 2026, the maintainer [closed M08](https://github.com/Folio-Suite/UndoKit/issues/145#issuecomment-7794291102)
+and waived observing a live external fork PR because UndoKit has one active
+developer. Keep the fork classification fixtures. External PRs still require
+review and full read-only CI without signing or administrative credentials.
+
+For the next documentation-only release candidate, record both hosted
+dispatches in [#137](https://github.com/Folio-Suite/UndoKit/issues/137).
+Verify that the wrong SHA fails and the exact SHA passes every required job
+in one attempt. The [full candidate check](#full-candidate-check) still
+applies to every release.
 
 ## Measure framework coverage
 

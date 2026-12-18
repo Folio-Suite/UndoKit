@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Testing UndoKit
 
-Use the [pinned toolchain and build locations](../CONTRIBUTING.md#build-and-validation).
+Use the [development toolchain and build locations](../CONTRIBUTING.md#build-and-validation).
 Run commands from the repository root.
 
 ## Choose the test target
@@ -40,7 +40,7 @@ The [module policy](../scripts/modules/policy.json) lists permitted direct
 imports and required dependencies per target. The checker compares the SwiftPM
 manifest and resolved sources with the Xcode project, linked libraries, shared
 scheme, SwiftLint paths and scale inventory. It parses every conditional branch
-with the pinned toolchain's SwiftSyntax libraries. Add a private library and its
+with the selected toolchain's SwiftSyntax libraries. Add a private library and its
 test target to the policy together. Only the SwiftPM tests use ScaleWorkload.
 
 The access probe compiles persistence sources and checks both a permitted
@@ -70,7 +70,7 @@ and an iOS simulator. To run one bundle at the command line, append
 xcodebuild test -project UndoKit.xcodeproj -scheme UndoKit -destination 'platform=macOS'
 ```
 
-Run all native XCTest bundles on the iOS runtime matched to the pinned
+Run all native XCTest bundles on the iOS runtime matched to the selected
 Xcode SDK locally. Give the command a new evidence directory.
 
 ```sh
@@ -206,7 +206,7 @@ applies to every release.
 
 ## Measure framework coverage
 
-On the pinned toolchain SwiftPM's default JSON can describe just the last test
+SwiftPM's default JSON can describe just the last test
 bundle. Use every test executable with the merged profile. Restrict the report
 to the production source directories so test fixtures and generated model
 code cannot inflate the totals.

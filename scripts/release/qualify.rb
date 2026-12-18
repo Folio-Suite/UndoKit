@@ -189,7 +189,7 @@ class ReleaseQualification
     swift = toolchain.fetch('swiftVersion').join("\n")
     QualificationPolicy.toolchain(xcode, swift)
   rescue ArgumentError
-    raise Invalid, 'candidate manifest omits the pinned Xcode and Swift toolchain'
+    raise Invalid, 'candidate manifest omits the recorded Xcode and Swift toolchain'
   end
 
   def source!
@@ -218,9 +218,11 @@ class ReleaseQualification
 
   def summary(report, report_sha)
     candidate = report.fetch('candidate')
+    tools = candidate.fetch('toolchain')
     decision = report['readyForApproval'] ? 'Ready for maintainer review.' : 'Blocked by missing or failed qualification evidence.'
     lines = ['# Release qualification', '', "**Candidate** #{candidate.fetch('candidateID')}",
              "**Version and build** #{candidate.fetch('releaseVersion')} build #{candidate.fetch('frameworkBuildNumber')}",
+             "**Producer** Xcode #{tools.fetch('xcodeVersion')} (#{tools.fetch('xcodeBuild')}), Apple Swift #{tools.fetch('swiftVersion')}",
              "**Source** #{candidate.fetch('sourceCommit')}", "**Manifest SHA-256** #{candidate.fetch('manifestSHA256')}",
              "**ZIP SHA-256** #{candidate.fetch('archiveSHA256')}", "**Qualification SHA-256** #{report_sha}", '',
              "**Decision** #{decision}", "**Profile** #{report.fetch('profile')}", '',

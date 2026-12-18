@@ -161,7 +161,7 @@ class ScaleSimulatorCLITest < Minitest::Test
         'UNDOKIT_DERIVED_DATA' => File.join(dir, 'DerivedData'), 'UNDOKIT_FIXTURE_WRONG_SWIFT' => '1'},
         'ruby', File.join(__dir__, 'check-scale-simulator.rb'), '--output', compiler_dir)
       refute compiler_status.success?, compiler_output
-      assert_includes JSON.parse(File.read(File.join(compiler_dir, 'RunnerReport.json'))).fetch('failure'), 'Pinned Apple Swift'
+      assert_includes JSON.parse(File.read(File.join(compiler_dir, 'RunnerReport.json'))).fetch('failure'), 'Expected Apple Swift'
       FileUtils.rm_rf(File.join(data, 'Library', 'Application Support', 'UndoKitScaleEvidence'))
       FileUtils.rm_f(File.join(dir, 'du-calls'))
       budget_dir = File.join(dir, 'final-budget')

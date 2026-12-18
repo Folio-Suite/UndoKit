@@ -89,7 +89,7 @@ module QualificationPolicy
   end
 
   def toolchain(xcode, swift)
-    UndoKitCandidate.toolchain!(xcode, swift)
+    UndoKitToolchain.identity!(xcode, swift)
     {'xcodeVersion' => xcode[/^Xcode ([\d.]+)$/, 1], 'xcodeBuild' => xcode[/^Build version (\w+)$/, 1],
      'swiftVersion' => swift[/Apple Swift version ([\d.]+)/, 1]}
   end

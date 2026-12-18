@@ -25,6 +25,7 @@ class ReleaseQualificationTest < Minitest::Test
       assert_equal 'missing', report.fetch('checks').find { |check| check['check'] == 'macos-floor' }.fetch('status')
       summary = File.read(File.join(options.fetch(:output), 'review-summary.md'))
       assert_includes summary, 'macos-floor'
+      assert_includes summary, '**Producer** Xcode 27.2 (27B52), Apple Swift 6.4.2'
       assert_equal options.fetch(:manifest_sha256), Digest::SHA256.file(manifest_path).hexdigest
       refute_includes stdout + summary + JSON.generate(report), directory
     end

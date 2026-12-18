@@ -21,7 +21,6 @@ defaults:
 
 env:
   CI_BRANCH: ${{ github.base_ref || github.ref_name }}
-  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name != 'pull_request' && github.run_id || 'latest' }}
@@ -89,8 +88,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Select the latest installed production Xcode
+        run: ruby scripts/check-toolchain.rb --github
       - run: |
-          ruby scripts/check-toolchain.rb
           ruby scripts/check-documentation-examples.rb --configuration Debug
           ruby scripts/check-documentation-examples.rb --configuration Release
 
@@ -103,8 +103,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Select the latest installed production Xcode
+        run: ruby scripts/check-toolchain.rb --github
       - run: |
-          ruby scripts/check-toolchain.rb
           dd="$HOME/Library/Developer/Xcode/DerivedData/UndoKit/Documentation"
           ruby scripts/documentation/site.rb build --source . --derived-data "$dd" --producer-output "$RUNNER_TEMP/producer.json"
           version=$(awk '$1=="MARKETING_VERSION" {print $3}' Project.xcconfig)
@@ -121,6 +122,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Select the latest installed production Xcode
+        run: ruby scripts/check-toolchain.rb --github
       - run: ruby scripts/test-native-ios.rb --output "$RUNNER_TEMP/native-ios"
 
   records:
@@ -170,8 +173,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify producer toolchain
-        run: ruby scripts/check-toolchain.rb
+      - name: Select the latest installed production Xcode
+        run: ruby scripts/check-toolchain.rb --github
       - name: Verify private module boundaries
         run: |
           ruby scripts/modules/boundaries.rb
@@ -196,6 +199,7 @@ jobs:
           ruby scripts/release/forward-port-audit_test.rb
           ruby scripts/consumer/check-patch-test.rb
           ruby scripts/test-native-consumer.rb
+          ruby scripts/toolchain_test.rb
           ruby scripts/test-native-ios-fixtures.rb
       - name: Verify simulator scale runner with controlled tools
         run: ruby scripts/test-scale-simulator.rb
@@ -251,17 +255,21 @@ jobs:
             pin && pin.fetch("state").fetch("revision") == revision &&
             pin.fetch("location") == "https://github.com/SimplyDanny/SwiftLintPlugins"
           RUBY
+      - name: Select the latest installed production Xcode
+        run: |
+          if [[ "$CI_BRANCH" == maintenance/* ]]; then
+            ruby "$RUNNER_TEMP/trusted/scripts/check-toolchain.rb" --github
+          else
+            ruby scripts/check-toolchain.rb --github
+          fi
       - name: Verify patch consumers against the trusted release
         if: startsWith(github.base_ref || github.ref_name, 'maintenance/')
         env:
           CONFIGURATION: ${{ matrix.configuration }}
         run: |
           trusted="$RUNNER_TEMP/trusted"
-          ruby "$trusted/scripts/check-toolchain.rb"
           ruby "$trusted/scripts/consumer/check-patch.rb" --root "$GITHUB_WORKSPACE" --branch "$CI_BRANCH" \
             --lines "$trusted/.github/repository/release-lines.json" --configuration "$CONFIGURATION"
-      - name: Verify producer toolchain
-        run: ruby scripts/check-toolchain.rb
       - name: Test package
         env:
           UNDOKIT_SCALE_SMOKE: "1"

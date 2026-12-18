@@ -42,6 +42,20 @@ class WorkflowTest < Minitest::Test
     end
   end
 
+  def test_mac_jobs_select_the_latest_production_xcode_in_the_job
+    documentation = YAML.load_file(File.expand_path('../../.github/workflows/documentation.yml', __dir__))
+    [WORKFLOW, documentation].each do |workflow|
+      refute workflow.fetch('env', {}).key?('DEVELOPER_DIR')
+      workflow.fetch('jobs').each_value do |job|
+        next unless job.fetch('runs-on').start_with?('xcode-', 'macos-')
+        commands = job.fetch('steps').map { |step| step['run'] }.compact
+        selection = commands.index { |cmd| cmd.include?('scripts/check-toolchain.rb --github') }
+        refute_nil selection
+        refute commands.take(selection).any? { |cmd| cmd.match?(/xcodebuild|xcrun|swift |scripts\//) }
+      end
+    end
+  end
+
   def test_one_unconditional_decision_covers_every_job
     jobs = WORKFLOW.fetch('jobs')
     gate = jobs.fetch('gate')

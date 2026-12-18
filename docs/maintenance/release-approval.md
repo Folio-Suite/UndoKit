@@ -17,7 +17,8 @@ Check the signed tags independently. Only the maintainer can authorize publicati
 Use the original preparation directory for `STATE`, the directory containing
 `inventory.json` for `PACKAGE` and the independently retained inventory digest
 for `INVENTORY_SHA256`. Put the exact proposed public release notes in
-`NOTES`. Pass `--latest yes` when advancing Latest or `--latest no` for an
+`NOTES`. Include the Xcode version, build number and Apple Swift version from
+the candidate’s qualification summary. Pass `--latest yes` when advancing Latest or `--latest no` for an
 older exception. Include `--issue NUMBER` only when proposing to record the
 decision on a specific public UndoKit issue. Keep the arguments identical
 throughout review and verification.

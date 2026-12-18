@@ -11,7 +11,13 @@ Swift package and native framework project to macOS 14 (arm64 and x86_64),
 iOS/iPadOS 17 (device arm64), and separate simulator arm64/x86_64 products.
 Both routes
 carry their compiled Core Data model and privacy manifest and use Swift 6,
-complete concurrency checking and the [pinned producer](../../CONTRIBUTING.md#build-and-validation).
+complete concurrency checking and the [development toolchain](../../CONTRIBUTING.md#build-and-validation).
+
+**Toolchain amendment, 2026-12-18.** Development follows the latest production
+Xcode. The original fixed producer prevented development after an Xcode update.
+For each release, record the actual Xcode version and build and Apple Swift
+compiler. The binary and documentation must use the same producer. Retain the
+original records when verifying older releases.
 
 The dynamic product and one-runtime-per-process rule remain: hosts and shared
 domain frameworks must use the same UndoKit runtime. Independent consumers

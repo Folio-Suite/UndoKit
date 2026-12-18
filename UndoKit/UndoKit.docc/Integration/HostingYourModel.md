@@ -231,6 +231,53 @@ changes pass through one writer. Use your domain's real revision scheme when
 other writers or external edits are possible. Bind this field through the native
 platform adapters; they handle draft capture, settlement and refresh.
 
+## Keep your own editor on the application API
+
+Suppose your app owns a rich-text view. It can keep the responder chain, selection,
+formatting and live Undo actions while one shared ``HistorySession`` coordinates the
+document. Bind one stable field per attachment. A view can display just one paragraph
+taken from an indexed document. Use immutable snapshots whose equality includes
+formatting and semantic attributes.
+
+This example connects a host’s capture and display functions. The caller keeps the
+attachment, binding, editor and a private stack together for the presentation’s lifetime.
+
+```swift
+@MainActor func bindParagraph<Value>(
+    _ field: HistoryField<Value>, to attachment: HistoryAttachment,
+    live: UndoManager,
+    snapshot: @escaping @MainActor () -> (value: Value, composing: Bool),
+    display: @escaping @MainActor (Value) -> Void
+) async throws -> HistoryFieldBinding<Value> {
+    try await attachment.bindField(
+        field, liveUndoManager: live, capture: snapshot, render: display,
+        retireLiveEdits: { live.removeAllActions() })
+}
+
+@MainActor func editParagraph<Value>(
+    _ binding: HistoryFieldBinding<Value>, change: @MainActor () -> Void
+) -> Bool {
+    binding.performEdit(change)
+}
+```
+
+Use a dedicated live manager containing **only** actions you created for this field.
+Never pass the document manager or a stack shared with unrelated edits. Route
+document requests through the attachment. Keep unexplained registrations there
+until the host has reviewed them and can explicitly reconcile them.
+
+Wrap each synchronous mutation, including a live Undo or Redo, in
+``HistoryFieldBinding/performEdit(_:)``. A refusal leaves the closure uncalled.
+Finish marked text through the same binding even if another window is waiting.
+Check the attachment’s status for journal failure after a change. A restored
+draft needs an explicit retry or discard. Disconnect before releasing the editor.
+Rendering a refresh must not trigger another edit.
+
+Check paste and replacement sizes **before** materializing a large value.
+Bound the live stack too. The field codec and session payload limits protect
+encoded recovery evidence after extraction. Capturing a short paragraph from
+a full-document scan still pays for the scan.
+
 ## Keep ordinary call sites small
 
 A rename button submits a typed rename through its current ``HistoryCommands``.

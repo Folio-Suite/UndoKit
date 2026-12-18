@@ -59,6 +59,10 @@ from UndoKit's history database.
 | UIKit | [View-controller and scene integration](UndoKit/UndoKit.docc/Integration/UIKitIntegration.md) | [iPhone/iPad app](Examples/DurableNotes/UIKit/README.md) |
 | SwiftUI | [Native-backed editors and stable owners](UndoKit/UndoKit.docc/Integration/SwiftUIIntegration.md) | [Mac](Examples/DurableNotes/SwiftUIApp/README.md) · [iPhone/iPad](Examples/DurableNotes/SwiftUI/README.md) |
 
+Already own a rich-text view? [Paragraph Editor](Examples/ParagraphEditor/README.md)
+shows two AppKit windows using the application API. Try formatting a word in one
+window and requesting document Undo from the other.
+
 ## Integrate your own document
 
 1. [Add the dynamic UndoKit product](docs/installation.md) to your app. The source

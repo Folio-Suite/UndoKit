@@ -5,12 +5,12 @@ import Foundation
 internal import UndoKitDraftJournals
 
 extension HistoryNativeCoordinator {
-    struct PreparedFields {
-        let values: [String]
-        fileprivate let pending: [String: HistoryNativeFieldState]
+    struct PreparedFields<Value: Equatable & Sendable> {
+        let values: [Value]
+        fileprivate let pending: [String: HistoryNativeFieldState<Value>]
     }
 
-    func register(_ field: HistoryField<String>) async throws -> String {
+    func register<Value>(_ field: HistoryField<Value>) async throws -> Value {
         let prepared = try await prepareFields([field], on: nil)
         publishFields(prepared)
         refreshAvailability()
@@ -19,13 +19,13 @@ extension HistoryNativeCoordinator {
 
     // Read every new field before publishing any handles. A later read can suspend
     // while the whole presentation disconnects or another presentation wins a binding.
-    func prepareFields(
-        _ declarations: [HistoryField<String>], on attachment: HistoryAttachment?
-    ) async throws -> PreparedFields {
+    func prepareFields<Value>(
+        _ declarations: [HistoryField<Value>], on attachment: HistoryAttachment?
+    ) async throws -> PreparedFields<Value> {
         if let journalOpeningFailure { throw journalOpeningFailure }
         guard let generation = session.engine?.snapshot.generation else { throw failure(.missingHistory) }
         let epoch = session.epoch
-        var snapshots: [String: HistoryFieldSnapshot<String>] = [:]
+        var snapshots: [String: HistoryFieldSnapshot<Value>] = [:]
         for field in declarations {
             guard field.session === session, !field.id.isEmpty, field.id.utf8.count <= 100,
                   !field.mappingID.isEmpty, field.mappingID.utf8.count <= 256,
@@ -38,10 +38,12 @@ extension HistoryNativeCoordinator {
             }
         }
         try attachment?.requireCurrent()
-        var pending: [String: HistoryNativeFieldState] = [:]
+        var pending: [String: HistoryNativeFieldState<Value>] = [:]
         let values = try declarations.map { field in
-            if let existing = fields[field.id] ?? pending[field.id] {
-                guard existing.matches(field) else { throw failure(.identityConflict) }
+            if let bound = fields[field.id] ?? pending[field.id] {
+                guard let existing = bound as? HistoryNativeFieldState<Value>, existing.matches(field) else {
+                    throw failure(.identityConflict)
+                }
                 return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
             }
             guard let snapshot = snapshots[field.id] else { throw failure(.identityConflict) }
@@ -55,15 +57,15 @@ extension HistoryNativeCoordinator {
 
     // Installing native routing posts synchronous notifications. Keep new handles
     // private until that step and the attachment's last lifetime check succeed.
-    func publishFields(_ prepared: PreparedFields) {
+    func publishFields<Value>(_ prepared: PreparedFields<Value>) {
         for (id, state) in prepared.pending {
             fields[id] = state
             unboundJournals.remove(id)
         }
     }
 
-    private func bind(_ field: HistoryField<String>, snapshot: HistoryFieldSnapshot<String>) throws
-        -> HistoryNativeFieldState {
+    private func bind<Value>(_ field: HistoryField<Value>, snapshot: HistoryFieldSnapshot<Value>) throws
+        -> HistoryNativeFieldState<Value> {
         guard let journalDirectory, let limits = session.configuration?.limits else { throw failure(.missingHistory) }
         do {
             let state = try HistoryNativeFieldState(

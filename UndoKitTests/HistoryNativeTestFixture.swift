@@ -172,23 +172,26 @@ struct DraftJournalTestEvidence: Decodable {
     }
 }
 
-@MainActor final class NativeFieldTestAdapter: HistoryNativePlatformAdapter {
+typealias NativeFieldTestAdapter = TestFieldEditor<String>
+
+@MainActor final class TestFieldEditor<Value: Equatable & Sendable>: HistoryNativePlatformAdapter {
     let attachmentID: UUID
     let control = UUID()
     let field: String
-    var value = ""
+    var value: Value
     var composing = false
     var available = true
     let undoManager = UndoManager()
     var retirements: [UUID] = []
     var detached = false
     unowned let session: HistorySession
-    init(attachment: HistoryAttachment, field: String) {
+    init(attachment: HistoryAttachment, field: String, initial: Value) {
+        value = initial
         attachmentID = attachment.id
         session = attachment.session
         self.field = field
     }
-    func change(_ value: String, composing: Bool = false) throws {
+    func change(_ value: Value, composing: Bool = false) throws {
         guard
             session.nativeCoordinator.beginChange(
                 attachment: attachmentID, control: control, field: field, composing: self.composing)
@@ -200,10 +203,10 @@ struct DraftJournalTestEvidence: Decodable {
         session.nativeCoordinator.changed(
             attachment: attachmentID, control: control, field: field, value: value, composing: composing)
     }
-    func capture(control: UUID) -> (value: String, composing: Bool)? {
+    func capture(control: UUID) -> (value: Value, composing: Bool)? {
         control == self.control ? (value, composing) : nil
     }
-    func render(field: String, value: String) { if self.field == field { self.value = value } }
+    func render(field: String, value: Value) { if self.field == field { self.value = value } }
     func publishAvailability() {}
     func liveManager(control: UUID) -> UndoManager? { control == self.control ? undoManager : nil }
     func retire(transaction: UUID) {
@@ -213,6 +216,12 @@ struct DraftJournalTestEvidence: Decodable {
     func detach() { detached = true }
 }
 
+extension TestFieldEditor where Value == String {
+    convenience init(attachment: HistoryAttachment, field: String) {
+        self.init(attachment: attachment, field: field, initial: "")
+    }
+}
+
 @MainActor struct NativeFieldTestFixture {
     let root: URL
     let host: NativeFieldTestHost
@@ -220,10 +229,11 @@ struct DraftJournalTestEvidence: Decodable {
     let session: HistorySession
     let commands: HistoryCommands<String>
     let field: HistoryField<String>
-    func journalURL() throws -> URL {
+    func journalURL(fieldID: String = "title") throws -> URL {
+        let name = fieldID.utf8.map { String(format: "%02x", $0) }.joined() + ".json"
         let configuration = try XCTUnwrap(session.configuration)
         return configuration.journalDirectory.appendingPathComponent(host.working.uuidString)
-            .appendingPathComponent(host.scope.uuidString).appendingPathComponent("7469746c65.json")
+            .appendingPathComponent(host.scope.uuidString).appendingPathComponent(name)
     }
     func replacePreparedFingerprint(with fingerprint: Data) throws {
         let journal = try journalURL()
@@ -264,8 +274,13 @@ struct DraftJournalTestEvidence: Decodable {
         try await Self.open(host: host, mode: .existing, sessions: sessions)
     }
     func adapter(owner: AnyObject = NSObject()) async throws -> (HistoryAttachment, NativeFieldTestAdapter) {
+        try await adapter(owner: owner, field: field, initial: "")
+    }
+    func adapter<Value>(
+        owner: AnyObject, field: HistoryField<Value>, initial: Value
+    ) async throws -> (HistoryAttachment, TestFieldEditor<Value>) {
         let attachment = try session.attach(owner: owner)
-        let adapter = NativeFieldTestAdapter(attachment: attachment, field: field.id)
+        let adapter = TestFieldEditor(attachment: attachment, field: field.id, initial: initial)
         adapter.value = try await session.nativeCoordinator.register(field)
         attachment.platform = adapter
         session.nativeCoordinator.register(adapter)

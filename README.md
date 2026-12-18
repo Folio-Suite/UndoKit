@@ -15,6 +15,27 @@ and its [versioned guides](https://github.com/Folio-Suite/UndoKit/tree/1.0.1/Und
 See the [support policy](docs/support.md) for maintenance coverage and
 [Latest](https://foliosuite.dev/documentation/undokit/) for current guides.
 
+## Choose who coordinates editing
+
+**Start with the application API** (shared sessions) when you want UndoKit to coordinate a document across
+windows. Keep one `HistorySessions` collection in the app and open a shared
+`HistorySession` for the document. A button can send a typed rename immediately.
+A bound editor can keep a draft while the user types. The session makes a second
+window's Undo wait for that draft to settle. For browsing, checkpoints or a
+coordinated Save, use `session.advanced` on that same session.
+
+**Choose the transaction API** when your app already coordinates its editors,
+drafts and window lifetimes. Open a `HistoryEngine` directly or through a
+`HistoryStore`. Submit complete Commands through `HistoryTransactions`. UndoKit
+orders and records them, manages durable Undo and Redo and coordinates recovery.
+Your app must prevent document operations from bypassing an unfinished edit.
+
+A custom editor can also submit a finished edit through the session’s typed Commands.
+Until the editor binds its drafts, the app must protect unfinished work itself. Decide who should
+protect a pending edit when another window acts. Use one owner for each history
+scope. Either way, your app validates edits and saves the model change together
+with a receipt recording its outcome.
+
 ## Try it in a small app
 
 [Durable Notes](Examples/DurableNotes/README.md) is a small persisted note editor

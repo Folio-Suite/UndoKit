@@ -5,7 +5,8 @@ import Foundation
 
 /// An authoritative field value paired with evidence of the host state it came from.
 public struct HistoryFieldSnapshot<Value: Equatable & Sendable>: Equatable, Sendable {
-    /// The value read from authoritative domain state.
+    /// The value read from authoritative domain state. Supply an immutable snapshot
+    /// with value semantics. Changes to an editor or model must never alter this value.
     public let value: Value
     /// Opaque host revision. Change it whenever a prior draft's editing base has become stale,
     /// even if the field value compares equal.
@@ -18,7 +19,9 @@ public struct HistoryFieldSnapshot<Value: Equatable & Sendable>: Equatable, Send
 }
 
 /// Declares one optional field draft and its mapping to an ordinary typed operation.
-/// The host reads authoritative revisions and defines semantic intent; UndoKit owns its journal.
+/// The host supplies immutable snapshots and defines semantic intent. UndoKit owns the journal.
+/// Use value semantics for both the base and each proposal. Equality must include every
+/// meaningful attribute, even when two values would display the same text.
 @MainActor public struct HistoryField<Value: Equatable & Sendable> {
     /// Stable field identity within the scope, shared by all presentations of that field.
     /// Supply 1 to 100 UTF-8 bytes.

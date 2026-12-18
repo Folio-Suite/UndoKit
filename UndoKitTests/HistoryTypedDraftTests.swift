@@ -93,15 +93,52 @@ import XCTest
         let fixture = try await NativeFieldTestFixture.open(limits: HistoryLimits(maxPayloadBytes: 1_024))
         let (attachment, editor) = try await fixture.richEditor()
         try editor.change(.init(bold: true))
+        let journal = try fixture.journalURL(fieldID: "paragraph")
+        let original = try Data(contentsOf: journal)
         try editor.change(.init(text: String(repeating: "x", count: 1_025)))
         XCTAssertEqual(attachment.status.issue?.cause, .capacity)
         guard case .unexecuted = await fixture.commands.submit("later") else {
             return XCTFail("Bypassed a blocked draft")
         }
         XCTAssertTrue(fixture.host.state.receipts.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: journal), original)
         let result = await attachment.discardDraft()
         XCTAssertEqual(result, .noChange)
         XCTAssertEqual(editor.value, DraftParagraph())
+        attachment.disconnect()
+        await fixture.close()
+    }
+
+    func testRestoringTheOriginalFormattingMakesNoDurableEdit() async throws {
+        let fixture = try await NativeFieldTestFixture.open()
+        let (attachment, editor) = try await fixture.richEditor()
+        try editor.change(.init(bold: true))
+        try editor.change(.init())
+        let result = await attachment.commit()
+        XCTAssertEqual(result, .noChange)
+        XCTAssertTrue(fixture.host.state.receipts.isEmpty)
+        attachment.disconnect()
+        await fixture.close()
+    }
+
+    func testUnwritableDraftPreservesLastCapturedFormatting() async throws {
+        let fixture = try await NativeFieldTestFixture.open()
+        let (attachment, editor) = try await fixture.richEditor()
+        try editor.change(.init(bold: true))
+        let journal = try fixture.journalURL(fieldID: "paragraph")
+        let bytes = try Data(contentsOf: journal)
+        let directory = journal.deletingLastPathComponent().path
+        let files = FileManager.default
+        let permissions = try XCTUnwrap(try files.attributesOfItem(atPath: directory)[.posixPermissions])
+        do {
+            try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory)
+            defer { try? files.setAttributes([.posixPermissions: permissions], ofItemAtPath: directory) }
+            try editor.change(.init(text: "Storm"))
+        }
+        XCTAssertEqual(attachment.status.issue?.cause, .storage)
+        guard case .unexecuted = await attachment.undo() else { return XCTFail("Undo bypassed a failed write") }
+        XCTAssertEqual(try Data(contentsOf: journal), bytes)
+        _ = await attachment.discardDraft()
         attachment.disconnect()
         await fixture.close()
     }
@@ -122,12 +159,6 @@ extension NativeFieldTestFixture {
             }, makeCommands: { base, proposal in
                 base.value == proposal ? [] : [proposal.bold ? "bold" : "regular"]
             })
-        let attachment = try session.attach(owner: NSObject())
-        let editor = TestFieldEditor(attachment: attachment, field: field.id, initial: DraftParagraph())
-        editor.value = try await session.nativeCoordinator.register(field)
-        attachment.platform = editor
-        session.nativeCoordinator.register(editor)
-        session.nativeCoordinator.restoreTransaction(attachment: attachment.id, control: editor.control, field: field.id)
-        return (attachment, editor)
+        return try await adapter(owner: NSObject(), field: field, initial: DraftParagraph())
     }
 }

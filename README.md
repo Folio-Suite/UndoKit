@@ -17,7 +17,7 @@ See the [support policy](docs/support.md) for maintenance coverage and
 
 ## Choose who coordinates editing
 
-**Start with the session API** when you want UndoKit to coordinate a document across
+**Start with the application API** (shared sessions) when you want UndoKit to coordinate a document across
 windows. Keep one `HistorySessions` collection in the app and open a shared
 `HistorySession` for the document. A button can send a typed rename immediately.
 A bound editor can keep a draft while the user types. The session makes a second
@@ -30,7 +30,8 @@ drafts and window lifetimes. Open a `HistoryEngine` directly or through a
 orders and records them, manages durable Undo and Redo and coordinates recovery.
 Your app must prevent document operations from bypassing an unfinished edit.
 
-A custom text view alone is no reason to choose the engine. Decide who should
+A custom editor can also submit a finished edit through the session’s typed Commands.
+Until the editor binds its drafts, the app must protect unfinished work itself. Decide who should
 protect a pending edit when another window acts. Use one owner for each history
 scope. Either way, your app validates edits and saves the model change together
 with a receipt recording its outcome.

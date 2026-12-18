@@ -102,9 +102,7 @@ internal import UndoKitDraftJournals
         liveRejectionEditable = false
         composing = false
         requiresDecision = false
-        for adapter in coordinator.adapters.values.compactMap({ $0.value as? any HistoryNativePlatformAdapter<Value> }) {
-            adapter.render(field: declaration.id, value: authoritative.value)
-        }
+        coordinator.render(field: declaration.id, value: authoritative.value)
     }
 
     func persist() throws {

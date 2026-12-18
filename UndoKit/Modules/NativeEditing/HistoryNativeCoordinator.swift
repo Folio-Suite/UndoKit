@@ -190,6 +190,10 @@ internal import UndoKitDraftJournals
         guard let state = fields[transaction.field], try state.capture(from: transaction) else { return nil }
         return state
     }
+    func render<Value: Equatable & Sendable>(field: String, value: Value) {
+        let targets = adapters.values.compactMap { $0.value as? any HistoryNativePlatformAdapter<Value> }
+        for adapter in targets { adapter.render(field: field, value: value) }
+    }
     func retire(_ transaction: Transaction) {
         // A late completion can release only the matching transaction’s native stack.
         guard self.transaction?.id == transaction.id else { return }

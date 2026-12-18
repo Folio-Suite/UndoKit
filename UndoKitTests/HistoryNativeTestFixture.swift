@@ -229,10 +229,11 @@ extension TestFieldEditor where Value == String {
     let session: HistorySession
     let commands: HistoryCommands<String>
     let field: HistoryField<String>
-    func journalURL() throws -> URL {
+    func journalURL(fieldID: String = "title") throws -> URL {
+        let name = fieldID.utf8.map { String(format: "%02x", $0) }.joined() + ".json"
         let configuration = try XCTUnwrap(session.configuration)
         return configuration.journalDirectory.appendingPathComponent(host.working.uuidString)
-            .appendingPathComponent(host.scope.uuidString).appendingPathComponent("7469746c65.json")
+            .appendingPathComponent(host.scope.uuidString).appendingPathComponent(name)
     }
     func replacePreparedFingerprint(with fingerprint: Data) throws {
         let journal = try journalURL()
@@ -273,8 +274,13 @@ extension TestFieldEditor where Value == String {
         try await Self.open(host: host, mode: .existing, sessions: sessions)
     }
     func adapter(owner: AnyObject = NSObject()) async throws -> (HistoryAttachment, NativeFieldTestAdapter) {
+        try await adapter(owner: owner, field: field, initial: "")
+    }
+    func adapter<Value>(
+        owner: AnyObject, field: HistoryField<Value>, initial: Value
+    ) async throws -> (HistoryAttachment, TestFieldEditor<Value>) {
         let attachment = try session.attach(owner: owner)
-        let adapter = NativeFieldTestAdapter(attachment: attachment, field: field.id)
+        let adapter = TestFieldEditor(attachment: attachment, field: field.id, initial: initial)
         adapter.value = try await session.nativeCoordinator.register(field)
         attachment.platform = adapter
         session.nativeCoordinator.register(adapter)

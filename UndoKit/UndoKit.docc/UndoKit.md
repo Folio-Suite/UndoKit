@@ -16,18 +16,20 @@ your app owns its model and datastore.
 Suppose someone is typing in one window and chooses Undo in another.
 Who decides what happens to the unfinished edit?
 
-- **Let UndoKit coordinate editing.** Use ``HistorySessions`` and a shared
+- **Application API.** Let UndoKit coordinate editing. Use ``HistorySessions`` and a shared
   ``HistorySession``. The session settles a bound editor’s draft before a
   dependent document operation can proceed. A rejected draft stops that Undo
   from reversing an older edit. Buttons and inspectors can submit typed
   Commands through the same session. Start with <doc:FirstUndoGroup>.
-- **Coordinate editing in your app.** Use ``HistoryEngine`` directly when your
+- **Transaction API.** Coordinate editing in your app. Use ``HistoryEngine`` directly when your
   app already manages draft recovery, focus and the timing of document operations.
   Open the engine directly or through ``HistoryStore`` and submit complete Commands
   through ``HistoryTransactions``. The engine orders transactions, records durable
   Undo Groups and reconciles interrupted work with your ``HistoryHost``.
 
-Owning the editor and coordinating a document are separate choices.
+A custom editor can submit a finished edit through the session’s typed Commands.
+The app must protect drafts it hasn’t bound to the session. Owning a text view
+doesn’t require opening a separate engine.
 With either entry point your app validates edits and saves its data and receipts
 together. Each history scope has one live owner. For advanced work on a document
 that already has a session, use ``HistorySession/advanced`` on that session.

@@ -13,7 +13,10 @@ import XCTest
         let bold = DraftParagraph(bold: true)
         XCTAssertEqual(editor.value.text, bold.text)
         try editor.change(bold)
-        guard case .accepted = await attachment.commit() else { return XCTFail("Formatting was lost") }
+        guard case .accepted = await attachment.commit() else {
+            XCTFail("Formatting was lost")
+            return
+        }
         XCTAssertEqual(fixture.host.state.receipts.count, 1)
         XCTAssertTrue(editor.value.bold)
         _ = await attachment.undo()
@@ -29,7 +32,10 @@ import XCTest
         let (original, editor) = try await first.richEditor()
         try editor.change(.init(bold: true))
         first.host.loseNextReply = true
-        guard case .unresolved = await original.commit() else { return XCTFail("Expected an interrupted reply") }
+        guard case .unresolved = await original.commit() else {
+            XCTFail("Expected an interrupted reply")
+            return
+        }
         let receipts = first.host.state.receipts.keys.sorted()
         XCTAssertEqual(receipts.count, 1)
         await first.session.close()
@@ -39,7 +45,10 @@ import XCTest
         let (attachment, recovered) = try await second.richEditor()
         XCTAssertEqual(recovered.value, DraftParagraph(bold: true))
         XCTAssertTrue(attachment.status.requiresDraftDecision)
-        guard case .accepted = await attachment.retryDraft() else { return XCTFail("Retry failed") }
+        guard case .accepted = await attachment.retryDraft() else {
+            XCTFail("Retry failed")
+            return
+        }
         XCTAssertEqual(second.host.state.receipts.keys.sorted(), receipts)
         XCTAssertEqual(second.host.state.revision, 1)
         XCTAssertFalse(attachment.status.requiresDraftDecision)
@@ -80,7 +89,8 @@ import XCTest
         try editor.change(.init(bold: true))
         fixture.host.state.revision += 1
         guard case .unexecuted(let failure) = await attachment.commit() else {
-            return XCTFail("Committed across an external revision")
+            XCTFail("Committed across an external revision")
+            return
         }
         XCTAssertEqual(failure.cause, .identityConflict)
         XCTAssertTrue(fixture.host.state.receipts.isEmpty)
@@ -98,7 +108,8 @@ import XCTest
         try editor.change(.init(text: String(repeating: "x", count: 1_025)))
         XCTAssertEqual(attachment.status.issue?.cause, .capacity)
         guard case .unexecuted = await fixture.commands.submit("later") else {
-            return XCTFail("Bypassed a blocked draft")
+            XCTFail("Bypassed a blocked draft")
+            return
         }
         XCTAssertTrue(fixture.host.state.receipts.isEmpty)
         XCTAssertEqual(try Data(contentsOf: journal), original)
@@ -136,7 +147,10 @@ import XCTest
             try editor.change(.init(text: "Storm"))
         }
         XCTAssertEqual(attachment.status.issue?.cause, .storage)
-        guard case .unexecuted = await attachment.undo() else { return XCTFail("Undo bypassed a failed write") }
+        guard case .unexecuted = await attachment.undo() else {
+            XCTFail("Undo bypassed a failed write")
+            return
+        }
         XCTAssertEqual(try Data(contentsOf: journal), bytes)
         _ = await attachment.discardDraft()
         attachment.disconnect()

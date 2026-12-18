@@ -1,0 +1,122 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 the Folio Project
+SPDX-License-Identifier: MIT
+-->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rain · UndoKit 162</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5ef;color:#1a302c;font:16px/1.5 system-ui}
+main{width:min(890px,94%);margin:5vh auto}
+h1{font:clamp(28px,4vw,42px)/1.12 Georgia;margin:.4em 0}
+small,h2{font:bold 12px/1.5 system-ui;text-transform:uppercase;letter-spacing:.09em}
+small{color:#216453}
+.row,.pair{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pair{gap:16px;align-items:stretch;margin:16px 0}
+article,section{border:1px solid #cdd6cc;border-radius:14px;background:white;padding:20px}
+article{flex:1;min-width:240px}
+h2,p{margin:0 0 10px}
+.word{font:54px/1.3 Georgia;margin:10px 0 18px}
+u{text-decoration:underline 3px #24806c;text-underline-offset:7px}
+button{font:inherit;color:inherit;cursor:pointer;padding:7px 13px;border:1px solid #99ada6;background:white;border-radius:9px}
+button:hover{border-color:#155144;background:#ebf4ef}
+button[aria-pressed=true],#next{background:#155144;color:white;border-color:#155144}
+button:disabled{opacity:.5;cursor:default}
+#status{margin-top:12px;background:#e5efe8;padding:12px;border-radius:9px;min-height:70px}
+#prompt,footer{margin:14px 0;color:#445852}
+footer{font-size:14px}
+</style>
+<main>
+<small>UndoKit · 162 &nbsp; / &nbsp; Illustrative model</small>
+<h1>Does Bold survive the end of an edit?</h1>
+<p>Compare what the editor shows with what the host can reopen. The underline marks the host’s semantic emphasis on <i>i</i>. Bold changes only the font weight.</p>
+<nav class="row" id="routes" aria-label="Scenario"></nav>
+<div id="prompt"></div>
+<button id="next"></button>
+<div class="pair">
+<article><h2>Live editor</h2><div id="live" class="word"></div><div id="stack"></div></article>
+<article><h2>Saved document</h2><div id="saved" class="word"></div><div id="durable"></div></article>
+</div>
+<section><h2>Try your own sequence</h2><div class="row" id="actions"></div>
+<div id="status" role="status"></div></section>
+<footer>This model illustrates the observed cases and lets you explore other sequences. It does not call AppKit, write files or simulate crash recovery. The Swift probe and its trace are the experimental evidence. A separate journal experiment measured capture costs.</footer>
+</main>
+<script>
+const model=(()=>{
+  const start=()=>({text:"Rain",bold:false})
+  const same=(a,b)=>a.text===b.text && a.bold===b.bold
+  function initial(route){
+    return {route,view:start(),host:start(),past:[],future:[],edits:[],base:0,revision:0,
+      note:"The document and editor agree. The first two letters are bold."}
+  }
+  function edit(s,value){
+    return {...s,past:[...s.past,s.view],view:value,future:[],note:"The live stack owns this edit. No host write."}
+  }
+  function step(s,a){
+    const {past,future,edits,view,host}=s
+    switch(a){
+      case "Type !":return edit(s,{...view,text:view.text+"!"})
+      case "Bold Rain":return view.bold?{...s,note:"All four letters are already bold."}:edit(s,{...view,bold:true})
+      case "Live Undo":return past.length?{...s,view:past.at(-1),past:past.slice(0,-1),future:[...future,view],note:"Live Undo keeps Redo available, even at the baseline."}:{...s,note:"No live Undo. The saved document stays put."}
+      case "Live Redo":return future.length?{...s,view:future.at(-1),future:future.slice(0,-1),past:[...past,view],note:"AppKit replays a live step."}:{...s,note:"Nothing to redo."}
+      case "Advance revision":return {...s,revision:s.revision+1,note:"A different writer advanced the revision without changing the value."}
+      case "Settle":{
+        if(s.revision!==s.base)return {...s,note:"Stale base. Stop here and preserve the draft for a decision."}
+        const projected=s.route===1?{...host,text:view.text}:view
+        const changed=!same(projected,host)
+        const rev=s.revision+Number(changed)
+        return {...s,host:projected,base:rev,revision:rev,past:[],future:[],edits:changed?[...edits,host]:edits,
+          note:!same(projected,view)?"Only the text reached the mapper. The screen and document disagree.":changed?"One durable group accepted. The live stack is retired.":"No change to deliver."}
+      }
+      case "Document Undo":{
+        if(!edits.length)return {...s,note:"There is no durable group to undo."}
+        const bypass=past.length>0||future.length>0
+        const prev=edits.at(-1)
+        return {...s,host:prev,view:bypass?view:prev,edits:edits.slice(0,-1),revision:s.revision+1,base:bypass?s.base:s.revision+1,
+          note:bypass?"Unsafe direct call. The session reversed an older group while the unbound editor kept its draft.":"The host restored the preceding rich value."}
+      }
+      case "Reopen":return {...s,view:host,base:s.revision,past:[],future:[],note:"Only the saved value survived. This example has no host draft journal."}
+      default:return initial(s.route)
+    }
+  }
+  return {initial,step}
+})()
+</script>
+<script>
+const scenarios=[
+  ["Rich command","Return to the live baseline, redo both steps, then settle once.",["Type !","Bold Rain","Live Undo","Live Undo","Live Redo","Live Redo","Settle","Document Undo","Reopen"]],
+  ["String field","Watch what a string-only mapping does with a formatting edit.",["Bold Rain","Settle","Reopen"]],
+  ["Skipped draft","Deliberately send Undo straight to the session while the editor has a newer draft.",["Bold Rain","Settle","Type !","Document Undo","Reopen"]],
+  ["Stale base","Equal content can conceal a different revision. Try settlement.",["Bold Rain","Advance revision","Settle"]]]
+const el=id=>document.getElementById(id)
+let state, index
+function button(parent,text,go){
+  const b=document.createElement("button")
+  b.textContent=text
+  b.onclick=go
+  el(parent).append(b)
+}
+function choose(route){state=model.initial(route);index=0;draw()}
+function render(v){return "<b>Ra</b>"+(v.bold?"<b><u>i</u>n</b>":"<u>i</u>n")+v.text.slice(4)}
+function draw(){
+ const route=state.route, plan=scenarios[route][2]
+ Array.from(el("routes").children).forEach((b,i)=>b.setAttribute("aria-pressed",i===route))
+ el("prompt").textContent=scenarios[route][1]+(route===1?" Mapping uses plain text.":" Mapping uses rich values.")
+ el("next").textContent=index<plan.length?"Step "+(index+1)+" of "+plan.length+" · "+plan[index]:"Restart walkthrough"
+ el("live").innerHTML=render(state.view)
+ el("saved").innerHTML=render(state.host)
+ el("stack").textContent="Undo "+state.past.length+" · Redo "+state.future.length+" · Base revision "+state.base
+ el("durable").textContent="Undo groups "+state.edits.length+" · Revision "+state.revision
+ el("status").textContent=state.note
+}
+scenarios.forEach(([label],i)=>button("routes",label,()=>choose(i)))
+for(const a of ["Type !","Bold Rain","Live Undo","Live Redo","Settle","Document Undo","Advance revision","Reopen","Reset"]){
+ button("actions",a,()=>{if(a==="Reset")return choose(state.route);index=Infinity;state=model.step(state,a);draw()})
+}
+el("next").onclick=()=>{const a=scenarios[state.route][2][index++];if(!a)return choose(state.route);state=model.step(state,a);draw()}
+choose(0)
+</script>
+</html>

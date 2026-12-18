@@ -9,9 +9,10 @@ require_relative '../build-support'
 require_relative '../test-native-ios-results'
 
 class QualificationRunners
-  def initialize(source:, candidate:, output:)
+  def initialize(source:, candidate:, producer:, output:)
     @source = source
     @candidate = candidate
+    @producer = producer
     @output = output
   end
 
@@ -102,7 +103,9 @@ class QualificationRunners
     command = command_for(id, configuration)
     receipt = {'check' => id, 'configuration' => configuration, 'kind' => kind, 'route' => route}
     receipt['environment'] = environment
-    receipt['toolchain'] = QualificationPolicy.toolchain(probe('xcodebuild', '-version'), probe('swift', '--version'))
+    identity = UndoKitToolchain.identity!(probe('xcodebuild', '-version'), probe('swift', '--version'))
+    raise ArgumentError, 'runner compiler differs from candidate producer' unless identity == @producer
+    receipt['toolchain'] = QualificationPolicy.toolchain_summary(identity)
     receipt['command'] = command
     success = system(*command, chdir: @source, out: log, err: [:child, :out])
     receipt['exitStatus'] = $?.exitstatus

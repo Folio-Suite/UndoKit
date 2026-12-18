@@ -120,7 +120,7 @@ class ReleaseQualification
       require_relative 'qualification-runners'
       directory = File.join(@private, 'runners')
       Dir.mkdir(directory, 0o700)
-      receipts = QualificationRunners.new(source: @source, candidate: @root, output: directory).run(requested)
+      receipts = QualificationRunners.new(source: @source, candidate: @root, producer: @producer, output: directory).run(requested)
       UndoKitCandidate.write_json(File.join(@private, 'repeatable-results.json'), {
         'candidate' => @candidate, 'checks' => receipts
       })
@@ -187,7 +187,8 @@ class ReleaseQualification
     toolchain = manifest.fetch('toolchain')
     xcode = toolchain.fetch('xcodebuildVersion').join("\n")
     swift = toolchain.fetch('swiftVersion').join("\n")
-    QualificationPolicy.toolchain(xcode, swift)
+    @producer = UndoKitToolchain.identity!(xcode, swift)
+    QualificationPolicy.toolchain_summary(@producer)
   rescue ArgumentError
     raise Invalid, 'candidate manifest omits the recorded Xcode and Swift toolchain'
   end

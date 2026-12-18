@@ -27,9 +27,9 @@ Who decides what happens to the unfinished edit?
   through ``HistoryTransactions``. The engine orders transactions, records durable
   Undo Groups and reconciles interrupted work with your ``HistoryHost``.
 
-A custom editor can stay on the application API. Bind one rich paragraph with
-``HistoryFieldBinding`` to participate before mutation, or submit a finished
-Command if the app protects the draft itself. See <doc:HostingYourModel>.
+A custom editor can submit a finished edit through the session’s typed Commands.
+The app must protect drafts it hasn’t bound to the session. Owning a text view
+doesn’t require opening a separate engine.
 With either entry point your app validates edits and saves its data and receipts
 together. Each history scope has one live owner. For advanced work on a document
 that already has a session, use ``HistorySession/advanced`` on that session.
@@ -125,7 +125,6 @@ history or the qualification limits for this source, see <doc:PreviewCompatibili
 - ``HistoryAttachment``
 - ``HistoryField``
 - ``HistoryFieldSnapshot``
-- ``HistoryFieldBinding``
 - ``NativeHistorySwiftUIEditor``
 - ``HistoryNativeActionNames``
 

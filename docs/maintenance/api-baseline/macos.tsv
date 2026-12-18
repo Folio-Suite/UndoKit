@@ -6,7 +6,6 @@ HistoryAttachment	conformsTo	Swift.Sendable
 HistoryAttachment	conformsTo	Swift.SendableMetatype
 HistoryAttachment	swift.class	public	@MainActor final class HistoryAttachment
 HistoryAttachment.bindAppKit(editors:localEditors:)	swift.method	public	@MainActor func bindAppKit(editors: [(NativeHistoryAppKitTextView, HistoryField<String>)], localEditors: [NativeHistoryAppKitTextView] = []) async throws -> NativeHistoryAppKitBinding
-HistoryAttachment.bindField(_:liveUndoManager:capture:render:retireLiveEdits:)	swift.method	public	@MainActor func bindField<Value>(_ field: HistoryField<Value>, liveUndoManager: UndoManager, capture: @escaping @MainActor @Sendable () -> (value: Value, composing: Bool), render: @escaping @MainActor @Sendable (Value) -> Void, retireLiveEdits: @escaping @MainActor @Sendable () -> Void) async throws -> HistoryFieldBinding<Value> where Value : Equatable, Value : Sendable
 HistoryAttachment.commit()	swift.method	public	@MainActor func commit() async -> HistorySubmissionResult
 HistoryAttachment.discardDraft()	swift.method	public	@MainActor func discardDraft() async -> HistorySubmissionResult
 HistoryAttachment.disconnect()	swift.method	public	@MainActor func disconnect()
@@ -271,10 +270,6 @@ HistoryField.id	swift.property	public	@MainActor let id: String
 HistoryField.init(id:mappingID:codec:version:commands:read:makeCommands:)	swift.init	public	@MainActor init<Command>(id: String, mappingID: String, codec: HistoryCodec<Value>, version: Int = 1, commands: HistoryCommands<Command>, read: @escaping @MainActor @Sendable () async throws -> HistoryFieldSnapshot<Value>, makeCommands: @escaping @MainActor @Sendable (HistoryFieldSnapshot<Value>, Value) throws -> [Command]) where Command : Sendable
 HistoryField.mappingID	swift.property	public	@MainActor let mappingID: String
 HistoryField.version	swift.property	public	@MainActor let version: Int
-HistoryFieldBinding	conformsTo	Swift.Sendable
-HistoryFieldBinding	conformsTo	Swift.SendableMetatype
-HistoryFieldBinding	swift.class	public	@MainActor final class HistoryFieldBinding<Value> where Value : Equatable, Value : Sendable
-HistoryFieldBinding.performEdit(_:)	swift.method	public	@MainActor func performEdit(_ change: @MainActor @Sendable () -> Void) -> Bool
 HistoryFieldSnapshot	conformsTo	Swift.Equatable
 HistoryFieldSnapshot	conformsTo	Swift.Sendable
 HistoryFieldSnapshot	conformsTo	Swift.SendableMetatype

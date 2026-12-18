@@ -97,21 +97,9 @@ File.open(File.join(cache, '.runner.lock'), 'w') do |lock|
             let readback = try await reopened.lease.read()
             precondition(readback.note.title == "Tea" && readback.receiptCount == 3 && readback.applicationCount == 3)
             precondition(reopened.history.status.canUndo && !reopened.history.status.canRedo)
-            let presentation = try reopened.history.attach(owner: reopened.lease)
-            let body = try reopened.lease.field(.body, in: reopened.history)
-            let draft = NSMutableString(string: "")
-            let binding = try await bindParagraph(
-                body, to: presentation, live: UndoManager(),
-                snapshot: { (draft as String, false) }, display: { draft.setString($0) })
-            guard editParagraph(binding, change: { draft.setString("Bounded edit") }),
-                  presentation.hasLiveTransaction,
-                  case .accepted = await presentation.commit() else { fatalError("Host edit failed") }
-            let edited = try await reopened.lease.read()
-            precondition(edited.note.body == "Bounded edit" && edited.receiptCount == 4)
-            presentation.disconnect()
             await reopened.history.close()
             precondition(reopened.history.status.phase == .closed)
-            print("Documentation examples passed: rename, Undo, Redo, authoritative receipts reopen and a bound host edit")
+            print("Documentation examples passed: rename, Undo, Redo, authoritative receipts and reopen")
         }
     }
   SWIFT

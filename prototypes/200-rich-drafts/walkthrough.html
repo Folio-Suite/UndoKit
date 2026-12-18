@@ -1,0 +1,274 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 the Folio Project
+SPDX-License-Identifier: MIT
+-->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One paragraph, two windows · UndoKit 200</title>
+<style>
+:root{--ink:#192e32;--accent:#00675f;--line:#cfdbd6;--pale:#e2f1eb;--sub:#49605c}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f2;color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1020px;margin:auto;padding:30px 24px 48px}
+header,nav,.bar,.buttons,.steps{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.bar{justify-content:space-between}
+small,h2,.num{font:700 11px/1.4 system-ui;letter-spacing:.095em;text-transform:uppercase;color:var(--accent)}
+h1{font:clamp(32px,5vw,50px)/1.12 Georgia,serif;letter-spacing:-.035em;margin:12px 0 6px}
+h2,p{margin:0}
+.lead{font-size:17px;max-width:740px;color:var(--sub)}
+button,select{font:inherit;font-weight:550;font-size:14px;cursor:pointer;color:inherit;border:1px solid var(--line);background:white;padding:8px 12px;border-radius:8px}
+button:hover{border-color:var(--accent);color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+button[aria-pressed=true],button.primary{color:white;background:var(--accent);border-color:var(--accent)}
+section{margin-top:18px}
+.sheets,.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+article,.pane{border-radius:14px;border:1px solid var(--line);padding:17px 20px;background:#fff}
+article{border-top:3px solid var(--accent);padding-bottom:14px}
+article+article{border-top-color:var(--line)}
+.word{font:clamp(32px,4vw,43px)/1.35 Georgia,serif;margin:8px 0 14px;overflow-wrap:anywhere;letter-spacing:.01em}
+.word u{text-decoration:underline 3px var(--accent);text-underline-offset:6px}
+.word em{border-bottom:2px dotted var(--accent);font-style:normal}
+.subtitle,footer,.tip,.bar p{color:var(--sub);font-size:13px}
+.tip{margin:10px 0}
+.stats{grid-template-columns:repeat(3,1fr);gap:18px 8px}
+.stats div{display:flex;flex-direction:column;overflow-wrap:anywhere}
+.stats span{font-size:14px;font-weight:550;margin-top:3px}
+#status{padding:14px 16px;background:var(--pale);border-radius:10px;font-size:15px;margin-top:14px}
+#status b{color:var(--accent)}
+nav{gap:6px;margin:12px 0}
+nav button{font-size:13px;padding:7px 10px}
+#prompt{min-height:42px;color:var(--sub)}
+.steps button:disabled{cursor:default;color:var(--sub);opacity:.7}
+.steps button.future{color:var(--sub);background:#f3f5f3}
+.steps{gap:6px}
+.buttons{margin-top:10px}
+.buttons strong{min-width:100px;font-size:13px}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:600}
+ol{padding-left:1.8em;font:14px/1.75 system-ui}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:8px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th{color:var(--sub);font-size:13px}
+#cost tr:last-child{font-weight:600;color:var(--accent)}
+footer{margin-top:16px}
+@media(max-width:700px){
+main{padding:18px 12px}article,.pane{padding:13px} .stats{grid-template-columns:1fr 1fr}
+.sheets{grid-template-columns:1fr 1fr;gap:8px}.sheets article:last-child{grid-column:span 2}
+.word{font-size:30px;margin:5px 0 9px}.buttons strong{width:100%}
+th,td{padding:6px 3px;font-size:12px}#prompt{margin-bottom:12px}.steps button{font-size:13px}
+}
+</style>
+<main>
+<header><small>UndoKit &nbsp; / &nbsp; 200 &nbsp; · &nbsp; Interactive prototype</small><button id="reset">Reset scenario</button></header>
+<h1>One paragraph, two windows</h1>
+<p class="lead">Can another window save or undo while a rich paragraph is still being edited? Try the same actions before settlement, after rejection and across an interruption.</p>
+<section class="sheets" aria-label="State of paragraph seven">
+<article><h2>A · Live editor</h2><div class="word" id="a"></div><p id="local" class="subtitle"></p></article>
+<article><h2>B · Second window</h2><div class="word" id="b"></div><p id="remote" class="subtitle"></p></article>
+<article><h2>Host · Paragraph 7</h2><div class="word" id="host"></div><p id="count" class="subtitle"></p></article>
+</section>
+<p class="tip">Underline marks semantic emphasis on the “i”. Bold changes the font weight. A dotted line marks text under composition.</p>
+<div class="pane">
+<div class="stats" id="stats"></div>
+<div id="status" role="status"></div>
+</div>
+<section class="pane">
+<div class="bar"><h2>Guided scenarios</h2><p id="step"></p></div>
+<nav id="routes" aria-label="Choose a walkthrough"></nav>
+<p id="prompt"></p><div id="steps" class="steps"></div>
+</section>
+<section class="pane">
+<h2>Free play</h2>
+<div id="free"></div>
+<details><summary>Action history</summary><ol id="events"></ol></details>
+</section>
+<section class="pane">
+<div class="bar"><h2>Measured capture cost</h2><label>Document size <select id="size"><option>8 KiB</option><option>128 KiB</option><option selected>1 MiB</option><option>4 MiB</option></select></label></div>
+<p class="tip">Same 1 KiB paragraph. One letter changes weight. Choose a document size to compare the recorded Mac runs.</p>
+<table><thead><tr><th>Capture</th><th>Input units</th><th>Proposal bytes</th><th>Journal bytes</th><th>Median ms</th></tr></thead><tbody id="cost"></tbody></table>
+<p id="costNote" class="tip"></p></section>
+<footer>This offline model illustrates the Swift probe. Free play explores additional sequences in memory. Timing comes from seven captures per case on one Mac, including extraction, encoding and the journal write. No live files, input methods or AppKit calls are used by this page.</footer>
+</main>
+<script>
+const historyLab=(()=>{
+ const initial=()=>({draft:"Rain",host:"Rain",other:"Rain",past:[],redo:[],active:false,mark:false,queue:"",
+   journal:"Empty",receipt:false,block:"",unknown:false,flag:false,groups:[],writes:0,saves:0,decision:"",
+   note:"Both windows show the same mixed formatting. Start a walkthrough or try any action."})
+ // An asterisk denotes the full-weight run. No markup is stored in the state.
+ const message=(s,note)=>({...s,note})
+ function write(s,word,flag){
+   return {...s,host:word,other:word,draft:word,flag,
+     groups:[...s.groups,{word:s.host,flag:s.flag}],writes:s.writes+1}
+ }
+ function retire(s){
+   return {...s,draft:s.host,other:s.host,active:false,mark:false,queue:"",past:[],redo:[],
+     block:"",decision:"",journal:"Empty",receipt:false}
+ }
+ function settle(s){
+   if(s.decision==="Refuse next")return message({...s,decision:"Rejected",queue:"",journal:"Rejected command"},
+     "The host refused the draft. The waiting action did not run. The prior group is intact.")
+   if(s.decision==="Stale")return message({...s,block:"Revision conflict",queue:""},"A newer host revision prevents settlement even though the text matches.")
+   if(s.draft===s.host)return message(retire(s),"The draft returned to its base. No host write.")
+   return message(retire(write(s,s.draft,s.flag)),"One durable edit accepted. Both windows now agree.")
+ }
+ function documentAction(s,a){
+   if(s.mark)return s.queue?message(s,"This model shows one waiting request at a time. Finish composition first."):
+     message({...s,queue:a},"The second window waits. The first can finish composition.")
+   const n=s.active?settle(s):s
+   if(n.block||n.decision||a==="Settle")return n
+   if(a==="Toggle flag")return message(write(n,n.host,!n.flag),"The typed Command ran after any draft settlement.")
+   const last=n.groups.at(-1)
+   if(!last)return message(n,"No durable group is available.")
+   return message({...n,host:last.word,other:last.word,draft:last.word,flag:last.flag,
+     groups:n.groups.slice(0,-1),writes:n.writes+1},"Document Undo reversed the latest settled group.")
+ }
+ function change(s,word){
+   if(s.draft===word)return message(s,"The selected weight is already applied.")
+   return message({...s,draft:word,past:[...s.past,s.draft],redo:[],active:true,journal:"Draft"},
+     "Window A owns the live edit. The host has not been changed.")
+ }
+ function step(s,a){
+   if(a==="Save")return s.active||s.block||s.unknown||s.decision?
+     message(s,"Save refused. Neither half of the document was published."):
+     message({...s,saves:s.saves+1},"Save published the host and History together.")
+   if(s.unknown)return a==="Certify callbacks"?
+     message({...s,unknown:false},"The host reviewed the unrelated callbacks and explicitly released them."):
+     message(s,"Unfamiliar callbacks remain held until the host certifies them.")
+   if(s.decision==="Receipt"||s.decision==="Recovered"){
+     if(a!=="Retry")return message(s,"Recovery needs an explicit retry. Dependent work cannot run.")
+     return s.receipt?message(retire(s),"The prepared identity matched the host receipt. No second write."):settle({...s,decision:""})
+   }
+   if(s.block||s.decision==="Rejected")return a==="Discard draft"?
+     message(retire(s),"Explicit discard restored the host value. No edit was delivered."):
+     message(s,"The draft is blocked. This walkthrough keeps its evidence until explicit discard.")
+   if(["Document Undo","Toggle flag","Settle"].includes(a))return documentAction(s,a)
+   if(s.mark){
+     if(a!=="Finish か")return message(s,"Let the current input composition finish.")
+     const n=change({...s,mark:false,queue:""},s.draft+"か")
+     return s.queue?documentAction(n,s.queue):message(n,"Composition finished. The text remains a live draft.")
+   }
+   if(s.draft==="limit" && !["Add one byte","Fail write","Live undo","Discard draft"].includes(a))
+      return message(s,"This size fixture demonstrates the next capture. Try adding one byte.")
+   switch(a){
+    case "Type !":return change(s,s.draft+"!")
+    case "Bold Rain":return change(s,s.draft.startsWith("*")?s.draft:"*"+s.draft)
+    case "Mark ka":return message({...s,mark:true,active:true,journal:"Composing"},"Marked text belongs to the first editor until conversion finishes.")
+    case "Live undo":
+    case "Live redo":{
+      const back=a==="Live undo",src=back?"past":"redo",dst=back?"redo":"past"
+      if(!s[src].length)return message(s,"No step on that live stack.")
+      const draft=s[src].at(-1)
+      return message({...s,[src]:s[src].slice(0,-1),[dst]:[...s[dst],s.draft],draft,
+        journal:draft===s.host?"Empty":"Draft"},draft===s.host?"Back at the live baseline. Redo is still available.":"Only the live value changed.")
+    }
+    case "Fill to cap":return message(change(s,"limit"),"The 4,096-byte proposal fits. Its journal occupies 5,918 bytes in the probe.")
+    case "Add one byte":case "Fail write":{
+      if(s.draft!=="limit")return message(s,"Use Fill to cap first to reproduce this case.")
+      const tooBig=a==="Add one byte"
+      return message({...s,block:tooBig?"Capacity":"Storage",draft:tooBig?"over":"Drip",journal:"Prior draft intact"},
+        "The new capture failed. The prior journal survived byte for byte. Dependent work is blocked.")
+    }
+    case "Foreign callbacks":return message({...s,unknown:true},"Two callbacks entered the window manager. One targets the editor itself. Both are held.")
+    case "Discard draft":return message(retire(s),"The host value is visible again.")
+   }
+   if(!s.active||s.draft===s.host)return message(s,"Start a change in window A first.")
+   if(s.decision)return message(s,"Attempt settlement to see the host decision.")
+   switch(a){
+    case "Advance revision":return message({...s,decision:"Stale"},"The host advanced its revision without changing the stored value.")
+    case "Refuse edit":return message({...s,decision:"Refuse next"},"The next settlement will be refused. Ask window B to act.")
+    case "Stop before prepare":return message({...s,past:[],redo:[],decision:"Recovered"},"Reopened with the rich draft. The host has no receipt yet.")
+    case "Stop after write":return message({...write(s,s.draft,s.flag),other:s.host,decision:"Receipt",receipt:true,
+      journal:"Prepared command",past:[],redo:[]},"Reopened after the host write. The prepared Command matches the receipt. Retry to finish.")
+    default:return message(s,"That step needs a matching pending state.")
+   }
+ }
+ return {initial,step}
+})()
+</script>
+<script>
+const routes=[
+ ["Live history","Bring the editor back to its baseline, then redo both live edits and settle them together.",["Type !","Bold Rain","Live undo","Live undo","Live redo","Live redo","Settle","Save","Document Undo"]],
+ ["Style only","Change the weight of mixed text without changing a single character. Watch emphasis survive.",["Bold Rain","Save","Settle","Save","Document Undo"]],
+ ["Composition","Window B requests a change while A is composing. A alone can finish the marked text.",["Mark ka","Toggle flag","Save","Finish か","Save"]],
+ ["Rejection","Set an older flag first. When settlement fails, Undo must leave that older change alone.",["Toggle flag","Bold Rain","Refuse edit","Document Undo","Save","Discard draft"]],
+ ["Stale revision","A second writer kept the same value but advanced its revision. Check that the pending intent cannot overwrite it.",["Bold Rain","Advance revision","Settle","Toggle flag","Discard draft"]],
+ ["Before preparation","Interrupt with a draft on disk. Confirm that recovery needs an explicit choice.",["Bold Rain","Stop before prepare","Save","Document Undo","Retry","Save"]],
+ ["After acceptance","Simulate losing the reply after a successful host write. Watch the host effect count during retry.",["Bold Rain","Stop after write","Toggle flag","Save","Retry","Save"]],
+ ["Capacity","Add one encoded byte beyond the prototype limit. The saved journal must survive.",["Fill to cap","Add one byte","Document Undo","Save","Discard draft"]],
+ ["Failed write","Force a journal write to fail with a previous draft already on disk.",["Fill to cap","Fail write","Toggle flag","Save","Discard draft"]],
+ ["Callback ownership","Try unrelated callbacks targeting the actual editor and another object. Only the host can clear the barrier.",["Bold Rain","Foreign callbacks","Document Undo","Save","Certify callbacks","Discard draft"]]
+]
+const by=id=>document.getElementById(id)
+const make=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
+function add(parent,label,fn){const button=make("button",label);button.onclick=fn;parent.append(button);return button}
+let s,scenario,cursor
+function reset(i){
+ scenario=i;cursor=0;s=historyLab.initial();by("events").replaceChildren();draw()
+}
+function run(a,guided){
+ s=historyLab.step(s,a)
+ cursor=guided?cursor+1:-1
+ by("events").append(make("li",a+" — "+s.note))
+ draw()
+}
+function word(el,value,marked=false){
+ el.replaceChildren()
+ if(value==="limit"||value==="over"){el.append(make("span",value==="limit"?"4,096 B":"4,097 B"));return}
+ if(value==="Drip"){el.append(make("span","Drip"));return}
+ el.append(make("b","Ra"))
+ const part=make(value.startsWith("*")?"b":"span","")
+ part.append(make("u","i"),make("span","n"))
+ el.append(part,make("span",value.replace(/^\*?Rain/,"")))
+ if(marked)el.append(make("em","ka"))
+}
+function draw(){
+ const [name,tip,plan]=routes[scenario]
+ word(by("a"),s.draft,s.mark);word(by("b"),s.other);word(by("host"),s.host)
+ by("local").textContent="Live Undo "+s.past.length+" · Redo "+s.redo.length
+ by("remote").textContent=s.queue?"Waiting on "+s.queue:s.active?"Draft in A":"In sync"
+ by("count").textContent="Effects "+s.writes+" · Flag "+(s.flag?"on":"off")
+ const fields=[["Shared session",s.unknown?"Callbacks held":s.block||s.decision||(s.mark?"Composing":s.active?"Editing":"Ready")],
+  ["Draft journal",s.journal],["Window B request",s.queue||"None waiting"],["Undo groups",s.groups.length],
+  ["Published saves",s.saves],["Reconciliation",s.unknown?"Two callbacks":s.receipt?"Receipt matched":"None pending"]]
+ by("stats").replaceChildren()
+ for(const [k,v] of fields){const box=make("div","");box.append(make("small",k),make("span",String(v)));by("stats").append(box)}
+ by("status").textContent=s.note
+ Array.from(by("routes").children).forEach((b,i)=>b.setAttribute("aria-pressed",String(i===scenario)))
+ by("prompt").textContent=tip
+ by("step").textContent=cursor<0?"Free play":cursor===plan.length?"Complete":cursor+" of "+plan.length+" steps"
+ const steps=by("steps");steps.replaceChildren()
+ if(cursor===-1||cursor===plan.length)add(steps,"Restart "+name,()=>reset(scenario)).className="primary"
+ else plan.forEach((a,i)=>{
+   const b=add(steps,(i<cursor?"✓ ":i+1+" · ")+a,()=>run(a,true))
+   b.disabled=i!==cursor;b.className=i===cursor?"primary":i>cursor?"future":""
+ })
+}
+routes.forEach(([name],i)=>add(by("routes"),name,()=>reset(i)))
+for(const [title,list] of [
+ ["Editor A",["Type !","Bold Rain","Live undo","Live redo","Mark ka","Finish か","Settle"]],
+ ["Window B",["Document Undo","Toggle flag","Save","Advance revision"]],
+ ["Interruption",["Stop before prepare","Stop after write","Retry","Discard draft"]],
+ ["Safeguards",["Refuse edit","Foreign callbacks","Certify callbacks","Fill to cap","Add one byte","Fail write"]]]){
+ const div=make("div","");div.className="buttons";div.append(make("strong",title))
+ for(const label of list)add(div,label,()=>run(label,false))
+ by("free").append(div)
+}
+by("reset").onclick=()=>reset(scenario)
+const samples=[[[8192,8253,22402,0.504],[1024,1066,3238,0.27]],[[131072,131253,350402,4.241],[1024,1066,3238,0.31]],[[1048576,1049653,2799470,31.017],[1024,1066,3238,0.283]],[[4194304,4198453,11196270,116.7],[1024,1066,3238,0.245]]]
+function costs(){
+ const table=by("cost");table.replaceChildren()
+ const rows=samples[by("size").selectedIndex]
+ for(const [i,values] of rows.entries()){
+    const tr=make("tr","");tr.append(make("td",i?"Paragraph":"Whole field"))
+    values.forEach((x,j)=>tr.append(make("td",j===3?x.toFixed(3):x.toLocaleString("en-US"))))
+    table.append(tr)
+ }
+ by("costNote").textContent="The paragraph journal stayed at 3,238 bytes. At this size the whole field wrote "+(rows[0][2]/rows[1][2]).toLocaleString("en-US",{maximumFractionDigits:1})+" times as many bytes."
+}
+by("size").onchange=costs
+costs();reset(0)
+</script>
+</html>

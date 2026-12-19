@@ -1,0 +1,11 @@
+{
+  "line": "1.0",
+  "issue": 211,
+  "forward_ports": [
+    {
+      "required_by": "1.1.0",
+      "issue": 213,
+      "regression": "Accept a draft and reject its dependent Command or Undo. Verify passive values and revisions refresh once. A failed passive read preserves the receipt and prevents dependent delivery."
+    }
+  ]
+}

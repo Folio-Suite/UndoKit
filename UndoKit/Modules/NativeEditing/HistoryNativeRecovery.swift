@@ -177,8 +177,12 @@ extension HistoryNativeCoordinator {
         } catch { return .unexecuted(HistorySession.describe(error, stage: .admission)) }
     }
     private func discardCurrentFields() async -> HistorySubmissionResult {
+        // After an accepted draft retires, a passive read may still be outstanding.
+        // An empty discard cannot certify that the presentation is current.
+        let drafts = fields.values.filter { $0.requiresDecision || $0.hasChanges }
+        if let issue, transaction == nil, drafts.isEmpty { return .unexecuted(issue) }
         do {
-            for state in fields.values where state.requiresDecision || state.hasChanges {
+            for state in drafts {
                 try await state.refresh(in: self)
             }
             if let transaction { retire(transaction) }
@@ -196,7 +200,7 @@ extension HistoryNativeCoordinator {
         else {
             // Preserve unresolved evidence while publishing a recovered acceptance
             // to eligible fields. A full refresh below already includes those fields.
-            if case .accepted = result { await didAcceptChange() }
+            if case .accepted(let receipt) = result { await didAcceptChange(receipt) }
             return
         }
         do {

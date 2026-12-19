@@ -90,7 +90,9 @@ extension HistoryNativeCoordinator {
                 try await state.refresh(in: self)
                 retire(transaction)
                 // The draft is already durable even if a dependent Command later fails.
-                if case .accepted = result { try await refreshEligibleFields(excluding: state) }
+                if case .accepted(let receipt) = result {
+                    try await refreshEligibleFields(for: receipt, excluding: state)
+                }
             } catch { block(error) }
         case .rejected:
             state.rejected = true
@@ -105,14 +107,19 @@ extension HistoryNativeCoordinator {
             try state.persist()
         }
     }
-    private func refreshEligibleFields(excluding active: (any NativeDraft)? = nil) async throws {
+    private func refreshEligibleFields(
+        for receipt: HistoryReceipt, excluding active: (any NativeDraft)? = nil
+    ) async throws {
         for state in fields.values where state !== active && state.prepared == nil && !state.requiresDecision {
+            // Reconciliation and retry can return the same accepted Command.
+            guard state.lastPublishedToken != receipt.token else { continue }
             try await state.refresh(in: self)
+            state.lastPublishedToken = receipt.token
         }
     }
 
-    func didAcceptChange() async {
-        do { try await refreshEligibleFields() } catch { block(error) }
+    func didAcceptChange(_ receipt: HistoryReceipt) async {
+        do { try await refreshEligibleFields(for: receipt) } catch { block(error) }
         refreshAvailability()
     }
 }

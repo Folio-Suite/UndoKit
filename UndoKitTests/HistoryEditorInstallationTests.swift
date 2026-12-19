@@ -102,6 +102,18 @@ private typealias Editor = NativeHistoryTextView
         manager.undo()
         XCTAssertEqual(contested.string, "")
     }
+    #else
+    private func verifyLiveUndo(_ contested: Editor, _ winner: HistoryAttachment, _ manager: UndoManager) {
+        XCTAssertEqual(contested.text, "")
+        let admitted = contested.delegate?.textView?(contested, shouldChangeTextIn: NSRange(), replacementText: "x")
+        XCTAssertTrue(admitted ?? false)
+        contested.insertText("x")
+        XCTAssertTrue(winner.hasLiveTransaction)
+        XCTAssertEqual(contested.text, "x")
+        XCTAssertTrue(manager.canUndo)
+        manager.undo()
+        XCTAssertEqual(contested.text, "")
+    }
     #endif
 
     func testFirstCompletedBindingKeepsRouteAfterLosingBatchDisconnects() async throws {
@@ -138,15 +150,15 @@ private typealias Editor = NativeHistoryTextView
         XCTAssertIdentical(free.undoManager, original)
         loser.disconnect()
         XCTAssertIdentical(contested.undoManager, manager)
-        #if canImport(AppKit)
-        verifyLiveUndo(contested, winner, manager)
-        #else
+        #if canImport(UIKit)
         XCTAssertNil(free.delegate)
         XCTAssertIdentical(contested.delegate, delegate)
-        XCTAssertEqual(contested.text, "")
-        XCTAssertEqual(delegate.textView?(contested, shouldChangeTextIn: NSRange(), replacementText: "x"), true)
-        XCTAssertTrue(winner.hasLiveTransaction)
         #endif
+        verifyLiveUndo(contested, winner, manager)
+        await fixture.session.waitForNativeOperations()
+        XCTAssertEqual(fixture.host.deliveryCount, 0)
+        XCTAssertTrue(fixture.host.state.receipts.isEmpty)
+        XCTAssertEqual(fixture.host.state.revision, 0)
         let retry = try fixture.session.attach(owner: free)
         try await bind(retry, [(free, fixture.field)])
         retry.disconnect()
@@ -203,6 +215,111 @@ private typealias Editor = NativeHistoryTextView
         _ = try await install()
         XCTAssertEqual(renders, [""])
         attachment.disconnect()
+        await fixture.close()
+    }
+}
+
+// Synchronous checkpoint observers can run on either side of publication.
+extension HistoryEditorInstallationTests {
+    func testFailedRegistrationCannotEditAnExistingField() async throws {
+        #if canImport(AppKit)
+        _ = NSApplication.shared
+        #endif
+        let fixture = try await NativeFieldTestFixture.open()
+        let original = Editor()
+        let incoming = Editor()
+        let owner = try fixture.session.attach(owner: original)
+        try await bind(owner, [(original, fixture.field)])
+        let attempt = try fixture.session.attach(owner: incoming)
+        let center = NotificationCenter.default
+        let interrupt: @MainActor @Sendable () -> Void = {
+            guard attempt.isAvailable else { return }
+            #if canImport(AppKit)
+            let admitted = incoming.shouldChangeText(in: NSRange(), replacementString: "x")
+            #else
+            let admitted = incoming.delegate?.textView?(
+                incoming, shouldChangeTextIn: NSRange(), replacementText: "x") == true
+            #endif
+            XCTAssertFalse(admitted)
+            XCTAssertFalse(attempt.hasLiveTransaction)
+            attempt.isAvailable = false
+        }
+        let observer = center.addObserver(
+            forName: .NSUndoManagerCheckpoint, object: attempt.undoManager, queue: nil
+        ) { _ in
+            MainActor.assumeIsolated { interrupt() }
+        }
+        do {
+            try await bind(attempt, [(incoming, fixture.field)])
+            XCTFail("An unavailable presentation bound an editor")
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure.cause, .busy)
+        }
+        center.removeObserver(observer)
+        XCTAssertFalse(fixture.session.status.isEditingBlocked)
+        XCTAssertFalse(fixture.session.status.requiresDraftDecision)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try fixture.journalURL().path))
+        XCTAssertTrue(fixture.host.state.receipts.isEmpty)
+        attempt.isAvailable = true
+        try await bind(attempt, [(incoming, fixture.field)])
+        attempt.disconnect()
+        owner.disconnect()
+        await fixture.close()
+    }
+
+    func testFailedRestorationCannotAuthorizeDiscard() async throws {
+        try await disconnectDuringRestoration(at: 1)
+    }
+
+    func testDisconnectAfterRestorationDoesNotTurnSuccessIntoFailure() async throws {
+        try await disconnectDuringRestoration(at: 2)
+    }
+
+    private func disconnectDuringRestoration(at checkpointNumber: Int) async throws {
+        #if canImport(AppKit)
+        _ = NSApplication.shared
+        #endif
+        let first = try await NativeFieldTestFixture.open()
+        let (previous, adapter) = try await first.adapter()
+        try adapter.change("journal", composing: true)
+        await first.session.close()
+        previous.disconnect()
+        let fixture = try await first.reopen()
+        let url = try fixture.journalURL()
+        let original = try Data(contentsOf: url)
+        let presenting = try fixture.session.attach(owner: NSObject())
+        let center = NotificationCenter.default
+        var count = 0
+        let checkpoint: @MainActor @Sendable () -> Void = {
+            count += 1
+            if count == checkpointNumber { presenting.disconnect() }
+        }
+        let observer = center.addObserver(forName: .NSUndoManagerCheckpoint, object: presenting.undoManager,
+                                          queue: nil) { _ in
+            MainActor.assumeIsolated { checkpoint() }
+        }
+        let editor = Editor()
+        do {
+            try await bind(presenting, [(editor, fixture.field)])
+            XCTAssertEqual(checkpointNumber, 2, "A failed installation reported success")
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(checkpointNumber, 1, "Disconnection after publication reversed success")
+            XCTAssertEqual(failure.cause, .identityConflict)
+            let other = try fixture.session.attach(owner: NSObject())
+            guard case .unexecuted = await other.discardDraft() else {
+                XCTFail("A failed binding granted discard authority")
+                await fixture.close()
+                return
+            }
+            XCTAssertEqual(try Data(contentsOf: url), original)
+            other.disconnect()
+        }
+        center.removeObserver(observer)
+        XCTAssertGreaterThanOrEqual(count, checkpointNumber)
+        XCTAssertTrue(fixture.session.status.requiresDraftDecision)
+        let (next, restored) = try await fixture.adapter()
+        XCTAssertEqual(restored.value, "journal")
+        next.disconnect()
         await fixture.close()
     }
 }

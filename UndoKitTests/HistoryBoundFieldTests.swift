@@ -109,35 +109,37 @@ import XCTest
         await fixture.close()
     }
 
-    func testDisconnectFromCheckpointNotificationCannotAuthorizeDiscard() async throws {
-        _ = NSApplication.shared
-        let first = try await NativeFieldTestFixture.open()
-        let (previous, adapter) = try await first.adapter()
-        try adapter.change("journal", composing: true)
-        await first.session.close()
-        previous.disconnect()
-        let fixture = try await first.reopen()
-        let url = try fixture.journalURL()
-        let original = try Data(contentsOf: url)
-        let presenting = try fixture.session.attach(owner: NSObject())
+    func testHostInstallationCanBeRefusedAtTheCheckpointAfterInitialRender() async throws {
+        let fixture = try await NativeFieldTestFixture.open()
+        let attempt = try fixture.session.attach(owner: NSObject())
+        var renders: [String] = []
+        func install() async throws -> HistoryFieldBinding<String> {
+            try await attempt.bindField(
+                fixture.field, liveUndoManager: UndoManager(), capture: { ("", false) },
+                render: { renders.append($0) }, retireLiveEdits: {})
+        }
         let center = NotificationCenter.default
-        let observer = center.addObserver(forName: .NSUndoManagerCheckpoint, object: presenting.undoManager,
-                                          queue: nil) { _ in
-            MainActor.assumeIsolated { presenting.disconnect() }
+        let observer = center.addObserver(
+            forName: .NSUndoManagerCheckpoint, object: attempt.undoManager, queue: nil
+        ) { _ in
+            MainActor.assumeIsolated { attempt.isAvailable = false }
         }
-        defer { center.removeObserver(observer) }
         do {
-            _ = try await presenting.bindAppKit(editors: [(NativeHistoryAppKitTextView(), fixture.field)])
-            XCTFail("Checkpoint observer disconnected the binding")
-        } catch let failure as HistoryFailure { XCTAssertEqual(failure.cause, .identityConflict) }
-        let other = try fixture.session.attach(owner: NSObject())
-        guard case .unexecuted = await other.discardDraft() else {
-            XCTFail("The failed binding published removal authority")
-            await fixture.close()
-            return
+            _ = try await install()
+            XCTFail("An unavailable attachment installed a host editor")
+        } catch let failure as HistoryFailure {
+            XCTAssertEqual(failure.cause, .busy)
         }
-        XCTAssertEqual(try Data(contentsOf: url), original)
-        other.disconnect()
+        center.removeObserver(observer)
+        XCTAssertEqual(renders, [""])
+        XCTAssertFalse(attempt.hasLiveTransaction)
+        XCTAssertFalse(fixture.session.status.isEditingBlocked)
+        XCTAssertEqual(fixture.host.deliveryCount, 0)
+        attempt.isAvailable = true
+        let binding = try await install()
+        XCTAssertEqual(renders, ["", ""])
+        XCTAssertTrue(binding.performEdit {})
+        attempt.disconnect()
         await fixture.close()
     }
 

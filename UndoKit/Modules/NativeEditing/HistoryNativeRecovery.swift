@@ -190,10 +190,15 @@ extension HistoryNativeCoordinator {
             return .unexecuted(issue!)
         }
     }
-    func reconcilePresentation() async {
+    func reconcilePresentation(after result: HistoryResult?) async {
         guard !unknown, journalOpeningFailure == nil, transaction == nil, unboundJournals.isEmpty,
             fields.values.allSatisfy({ $0.prepared == nil && !$0.requiresDecision })
-        else { return }
+        else {
+            // Preserve unresolved evidence while publishing a recovered acceptance
+            // to eligible fields. A full refresh below already includes those fields.
+            if case .accepted = result { await didAcceptChange() }
+            return
+        }
         do {
             for state in fields.values { try await state.refresh(in: self) }
             issue = nil

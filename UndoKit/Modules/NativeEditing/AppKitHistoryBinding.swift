@@ -93,44 +93,38 @@ import AppKit
         liveManager.levelsOfUndo = 0
     }
     func install(
+        on attachment: HistoryAttachment,
         editors: [(NativeHistoryAppKitTextView, HistoryField<String>)], localEditors: [NativeHistoryAppKitTextView]
-    ) async throws -> HistoryNativeCoordinator.PreparedFields<String> {
+    ) async throws {
         let all = editors.map(\.0) + localEditors
-        guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count,
-            all.allSatisfy({ $0.historyFacade == nil })
-        else { throw invalidInput() }
-        guard let attachment else { throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable) }
-        let prepared = try await session.nativeCoordinator.prepareFields(editors.map(\.1), on: attachment)
-        try attachment.requireCurrent()
-        for (index, (editor, field)) in editors.enumerated() {
-            let control = AppKitHistoryControl(editor: editor, field: field.id, manager: liveManager)
-            control.facade = AppKitHistoryUndoManager(
-                owner: self, editor: editor, registrationManager: liveManager,
-                unknownManager: session.nativeCoordinator.undoManager)
-            editor.historyFacade = control.facade
-            editor.editingAdmission = self
-            controls.append(control)
-            render(control: control, value: prepared.values[index])
-        }
-        for editor in localEditors {
-            let manager = UndoManager()
-            let control = AppKitHistoryControl(editor: editor, field: nil, manager: manager)
-            control.facade = AppKitHistoryUndoManager(owner: self, editor: editor, registrationManager: manager)
-            editor.historyFacade = control.facade
-            localControls.append(control)
-        }
-        session.nativeCoordinator.register(self)
-        return prepared
-    }
-
-    func finishInstallation(_ prepared: HistoryNativeCoordinator.PreparedFields<String>) {
-        session.nativeCoordinator.publishFields(prepared)
-        for control in controls {
-            session.nativeCoordinator.restoreTransaction(
-                attachment: attachmentID, control: control.id, field: control.field!)
-        }
-        observeEditors()
-        session.nativeCoordinator.refreshAvailability()
+        try await session.nativeCoordinator.install(
+            self, on: attachment, fields: editors.map(\.1),
+            validate: {
+                guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count,
+                    all.allSatisfy({ $0.historyFacade == nil })
+                else { throw invalidInput() }
+            },
+            connect: { values in
+                for (index, (editor, field)) in editors.enumerated() {
+                    let control = AppKitHistoryControl(editor: editor, field: field.id, manager: liveManager)
+                    control.facade = AppKitHistoryUndoManager(
+                        owner: self, editor: editor, registrationManager: liveManager,
+                        unknownManager: session.nativeCoordinator.undoManager)
+                    editor.historyFacade = control.facade
+                    editor.editingAdmission = self
+                    controls.append(control)
+                    render(control: control, value: values[index])
+                }
+                for editor in localEditors {
+                    let manager = UndoManager()
+                    let control = AppKitHistoryControl(editor: editor, field: nil, manager: manager)
+                    control.facade = AppKitHistoryUndoManager(owner: self, editor: editor, registrationManager: manager)
+                    editor.historyFacade = control.facade
+                    localControls.append(control)
+                }
+                return controls.map(\.id)
+            },
+            observe: observeEditors)
     }
     private var hasMarkedText: Bool { controls.contains { $0.editor?.hasMarkedText() == true } }
     private func compositionRefusal() -> HistorySubmissionResult {

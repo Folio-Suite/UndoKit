@@ -5,7 +5,47 @@ import Foundation
 internal import UndoKitDraftJournals
 
 extension HistoryNativeCoordinator {
-    struct PreparedFields<Value: Equatable & Sendable> {
+    // The attachment is occupied during preparation, but a native view is free
+    // until its adapter connects it. Recheck the entire batch after suspension.
+    func install<Adapter: HistoryNativePlatformAdapter>(
+        _ adapter: Adapter, on attachment: HistoryAttachment, fields: [HistoryField<Adapter.Value>],
+        validate: () throws -> Void, connect: ([Adapter.Value]) -> [UUID], observe: () -> Void = {}
+    ) async throws {
+        try attachment.requireCurrent()
+        guard attachment.isAvailable, attachment.platform == nil else { throw failure(.busy) }
+        try validate()
+        attachment.platform = adapter
+
+        func checkOwner() throws {
+            try Task.checkCancellation()
+            try attachment.requireCurrent()
+            guard attachment.isAvailable, attachment.platform === adapter else { throw failure(.busy) }
+        }
+
+        do {
+            let prepared = try await prepareFields(fields, on: attachment)
+            try checkOwner()
+            try validate()
+            let controls = connect(prepared.values)
+            try checkOwner()
+            // Checkpoint observers may synchronously disconnect this presentation.
+            register(adapter)
+            try checkOwner()
+            publishFields(prepared)
+            for (control, field) in zip(controls, fields) {
+                restoreTransaction(attachment: attachment.id, control: control, field: field.id)
+            }
+            observe()
+            refreshAvailability()
+        } catch {
+            detach(attachment: attachment.id)
+            adapter.detach()
+            if attachment.platform === adapter { attachment.platform = nil }
+            throw error
+        }
+    }
+
+    private struct PreparedFields<Value: Equatable & Sendable> {
         let values: [Value]
         fileprivate let pending: [String: HistoryNativeFieldState<Value>]
     }
@@ -19,7 +59,7 @@ extension HistoryNativeCoordinator {
 
     // Read every new field before publishing any handles. A later read can suspend
     // while the whole presentation disconnects or another presentation wins a binding.
-    func prepareFields<Value>(
+    private func prepareFields<Value>(
         _ declarations: [HistoryField<Value>], on attachment: HistoryAttachment?
     ) async throws -> PreparedFields<Value> {
         if let journalOpeningFailure { throw journalOpeningFailure }
@@ -33,6 +73,7 @@ extension HistoryNativeCoordinator {
             if fields[field.id] == nil, snapshots[field.id] == nil {
                 snapshots[field.id] = try await field.read()
                 try attachment?.requireCurrent()
+                if attachment?.isAvailable == false { throw failure(.busy) }
                 guard session.epoch == epoch, session.engine?.snapshot.generation == generation,
                       !session.closeRequested, !session.closed else { throw failure(.identityConflict) }
             }
@@ -57,7 +98,7 @@ extension HistoryNativeCoordinator {
 
     // Installing native routing posts synchronous notifications. Keep new handles
     // private until that step and the attachment's last lifetime check succeed.
-    func publishFields<Value>(_ prepared: PreparedFields<Value>) {
+    private func publishFields<Value>(_ prepared: PreparedFields<Value>) {
         for (id, state) in prepared.pending {
             fields[id] = state
             unboundJournals.remove(id)

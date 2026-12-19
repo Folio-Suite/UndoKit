@@ -37,7 +37,6 @@ extension HistoryTransactionCoordinator {
                 }
             }
             // The caller may already have received an unexecuted cancellation.
-            // Preserve the independently settled native result for presentation refresh.
             if let prerequisite, reservation.terminal != nil { return prerequisite }
             if let prerequisite, let stop = dependentResult(prerequisite, request: request) { return stop }
         }
@@ -45,7 +44,13 @@ extension HistoryTransactionCoordinator {
         if case .settle = request { return prerequisite ?? .noChange }
         if let failure = admissionParticipantFailure() { return failure }
         reservation.executionStarted = true
-        return await execute(request)
+        let result = await execute(request)
+        // Settlement publishes its own outcome, including for an explicit commit.
+        // Only a separately executed request can add another accepted change.
+        if case .accepted = result {
+            await withHostCallback { await participant?.didAcceptChange() }
+        }
+        return result
     }
 
     private func executePrerequisite(

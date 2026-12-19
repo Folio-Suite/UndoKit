@@ -15,7 +15,7 @@ enum HistoryHostCallbackContext {
         _ id: UUID,
         execute: @escaping @MainActor (HistoryCommand) async -> HistoryResult
     ) async -> HistoryResult?
-    func admissionCompleted(_ result: HistoryResult) async
+    func didAcceptChange() async
     func admissionClosing()
     func admissionFailure() -> HistoryFailure?
 }
@@ -240,8 +240,6 @@ extension HistoryAdmissionParticipant {
             queue.removeFirst()
             activeReservation = waiting
             let result = await executeReserved(request, reservation: waiting)
-            // Publication refresh is part of this slot. It cannot change an accepted receipt.
-            await withHostCallback { await participant?.admissionCompleted(result) }
             waiting.finish(result)
             activeReservation = nil
             if let failure = participant?.admissionFailure() {

@@ -97,40 +97,37 @@ import UIKit
         super.init()
     }
     func install(
+        on attachment: HistoryAttachment,
         editors: [(NativeHistoryTextView, HistoryField<String>)], localEditors: [UITextView]
-    ) async throws -> HistoryNativeCoordinator.PreparedFields<String> {
+    ) async throws {
         let all: [UITextView] = editors.map(\.0) + localEditors
-        guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count,
-            editors.allSatisfy({ $0.0.historyFacade == nil })
-        else { throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable) }
-        guard let attachment else { throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable) }
-        let prepared = try await session.nativeCoordinator.prepareFields(editors.map(\.1), on: attachment)
-        try attachment.requireCurrent()
-        for (index, (editor, field)) in editors.enumerated() {
-            let control = UIKitHistoryControl(editor: editor, field: field.id)
-            control.facade = UIKitHistoryUndoManager(
-                owner: self, editor: editor, registrationManager: session.nativeCoordinator.undoManager)
-            controls.append(control)
-            render(control: control, value: prepared.values[index])
-            editor.historyFacade = control.facade
-            editor.delegate = self
-        }
-        for editor in localEditors {
-            localControls.append(UIKitHistoryControl(editor: editor, field: nil))
-            editor.delegate = self
-        }
-        session.nativeCoordinator.register(self)
-        return prepared
-    }
-
-    func finishInstallation(_ prepared: HistoryNativeCoordinator.PreparedFields<String>) {
-        session.nativeCoordinator.publishFields(prepared)
-        for control in controls {
-            session.nativeCoordinator.restoreTransaction(
-                attachment: attachmentID, control: control.id, field: control.field!)
-        }
-        observeNativeManagers()
-        session.nativeCoordinator.refreshAvailability()
+        try await session.nativeCoordinator.install(
+            self, on: attachment, fields: editors.map(\.1),
+            validate: {
+                guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count,
+                    all.allSatisfy({
+                        ($0 as? NativeHistoryTextView)?.historyFacade == nil
+                            && !($0.delegate is NativeHistoryUIKitBinding)
+                    })
+                else { throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable) }
+            },
+            connect: { values in
+                for (index, (editor, field)) in editors.enumerated() {
+                    let control = UIKitHistoryControl(editor: editor, field: field.id)
+                    control.facade = UIKitHistoryUndoManager(
+                        owner: self, editor: editor, registrationManager: session.nativeCoordinator.undoManager)
+                    controls.append(control)
+                    render(control: control, value: values[index])
+                    editor.historyFacade = control.facade
+                    editor.delegate = self
+                }
+                for editor in localEditors {
+                    localControls.append(UIKitHistoryControl(editor: editor, field: nil))
+                    editor.delegate = self
+                }
+                return controls.map(\.id)
+            },
+            observe: observeNativeManagers)
     }
     private var hasMarkedText: Bool { controls.contains { $0.editor?.markedTextRange != nil } }
     private func compositionRefusal() -> HistorySubmissionResult {

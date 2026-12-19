@@ -96,9 +96,7 @@ import AppKit
         editors: [(NativeHistoryAppKitTextView, HistoryField<String>)], localEditors: [NativeHistoryAppKitTextView]
     ) async throws {
         let all = editors.map(\.0) + localEditors
-        func unbound() -> Bool {
-            all.allSatisfy { $0.historyFacade == nil }
-        }
+        func unbound() -> Bool { all.allSatisfy { $0.historyFacade == nil } }
         guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count, unbound()
         else { throw invalidInput() }
         guard let attachment else { throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable) }
@@ -106,8 +104,7 @@ import AppKit
         try attachment.requireAvailable()
         // Another attachment can finish while a field read is suspended.
         guard unbound() else { throw invalidInput() }
-        for (index, pair) in editors.enumerated() {
-            let (editor, field) = pair
+        for (index, (editor, field)) in editors.enumerated() {
             let control = AppKitHistoryControl(editor: editor, field: field.id, manager: liveManager)
             control.facade = AppKitHistoryUndoManager(
                 owner: self, editor: editor, registrationManager: liveManager,

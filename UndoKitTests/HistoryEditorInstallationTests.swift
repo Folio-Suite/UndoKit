@@ -72,7 +72,7 @@ private typealias Editor = NativeHistoryTextView
             XCTAssertEqual(error.cause, .busy)
             XCTAssertEqual(error.stage, .admission)
         }
-        XCTAssertTrue(view.undoManager === original)
+        XCTAssertIdentical(view.undoManager, original)
         XCTAssertFalse(attachment.hasLiveTransaction)
         #if canImport(UIKit)
         XCTAssertNil(view.delegate)
@@ -85,6 +85,24 @@ private typealias Editor = NativeHistoryTextView
         attachment.disconnect()
         await fixture.close()
     }
+
+    #if canImport(AppKit)
+    private func verifyLiveUndo(_ contested: Editor, _ winner: HistoryAttachment, _ manager: UndoManager) {
+        XCTAssertEqual(contested.string, "")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 160),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = contested
+        contested.allowsUndo = true
+        XCTAssertTrue(window.makeFirstResponder(contested))
+        contested.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertTrue(winner.hasLiveTransaction)
+        XCTAssertTrue(manager.canUndo)
+        manager.undo()
+        XCTAssertEqual(contested.string, "")
+    }
+    #endif
 
     func testFirstCompletedBindingKeepsRouteAfterLosingBatchDisconnects() async throws {
         #if canImport(AppKit)
@@ -121,19 +139,7 @@ private typealias Editor = NativeHistoryTextView
         loser.disconnect()
         XCTAssertIdentical(contested.undoManager, manager)
         #if canImport(AppKit)
-        XCTAssertEqual(contested.string, "")
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 160),
-                              styleMask: .titled, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = contested
-        contested.allowsUndo = true
-        XCTAssertTrue(window.makeFirstResponder(contested))
-        contested.insertText("x", replacementRange: NSRange(location: 0, length: 0))
-        XCTAssertTrue(winner.hasLiveTransaction)
-        XCTAssertTrue(manager.canUndo)
-        manager.undo()
-        XCTAssertEqual(contested.string, "")
+        verifyLiveUndo(contested, winner, manager)
         #else
         XCTAssertNil(free.delegate)
         XCTAssertIdentical(contested.delegate, delegate)

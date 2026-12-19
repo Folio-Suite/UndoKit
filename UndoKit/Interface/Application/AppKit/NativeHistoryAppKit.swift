@@ -56,7 +56,7 @@ extension HistoryAttachment {
         editors: [(NativeHistoryAppKitTextView, HistoryField<String>)],
         localEditors: [NativeHistoryAppKitTextView] = []
     ) async throws -> NativeHistoryAppKitBinding {
-        guard !disconnected, platform == nil else {
+        guard !disconnected, isAvailable, platform == nil else {
             throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
         }
         try requireCurrent()
@@ -67,6 +67,7 @@ extension HistoryAttachment {
             try requireCurrent()
             return binding
         } catch {
+            session.nativeCoordinator.detach(attachment: id)
             binding.detach()
             if platform === binding { platform = nil }
             throw error

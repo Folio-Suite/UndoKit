@@ -51,45 +51,68 @@ import Foundation
         refreshAvailability()
     }
     func register(_ field: HistoryField<String>) async throws -> String {
-        guard field.session === session, !field.id.isEmpty, field.id.utf8.count <= 100, !field.mappingID.isEmpty,
-            field.mappingID.utf8.count <= 256, field.version > 0
-        else { throw failure(.invalidInput) }
-        if let existing = fields[field.id] {
-            guard existing.matches(field) else { throw failure(.identityConflict) }
-            return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
-        }
+        let prepared = try await prepareFields([field], on: nil)
+        publishFields(prepared)
+        refreshAvailability()
+        return prepared.values[0]
+    }
+
+    struct PreparedFields {
+        let values: [String]
+        fileprivate let pending: [String: HistoryNativeFieldState]
+    }
+
+    // An unavailable or losing presentation must never grant close-time journal
+    // access. Stage the whole batch, including repeated declarations of one field.
+    func prepareFields(_ declarations: [HistoryField<String>], on attachment: HistoryAttachment?) async throws
+        -> PreparedFields {
         guard let configuration = session.configuration, let generation = session.engine?.snapshot.generation else {
             throw failure(.missingHistory)
         }
-        let directory = journalDirectory(configuration)
-        let name = field.id.utf8.map { String(format: "%02x", $0) }.joined() + ".json"
-        // The host read can suspend while closure or generation retirement runs.
         let epoch = session.epoch
-        let snapshot = try await field.read()
-        guard session.epoch == epoch, session.engine?.snapshot.generation == generation,
-            session.status.phase != .closing, session.status.phase != .closed
-        else { throw failure(.identityConflict) }
-        let state = HistoryNativeFieldState(
-            field, snapshot: snapshot, journalURL: directory.appendingPathComponent(name))
-        // A second presentation can bind the same field while its host read is suspended.
-        if let existing = fields[field.id] {
-            guard existing.matches(field) else { throw failure(.identityConflict) }
-            return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
+        var snapshots: [String: HistoryFieldSnapshot<String>] = [:]
+        for field in declarations {
+            guard field.session === session, !field.id.isEmpty, field.id.utf8.count <= 100, !field.mappingID.isEmpty,
+                field.mappingID.utf8.count <= 256, field.version > 0
+            else { throw failure(.invalidInput) }
+            if fields[field.id] == nil, snapshots[field.id] == nil {
+                snapshots[field.id] = try await field.read()
+                try attachment?.requireAvailable()
+                guard session.epoch == epoch, session.engine?.snapshot.generation == generation,
+                    session.status.phase != .closing, session.status.phase != .closed
+                else { throw failure(.identityConflict) }
+            }
         }
-        do {
-            try state.restore(configuration: configuration, generation: generation)
-            // Close may persist or remove a journal for every registered field.
-            // Only a successful restore grants that authority.
-            fields[field.id] = state
-            unboundJournals.remove(field.id)
-        } catch {
-            // The file may have appeared since opening inspection.
-            unboundJournals.insert(field.id)
-            block(error)
-            throw error
+        let directory = journalDirectory(configuration)
+        var pending: [String: HistoryNativeFieldState] = [:]
+        let values = try declarations.map { field in
+            if let existing = fields[field.id] ?? pending[field.id] {
+                guard existing.matches(field) else { throw failure(.identityConflict) }
+                return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
+            }
+            guard let snapshot = snapshots[field.id] else { throw failure(.identityConflict) }
+            let name = field.id.utf8.map { String(format: "%02x", $0) }.joined() + ".json"
+            let state = HistoryNativeFieldState(
+                field, snapshot: snapshot, journalURL: directory.appendingPathComponent(name))
+            do {
+                try state.restore(configuration: configuration, generation: generation)
+                if state.requiresDecision { unboundJournals.insert(field.id) }
+            } catch {
+                unboundJournals.insert(field.id)
+                block(error)
+                throw error
+            }
+            pending[field.id] = state
+            return state.proposed
         }
-        refreshAvailability()
-        return state.proposed
+        return PreparedFields(values: values, pending: pending)
+    }
+
+    func publishFields(_ prepared: PreparedFields) {
+        for (id, state) in prepared.pending {
+            fields[id] = state
+            unboundJournals.remove(id)
+        }
     }
     func hasLiveTransaction(attachment: UUID) -> Bool { transaction?.attachment == attachment }
     func permitsEditing(attachment: UUID, control: UUID, composing: Bool) -> Bool {

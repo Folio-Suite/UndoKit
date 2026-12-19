@@ -105,6 +105,10 @@ import Foundation
         platform = nil
         session.removeAttachment(id: id)
     }
+    func requireAvailable() throws {
+        try requireCurrent()
+        guard isAvailable else { throw session.nativeCoordinator.failure(.busy) }
+    }
     func requireCurrent() throws {
         guard !disconnected, epoch == session.epoch, session.status.phase != .closing, session.status.phase != .closed
         else {

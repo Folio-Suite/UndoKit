@@ -31,6 +31,12 @@ glossary gaps for domain-modeling.
 When a proposal contradicts an accepted ADR, identify the decision
 and explain why it should be reopened before overriding it.
 
+## Co-authorship
+
+When Codex helps write a change, it must claim co-authorship in the commit
+trailer, PR description or file byline as appropriate. Follow
+[ADR 0012](../adr/0012-codex-co-authorship.md).
+
 ## Attribution
 
 Adapted from [Matt Pocock's skill setup templates](https://github.com/mattpocock/skills).

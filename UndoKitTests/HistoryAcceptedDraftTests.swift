@@ -7,6 +7,72 @@ import UndoKit
 import XCTest
 
 @MainActor final class HistoryAcceptedDraftTests: XCTestCase {
+    func testDiscardCannotClearFailedRefresh() async throws {
+        let pair = try await Editors.open()
+        pair.failPassiveRead = true
+        guard case .unexecuted = await pair.fixture.commands.submit("wind") else {
+            XCTFail("Delivered dependent request")
+            await pair.close()
+            return
+        }
+        XCTAssertTrue(pair.fixture.session.status.isEditingBlocked)
+        if case .unexecuted = await pair.second.discardDraft() {
+            XCTAssertEqual(pair.fixture.host.deliveryCount, 1)
+        } else {
+            XCTFail("An empty discard reported recovery")
+        }
+        XCTAssertTrue(pair.fixture.session.status.isEditingBlocked, "Discard cleared a failed read")
+        await pair.recover()
+        await pair.close()
+    }
+
+    func testLostReplyPublishesRecoveredDraftOnlyOnce() async throws {
+        try await verifyRecoveredDraft(failFirstRefresh: false)
+    }
+
+    func testRetryFinishesAFailedPassiveReadAfterReconciliation() async throws {
+        try await verifyRecoveredDraft(failFirstRefresh: true)
+    }
+
+    private func verifyRecoveredDraft(failFirstRefresh: Bool) async throws {
+        let pair = try await Editors.open()
+        pair.fixture.host.loseNextReply = true
+        guard case .unresolved = await pair.first.commit() else {
+            XCTFail("Expected lost reply")
+            await pair.close()
+            return
+        }
+        pair.failPassiveRead = failFirstRefresh
+        let recovered = await pair.fixture.session.reconcile()
+        guard case .accepted(let receipt) = recovered else {
+            XCTFail("Expected the original receipt")
+            await pair.close()
+            return
+        }
+        XCTAssertEqual(pair.passive.string, failFirstRefresh ? "" : "RAIN")
+        pair.failPassiveRead = false
+        let retry = await pair.first.retryDraft()
+        XCTAssertEqual(retry, .accepted(receipt))
+        XCTAssertEqual(pair.fixture.host.deliveryCount, 1)
+        XCTAssertEqual(pair.fixture.host.state.receipts.count, 1)
+        pair.assertPublished(["rain"])
+        await pair.close()
+    }
+
+    func testReconcilePublishesAnIndependentCommandOnce() async throws {
+        let pair = try await Editors.open()
+        _ = await pair.first.commit()
+        pair.fixture.host.loseNextReply = true
+        guard case .unresolved = await pair.fixture.commands.submit("wind") else {
+            XCTFail("Expected lost reply")
+            await pair.close()
+            return
+        }
+        _ = await pair.fixture.session.reconcile()
+        pair.assertPublished(["rain", "wind"])
+        await pair.close()
+    }
+
     func testRejectedCommandStillPublishesDraft() async throws {
         try await verifyRejection { await $0.fixture.commands.submit("wind") }
     }

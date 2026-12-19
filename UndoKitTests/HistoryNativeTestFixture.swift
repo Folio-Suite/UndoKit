@@ -28,6 +28,7 @@ import XCTest
     let scope: UUID
     let working: UUID
     var state = Stored()
+    private(set) var deliveryCount = 0
     var loseNextReply = false
     var deferOutcomeLookup = false
     var rejectNext = false
@@ -117,6 +118,7 @@ import XCTest
         return outcome(receipt)
     }
     private func execute(_ values: [(UUID, String)], context: HistoryOperationContext) -> HistoryTypedOutcome<String> {
+        deliveryCount += 1
         if let receipt = state.receipts[key(context.token)] { return outcome(receipt) }
         var candidate = state
         var evidence: [Evidence] = []

@@ -1,0 +1,11 @@
+{
+  "line": "1.0",
+  "issue": 216,
+  "forward_ports": [
+    {
+      "required_by": "1.1.0",
+      "issue": 218,
+      "regression": "Request an edit and disable an incoming attachment during registration. Verify no transaction or draft is created. Failed restoration grants no discard authority. The winning native route retains live Undo."
+    }
+  ]
+}

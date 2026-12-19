@@ -184,8 +184,12 @@ extension HistoryNativeCoordinator {
         } catch { return .unexecuted(HistorySession.describe(error, stage: .admission)) }
     }
     private func discardCurrentFields() async -> HistorySubmissionResult {
+        // After an accepted draft retires, a passive read may still be outstanding.
+        // An empty discard cannot certify that the presentation is current.
+        let drafts = fields.values.filter { $0.requiresDecision || $0.proposed != $0.base.value }
+        if let issue, transaction == nil, drafts.isEmpty { return .unexecuted(issue) }
         do {
-            for state in fields.values where state.requiresDecision || state.proposed != state.base.value {
+            for state in drafts {
                 try await refresh(state)
             }
             if let transaction { retire(transaction) }
@@ -197,10 +201,14 @@ extension HistoryNativeCoordinator {
             return .unexecuted(issue!)
         }
     }
-    func reconcilePresentation() async {
+    func reconcilePresentation(after result: HistoryResult?) async {
         guard !unknown, transaction == nil, unboundJournals.isEmpty,
             fields.values.allSatisfy({ $0.prepared == nil && !$0.requiresDecision })
-        else { return }
+        else {
+            // A full refresh below already includes eligible passive fields.
+            if let result { await admissionCompleted(result) }
+            return
+        }
         do {
             for state in fields.values { try await refresh(state) }
             issue = nil

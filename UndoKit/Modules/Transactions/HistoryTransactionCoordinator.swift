@@ -235,8 +235,6 @@ extension HistoryAdmissionParticipant {
             queue.removeFirst()
             activeReservation = waiting
             let result = await executeReserved(request, reservation: waiting)
-            // Publication refresh is part of this slot. It cannot change an accepted receipt.
-            await withHostCallback { await participant?.admissionCompleted(result) }
             waiting.finish(result)
             activeReservation = nil
             if let failure = participant?.admissionFailure() {

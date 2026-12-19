@@ -1,0 +1,11 @@
+{
+  "line": "1.0",
+  "issue": 209,
+  "forward_ports": [
+    {
+      "required_by": "1.1.0",
+      "issue": 212,
+      "regression": "Refuse unavailable native editor binding before the first read and after suspension. Verify no attachment, field or journal rights remain and a fresh bind succeeds."
+    }
+  ]
+}

@@ -50,47 +50,6 @@ import Foundation
         adapters[adapter.attachmentID] = WeakAdapter(value: adapter)
         refreshAvailability()
     }
-    func register(_ field: HistoryField<String>) async throws -> String {
-        guard field.session === session, !field.id.isEmpty, field.id.utf8.count <= 100, !field.mappingID.isEmpty,
-            field.mappingID.utf8.count <= 256, field.version > 0
-        else { throw failure(.invalidInput) }
-        if let existing = fields[field.id] {
-            guard existing.matches(field) else { throw failure(.identityConflict) }
-            return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
-        }
-        guard let configuration = session.configuration, let generation = session.engine?.snapshot.generation else {
-            throw failure(.missingHistory)
-        }
-        let directory = journalDirectory(configuration)
-        let name = field.id.utf8.map { String(format: "%02x", $0) }.joined() + ".json"
-        // The host read can suspend while closure or generation retirement runs.
-        let epoch = session.epoch
-        let snapshot = try await field.read()
-        guard session.epoch == epoch, session.engine?.snapshot.generation == generation,
-            session.status.phase != .closing, session.status.phase != .closed
-        else { throw failure(.identityConflict) }
-        let state = HistoryNativeFieldState(
-            field, snapshot: snapshot, journalURL: directory.appendingPathComponent(name))
-        // A second presentation can bind the same field while its host read is suspended.
-        if let existing = fields[field.id] {
-            guard existing.matches(field) else { throw failure(.identityConflict) }
-            return existing.requiresDecision && transaction == nil ? existing.proposed : existing.base.value
-        }
-        do {
-            try state.restore(configuration: configuration, generation: generation)
-            // Close may persist or remove a journal for every registered field.
-            // Only a successful restore grants that authority.
-            fields[field.id] = state
-            unboundJournals.remove(field.id)
-        } catch {
-            // The file may have appeared since opening inspection.
-            unboundJournals.insert(field.id)
-            block(error)
-            throw error
-        }
-        refreshAvailability()
-        return state.proposed
-    }
     func hasLiveTransaction(attachment: UUID) -> Bool { transaction?.attachment == attachment }
     func permitsEditing(attachment: UUID, control: UUID, composing: Bool) -> Bool {
         guard !closing, !unknown, adapters[attachment]?.value?.available == true,

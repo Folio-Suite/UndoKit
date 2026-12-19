@@ -1,0 +1,11 @@
+{
+  "line": "1.0",
+  "issue": 210,
+  "forward_ports": [
+    {
+      "required_by": "1.1.0",
+      "issue": 212,
+      "regression": "Race a suspended editor batch against a completed bind. Verify only the winner retains the native route, including after the loser disconnects, and the other controls remain free."
+    }
+  ]
+}

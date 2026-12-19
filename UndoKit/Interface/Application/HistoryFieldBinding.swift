@@ -34,37 +34,20 @@ extension HistoryAttachment {
         render: @escaping @MainActor (Value) -> Void,
         retireLiveEdits: @escaping @MainActor () -> Void
     ) async throws -> HistoryFieldBinding<Value> {
-        try requireCurrent()
         let coordinator = session.nativeCoordinator
-        guard isAvailable, platform == nil else { throw coordinator.failure(.busy) }
-        guard liveUndoManager !== coordinator.undoManager else { throw coordinator.failure(.invalidInput) }
         let binding = HistoryFieldBinding(
             attachment: self, field: field.id, live: liveUndoManager,
             capture: capture, render: render, retire: retireLiveEdits)
-        platform = binding
-        func validatePresentation() throws {
-            try requireCurrent()
-            guard isAvailable, platform === binding else { throw coordinator.failure(.busy) }
-        }
-        do {
-            let prepared = try await coordinator.prepareFields([field], on: self)
-            try Task.checkCancellation()
-            try validatePresentation()
-            binding.render(field: field.id, value: prepared.values[0])
-            try validatePresentation()
-            // Registration posts notifications which can synchronously close this window.
-            coordinator.register(binding)
-            try validatePresentation()
-            coordinator.publishFields(prepared)
-            coordinator.restoreTransaction(attachment: id, control: binding.control, field: field.id)
-            coordinator.refreshAvailability()
-            return binding
-        } catch {
-            coordinator.detach(attachment: id)
-            binding.detach()
-            if platform === binding { platform = nil }
-            throw error
-        }
+        try await coordinator.install(
+            binding, on: self, fields: [field],
+            validate: {
+                guard liveUndoManager !== coordinator.undoManager else { throw coordinator.failure(.invalidInput) }
+            },
+            connect: { values in
+                binding.render(field: field.id, value: values[0])
+                return [binding.control]
+            })
+        return binding
     }
 }
 

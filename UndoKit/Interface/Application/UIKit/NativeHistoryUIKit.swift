@@ -35,22 +35,9 @@ extension HistoryAttachment {
         editors: [(NativeHistoryTextView, HistoryField<String>)],
         localEditors: [UITextView] = []
     ) async throws -> NativeHistoryUIKitBinding {
-        guard !disconnected, platform == nil else {
-            throw HistoryFailure(.busy, stage: .admission, disposition: .usable)
-        }
-        try requireCurrent()
         let binding = NativeHistoryUIKitBinding(attachment: self)
-        platform = binding
-        do {
-            let prepared = try await binding.install(editors: editors, localEditors: localEditors)
-            try requireCurrent()
-            binding.finishInstallation(prepared)
-            return binding
-        } catch {
-            binding.detach()
-            if platform === binding { platform = nil }
-            throw error
-        }
+        try await binding.install(on: self, editors: editors, localEditors: localEditors)
+        return binding
     }
 }
 #endif

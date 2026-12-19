@@ -29,6 +29,13 @@ extension HistoryAttachment {
     /// becomes the delegate of every supplied view and restores prior delegates
     /// on detach if it is still the delegate. Scratch editors keep local Undo.
     ///
+    /// Keep the attachment available throughout installation. An unavailable
+    /// attachment fails with `.busy` before the first read or at the next
+    /// availability check. A view claimed by another binding, including a scratch
+    /// view, fails the batch with `.invalidInput`. A late failure can leave
+    /// initial text visible. Wait for success before enabling input.
+    /// Cancellation observed before publication throws `CancellationError`.
+    ///
     /// Retain the editors, attachment, and binding in the scene owner. Expose
     /// the attachment’s Undo manager through the normal UIKit responder route.
     public func bindUIKit(

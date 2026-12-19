@@ -28,9 +28,11 @@ extension HistoryNativeCoordinator {
             try validate()
             let controls = connect(prepared.values)
             try checkOwner()
-            // Checkpoint observers may synchronously disconnect this presentation.
-            register(adapter)
+            // Keep the adapter out of editing admission while checkpoint observers
+            // can still disable or disconnect this presentation.
+            refreshAvailability()
             try checkOwner()
+            register(adapter)
             publishFields(prepared)
             for (control, field) in zip(controls, fields) {
                 restoreTransaction(attachment: attachment.id, control: control, field: field.id)

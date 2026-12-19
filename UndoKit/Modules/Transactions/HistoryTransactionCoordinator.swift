@@ -15,7 +15,7 @@ enum HistoryHostCallbackContext {
         _ id: UUID,
         execute: @escaping @MainActor (HistoryCommand) async -> HistoryResult
     ) async -> HistoryResult?
-    func didAcceptChange() async
+    func didAcceptChange(_ receipt: HistoryReceipt) async
     func admissionClosing()
     func admissionFailure() -> HistoryFailure?
 }

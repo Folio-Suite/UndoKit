@@ -48,7 +48,6 @@ import Foundation
 
     func register(_ adapter: any HistoryNativePlatformAdapter) {
         adapters[adapter.attachmentID] = WeakAdapter(value: adapter)
-        refreshAvailability()
     }
     func hasLiveTransaction(attachment: UUID) -> Bool { transaction?.attachment == attachment }
     func permitsEditing(attachment: UUID, control: UUID, composing: Bool) -> Bool {

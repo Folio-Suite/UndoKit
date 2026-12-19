@@ -48,6 +48,12 @@ extension HistoryAttachment {
     /// replaces bound editor text with the registered value or a retained draft.
     /// Scratch editors get isolated local Undo stacks.
     ///
+    /// Keep the attachment available throughout installation. An unavailable
+    /// attachment fails with `.busy` before the first read or at the next
+    /// availability check. A view claimed by another binding, including a scratch
+    /// view, fails the batch with `.invalidInput`. A late failure can leave
+    /// initial text visible. Wait for success before enabling input.
+    ///
     /// Retain the editors, attachment, and binding in the window owner. Expose
     /// the attachment’s Undo manager through the normal AppKit responder route.
     /// AppKit uses registrations targeted at the bound editor or its text storage
@@ -64,7 +70,6 @@ extension HistoryAttachment {
         platform = binding
         do {
             try await binding.install(editors: editors, localEditors: localEditors)
-            try requireCurrent()
             return binding
         } catch {
             session.nativeCoordinator.detach(attachment: id)

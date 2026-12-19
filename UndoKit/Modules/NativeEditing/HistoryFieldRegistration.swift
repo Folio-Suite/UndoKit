@@ -62,7 +62,18 @@ extension HistoryNativeCoordinator {
         return PreparedFields(values: values, pending: pending)
     }
 
-    func publishFields(_ prepared: PreparedFields) {
+    func install(
+        _ adapter: any HistoryNativePlatformAdapter, on attachment: HistoryAttachment, fields: PreparedFields
+    ) throws {
+        // Checkpoint observers can request an edit or disconnect synchronously.
+        // Keep admission closed until the last throwing check has passed.
+        refreshAvailability()
+        try attachment.requireAvailable()
+        register(adapter)
+        publishFields(fields)
+    }
+
+    private func publishFields(_ prepared: PreparedFields) {
         for (id, state) in prepared.pending {
             fields[id] = state
             unboundJournals.remove(id)

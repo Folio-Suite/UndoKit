@@ -260,8 +260,7 @@ enum HistoryNativeOperation { case settle, undo, redo }
             switch result {
             case nil, .accepted:
                 await engine.transaction.withHostCallback {
-                    if let result { await self.nativeCoordinator.admissionCompleted(result) }
-                    await self.nativeCoordinator.reconcilePresentation()
+                    await self.nativeCoordinator.reconcilePresentation(after: result)
                 }
             case .noChange, .rejected, .failure: break
             }

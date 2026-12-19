@@ -1,0 +1,11 @@
+{
+  "line": "1.0",
+  "issue": 217,
+  "forward_ports": [
+    {
+      "required_by": "1.1.0",
+      "issue": 219,
+      "regression": "An empty discard cannot clear a failed passive read. Reconcile a lost reply and retry the draft. Verify one host effect and one successful passive publication per accepted change."
+    }
+  ]
+}

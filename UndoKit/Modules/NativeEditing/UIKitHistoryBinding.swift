@@ -124,9 +124,7 @@ import UIKit
             localControls.append(UIKitHistoryControl(editor: editor, field: nil))
             editor.delegate = self
         }
-        session.nativeCoordinator.register(self)
-        try attachment.requireAvailable()
-        session.nativeCoordinator.publishFields(prepared)
+        try session.nativeCoordinator.install(self, on: attachment, fields: prepared)
         for control in controls {
             session.nativeCoordinator.restoreTransaction(
                 attachment: attachmentID, control: control.id, field: control.field!)

@@ -121,9 +121,7 @@ import AppKit
             editor.historyFacade = control.facade
             localControls.append(control)
         }
-        session.nativeCoordinator.register(self)
-        try attachment.requireAvailable()
-        session.nativeCoordinator.publishFields(prepared)
+        try session.nativeCoordinator.install(self, on: attachment, fields: prepared)
         for control in controls {
             session.nativeCoordinator.restoreTransaction(
                 attachment: attachmentID, control: control.id, field: control.field!)

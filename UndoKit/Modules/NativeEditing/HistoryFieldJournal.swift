@@ -29,6 +29,8 @@ struct HistoryFieldJournal: Codable {
     var base: HistoryFieldSnapshot<String>
     var proposed: String
     var composing = false
+    // In-memory only. Record success after the authoritative read and render.
+    var lastPublishedToken: HistoryToken?
     var prepared: HistoryCommand?
     var rejected = false
     // A restored rejection has durable evidence but no current native callback history.

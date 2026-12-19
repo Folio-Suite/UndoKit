@@ -98,12 +98,18 @@ import UIKit
     }
     func install(editors: [(NativeHistoryTextView, HistoryField<String>)], localEditors: [UITextView]) async throws {
         let all: [UITextView] = editors.map(\.0) + localEditors
-        guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count,
-            editors.allSatisfy({ $0.0.historyFacade == nil })
+        func unbound() -> Bool {
+            all.allSatisfy {
+                ($0 as? NativeHistoryTextView)?.historyFacade == nil && !($0.delegate is NativeHistoryUIKitBinding)
+            }
+        }
+        guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count, unbound()
         else { throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable) }
         guard let attachment else { throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable) }
         let prepared = try await session.nativeCoordinator.prepareFields(editors.map(\.1), on: attachment)
         try attachment.requireAvailable()
+        // Another attachment can finish while a field read is suspended.
+        guard unbound() else { throw HistoryFailure(.invalidInput, stage: .admission, disposition: .usable) }
         for (index, pair) in editors.enumerated() {
             let (editor, field) = pair
             let control = UIKitHistoryControl(editor: editor, field: field.id)

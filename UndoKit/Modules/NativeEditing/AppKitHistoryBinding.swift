@@ -96,12 +96,16 @@ import AppKit
         editors: [(NativeHistoryAppKitTextView, HistoryField<String>)], localEditors: [NativeHistoryAppKitTextView]
     ) async throws {
         let all = editors.map(\.0) + localEditors
-        guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count,
-            all.allSatisfy({ $0.historyFacade == nil })
+        func unbound() -> Bool {
+            all.allSatisfy { $0.historyFacade == nil }
+        }
+        guard !editors.isEmpty, Set(all.map(ObjectIdentifier.init)).count == all.count, unbound()
         else { throw invalidInput() }
         guard let attachment else { throw HistoryFailure(.identityConflict, stage: .admission, disposition: .usable) }
         let prepared = try await session.nativeCoordinator.prepareFields(editors.map(\.1), on: attachment)
         try attachment.requireAvailable()
+        // Another attachment can finish while a field read is suspended.
+        guard unbound() else { throw invalidInput() }
         for (index, pair) in editors.enumerated() {
             let (editor, field) = pair
             let control = AppKitHistoryControl(editor: editor, field: field.id, manager: liveManager)

@@ -85,6 +85,51 @@ class WorkflowTest < Minitest::Test
     refute_match(/\bsecrets[.\[]/, WORKFLOW.to_s)
   end
 
+  def test_main_consumers_cover_each_configuration_and_platform_once
+    jobs = WORKFLOW.fetch('jobs')
+    maintenance = jobs.dig('maintenance', 'steps')
+    packages = jobs.dig('package', 'steps')
+    main_only = "${{ !startsWith(github.base_ref || github.ref_name, 'maintenance/') }}"
+    [maintenance, packages].each do |steps|
+      consumers = steps.select { |step| step['run'].to_s.include?('scripts/check-consumer.sh') }
+      assert_equal 1, consumers.length
+      assert_equal main_only, consumers.first['if']
+      refute consumers.first['continue-on-error']
+    end
+
+    # Both jobs must validate the plugin before a native build can skip the prompt.
+    lint = maintenance.index { |step| step['run'] == 'ruby scripts/maintenance/check.rb' }
+    mac = maintenance.index { |step| step['run'].to_s.include?('scripts/check-consumer.sh') }
+    assert_operator lint, :<, mac
+    assert_equal 'scripts/check-consumer.sh --route both --platform macos --configuration Release',
+                 maintenance[mac]['run']
+
+    consumer = packages.find { |step| step['run'].to_s.include?('scripts/check-consumer.sh') }
+    assert_equal '${{ matrix.configuration }}', consumer.dig('env', 'CONFIGURATION')
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p(File.join(dir, 'scripts'))
+      script = File.join(dir, 'scripts/check-consumer.sh')
+      File.write(script, "#!/bin/bash\necho \"$@\"\nexit 42\n")
+      File.chmod(0o755, script)
+      { 'Debug' => 'both', 'Release' => 'ios-simulator' }.each do |config, platform|
+        out, status = Open3.capture2e({ 'CONFIGURATION' => config }, 'bash', '-eo', 'pipefail',
+                                    '-c', consumer.fetch('run'), chdir: dir)
+        assert_equal "--route both --platform #{platform} --configuration #{config}", out.strip
+        assert_equal 42, status.exitstatus
+      end
+    end
+  end
+
+  def test_patch_consumers_stay_on_the_trusted_runner_in_both_package_jobs
+    steps = WORKFLOW.dig('jobs', 'package', 'steps')
+    patch = steps.find { |step| step['run'].to_s.include?('scripts/consumer/check-patch.rb') }
+    assert_equal "startsWith(github.base_ref || github.ref_name, 'maintenance/')", patch.fetch('if')
+    assert_equal '${{ matrix.configuration }}', patch.dig('env', 'CONFIGURATION')
+    assert_includes patch.fetch('run'), 'ruby "$trusted/scripts/consumer/check-patch.rb"'
+    assert_includes patch.fetch('run'), '--lines "$trusted/.github/repository/release-lines.json" --configuration "$CONFIGURATION"'
+    refute patch['continue-on-error']
+  end
+
   def test_full_ci_checks_module_boundaries_and_compiler_access
     commands = WORKFLOW.dig('jobs', 'maintenance', 'steps').reject { |step| step.key?('if') }
                        .flat_map { |step| step.fetch('run', '').lines.map(&:strip) }

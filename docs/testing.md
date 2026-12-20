@@ -148,10 +148,16 @@ test keeps prose on Linux and the test on the contributor's Mac. Adding
 `docs/maintenance/` selects full CI even in a documentation PR. The local
 preview has no PR identity and can recommend more work than the hosted run.
 
+On full runs targeting `main`, the maintenance job runs both Release macOS
+consumers after validating the SwiftLint pin. The Release package job runs
+both iOS consumers on one isolated simulator. The Debug package job runs
+both routes on both platforms. Each job must pass for **UndoKit CI** to pass.
+
 Maintenance targets always require [production records](maintenance/forward-ports.md).
 For local patch work, run the [patch API comparison](maintenance/api-baseline/README.md)
 in both configurations with reviewed tooling from `main` and the published
-line's tag. Full hosted runs repeat this check.
+line's tag. Full hosted runs keep both platforms in each package job so the
+trusted runner checks the entire configuration against the same baseline.
 
 The final **UndoKit CI** job requires successful classification for the checked
 commit and exactly the expected successes and skips. An unexpected skip,

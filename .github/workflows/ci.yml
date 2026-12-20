@@ -167,7 +167,7 @@ jobs:
     needs: classify
     if: needs.classify.outputs.mode == 'full'
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -184,6 +184,10 @@ jobs:
         run: ruby scripts/consumer/public-api-inventory-test.rb
       - name: Run maintenance regression gate
         run: ruby scripts/maintenance/check.rb
+      # check.rb verifies the SwiftLint plugin pin before the native build.
+      - name: Run Release package and native consumers on macOS
+        if: ${{ !startsWith(github.base_ref || github.ref_name, 'maintenance/') }}
+        run: scripts/check-consumer.sh --route both --platform macos --configuration Release
       - name: Verify maintenance gate diagnostics with controlled fixtures
         run: ruby scripts/maintenance/check-fixtures.rb
       - name: Check maintenance policy and CI decisions
@@ -291,9 +295,17 @@ jobs:
           swift test --package-path Examples/DurableNotes --scratch-path "$RUNNER_TEMP/DurableNotes" \
             --configuration "$(echo "$CONFIGURATION" | tr '[:upper:]' '[:lower:]')" \
             --skip 'Notes(AppKitBinding|SwiftUIAppKit)Tests'
-      - name: Run independent package and native consumers on macOS and iOS simulator
+      - name: Run independent package and native consumers
         if: ${{ !startsWith(github.base_ref || github.ref_name, 'maintenance/') }}
-        run: scripts/check-consumer.sh --route both --platform both --configuration ${{ matrix.configuration }}
+        env:
+          CONFIGURATION: ${{ matrix.configuration }}
+        run: |
+          case "$CONFIGURATION" in
+            Debug) platform=both ;;
+            Release) platform=ios-simulator ;;
+            *) exit 1 ;;
+          esac
+          scripts/check-consumer.sh --route both --platform "$platform" --configuration "$CONFIGURATION"
 
   gate:
     name: UndoKit CI

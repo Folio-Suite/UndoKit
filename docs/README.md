@@ -43,7 +43,7 @@ to checks.
 | Open, copy and migrate history | [Store lifecycle](store-lifecycle-contract.md) · [Persistence implementation](../UndoKitPersistence/) | [Private Core Data model](adr/0009-private-persistence.md) |
 | Decide when to add a private compiler target | [Public interface checks](maintenance/api-baseline/README.md) | [Module ownership](adr/0010-private-module-ownership.md) |
 | Choose local and hosted checks | [PR and candidate checks](testing.md#ci-decisions) · [Workflow](../.github/workflows/ci.yml) | [Release-focused CI](adr/0011-release-focused-ci.md) |
-| Credit Codex contributions | [AI-assisted development](../CONTRIBUTING.md#ai-assisted-development) | [Co-authorship](adr/0012-codex-co-authorship.md) |
+| Credit AI agents as co-authors | [AI-assisted development](../CONTRIBUTING.md#ai-assisted-development) | [Agent co-authorship](adr/0012-agent-co-authorship.md) |
 
 ## Qualify a release
 

@@ -17,7 +17,7 @@ generation identity. Session status includes native editing and draft decisions.
 | What you observe | Next step |
 | --- | --- |
 | Busy delivery | Keep the owner and await the result. For native commands, await `waitForNativeOperations()` before checking status again. |
-| `requiresDraftDecision` | After reconciliation, offer `retryDraft()` or `discardDraft()` for the bound draft. A prepared Command needs proof of rejection before discard. |
+| `requiresDraftDecision` | After reconciliation, offer `retryDraft()` or `discardDraft()` for the bound draft. Discard a prepared Command only after proof of rejection or cancellation before delivery. |
 | Suspended transaction | Await `session.reconcile()`. It consults authoritative evidence for the original Command and refreshes presentation as appropriate. |
 | `migrationRequired` | Close the writer, coordinate the document, and upgrade the history as described in <doc:PreviewCompatibilityAndSupport>. |
 | Storage unavailable | Restore access to the original document, then finish closure before reopening it. |
@@ -34,6 +34,17 @@ may have changed state, report unresolved until authoritative lookup establishes
 acceptance or rejection. UndoKit keeps the prepared intent and original Command
 identity while it reconciles. If `.accepted` arrives before presentation is ready,
 check session status and finish the required refresh before enabling editing.
+
+For example, a user types a title and then submits a rename Command. The
+session settles the typing first. Other windows see the accepted title
+even if the rename is rejected. If both changes succeed, each refreshes
+the eligible fields in order. A field can acquire a new revision even
+when the displayed text stays the same.
+
+If the first refresh fails, the rename returns `.unexecuted`. Keep input
+disabled, restore access to the host and await `session.reconcile()`.
+Check the session status again. Reconciliation never submits the skipped
+rename. Submit it again only if the user still wants it.
 
 The durable samples exercise a history finalization failure after host acceptance.
 The Debug control lets you close, reopen, and observe recovery of the original

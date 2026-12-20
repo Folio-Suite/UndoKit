@@ -23,8 +23,26 @@ an authoritative value and opaque revision, and the typed Commands that implemen
 a proposed change. Settlement checks the original revision as well as the value.
 The draft belongs to the History Generation in which it was captured.
 
-There is one live native editing transaction per scope. Passive attachments receive
-authoritative refreshes while the active editor retains its draft. Focus entering
+## Install a Field Binding
+
+Use an available History Attachment with no installed binding. An unavailable
+attachment refuses binding with a usable `.busy` admission failure before
+reading a field. Keep it available until the call returns. After a suspended
+read, the session checks the attachment again before installing the binding.
+
+For AppKit and UIKit, pass each view once across field and scratch editors.
+A read in progress leaves the view free. If another attachment installs it
+first, the slower batch fails with `.invalidInput` and the winner retains
+its Undo route. Use distinct views to present the same field in two windows.
+
+A field can display its initial value before a late failure. Wait for the
+binding to return before enabling edits. If setup fails, disconnect an
+attachment the presentation no longer needs. When access returns, retry
+with an available, connected attachment.
+
+## Live editing
+
+There is one live native editing transaction per scope. Focus entering
 another bound editor requests settlement before it can edit. On AppKit, editing end
 also requests settlement. On UIKit, use explicit commit to settle on editing end
 alone. Following settlement, the session retires the matching transaction's live
@@ -46,7 +64,26 @@ the captured draft in its journal.
 Cancellation removes unprepared waiting work. Uncertainty completes queued
 followers as unexecuted with recovery required. After recovery, the host can submit
 fresh intent. The active operation retains its exact prepared identity and
-authoritative evidence. Refresh failure can block editing after receipt acceptance.
+authoritative evidence.
+
+## Refresh after Draft Settlement
+
+An accepted draft and a following Command are separate changes. Each
+acceptance refreshes eligible fields from the host, including the opaque
+revision when the displayed value is unchanged. A field with a prepared
+Command or a pending draft decision keeps its evidence.
+
+| Outcome | What the host sees |
+| --- | --- |
+| Explicit commit succeeds | One accepted draft and one refresh per eligible field. |
+| Draft succeeds, then the Command or Undo is rejected | The draft remains visible. The dependent request returns `.rejected`. |
+| Draft and Command both succeed | Two accepted changes and two successive refreshes. |
+| A required read fails after draft acceptance | The receipt stands. A dependent request returns `.unexecuted` before host delivery. |
+
+Keep editing disabled after a failed refresh. Restore access to the host,
+await `session.reconcile()` and check `session.status`. Resolve any remaining
+draft decision before enabling input. Submit a skipped request again only
+if the user still wants it.
 
 ## Native routing
 

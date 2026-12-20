@@ -65,6 +65,24 @@ class CIGateTest < Minitest::Test
     refute run_gate(patch: 'true').first
   end
 
+  def test_full_runs_require_each_consumer_job_even_when_every_other_job_passes
+    @outputs.merge!('mode' => 'full', 'rule' => 'ci-policy', 'checks' => '["full"]')
+    @needs['prose']['result'] = 'skipped'
+    %w[maintenance package ios].each { |job| @needs[job]['result'] = 'success' }
+    assert run_gate.first
+
+    %w[maintenance ios package].each do |name|
+      success = @needs.delete(name)
+      [nil, 'failure', 'cancelled', 'skipped'].each do |result|
+        @needs[name] = { 'result' => result } if result
+        passed, report = run_gate
+        refute passed
+        assert_includes report, "#{name} — #{result || 'missing'} (expected success"
+      end
+      @needs[name] = success
+    end
+  end
+
   def test_local_preview_rules_cannot_stand_in_for_hosted_classification
     @outputs['rule'] = 'plain-prose'
     refute run_gate.first

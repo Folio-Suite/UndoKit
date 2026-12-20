@@ -85,6 +85,40 @@ class WorkflowTest < Minitest::Test
     refute_match(/\bsecrets[.\[]/, WORKFLOW.to_s)
   end
 
+  def test_main_consumers_cover_each_configuration_and_platform_once
+    jobs = WORKFLOW.fetch('jobs')
+    expected = {
+      'maintenance' => ['ruby scripts/maintenance/check.rb', 'macos', 'Release'],
+      'ios' => ['ruby scripts/test-native-ios.rb', 'macos', 'Debug'],
+      'package' => ['swiftlintplugins', 'ios-simulator', '${{ matrix.configuration }}']
+    }
+    expected.each do |name, (pin_check, platform, configuration)|
+      steps = jobs.fetch(name).fetch('steps')
+      consumers = steps.select { |step| step['run'].to_s.include?('scripts/check-consumer.sh') }
+      assert_equal 1, consumers.length, name
+      consumer = consumers.first
+      assert_equal "${{ !startsWith(github.base_ref || github.ref_name, 'maintenance/') }}", consumer.fetch('if')
+      assert_equal "scripts/check-consumer.sh --route both --platform #{platform} --configuration #{configuration}",
+                   consumer.fetch('run')
+      refute consumer['continue-on-error']
+      refute jobs[name]['continue-on-error']
+      # Each native build may skip the SwiftLint prompt only after pin validation.
+      assert steps.take_while { |step| step != consumer }.any? { |step|
+        !step['if'] && !step['continue-on-error'] && step['run'].to_s.include?(pin_check)
+      }, name
+    end
+  end
+
+  def test_patch_consumers_stay_on_the_trusted_runner_in_both_package_jobs
+    steps = WORKFLOW.dig('jobs', 'package', 'steps')
+    patch = steps.find { |step| step['run'].to_s.include?('scripts/consumer/check-patch.rb') }
+    assert_equal "startsWith(github.base_ref || github.ref_name, 'maintenance/')", patch.fetch('if')
+    assert_equal '${{ matrix.configuration }}', patch.dig('env', 'CONFIGURATION')
+    assert_includes patch.fetch('run'), 'ruby "$trusted/scripts/consumer/check-patch.rb"'
+    assert_includes patch.fetch('run'), '--lines "$trusted/.github/repository/release-lines.json" --configuration "$CONFIGURATION"'
+    refute patch['continue-on-error']
+  end
+
   def test_full_ci_checks_module_boundaries_and_compiler_access
     commands = WORKFLOW.dig('jobs', 'maintenance', 'steps').reject { |step| step.key?('if') }
                        .flat_map { |step| step.fetch('run', '').lines.map(&:strip) }

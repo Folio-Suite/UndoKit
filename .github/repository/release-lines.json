@@ -4,8 +4,7 @@
     {
       "line": "1.0",
       "branch": "maintenance/1.0",
-      "state": "supported",
-      "targetVersion": "1.0.3",
+      "state": "inactive",
       "startCommit": "e77cb0969bf62cac0e577af2b0f3a1b15a92c132",
       "publishedVersion": "1.0.2",
       "publishedBuild": "7"
@@ -13,9 +12,11 @@
     {
       "line": "1.1",
       "branch": "maintenance/1.1",
-      "state": "qualifying",
-      "targetVersion": "1.1.0",
-      "startCommit": "b3bddbc8d85917e862b01da6b2560d8a6fc3d0ed"
+      "state": "supported",
+      "targetVersion": "1.1.1",
+      "startCommit": "b3bddbc8d85917e862b01da6b2560d8a6fc3d0ed",
+      "publishedVersion": "1.1.0",
+      "publishedBuild": "8"
     },
     {
       "line": "1.2",

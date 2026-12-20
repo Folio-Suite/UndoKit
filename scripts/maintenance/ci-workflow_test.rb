@@ -87,37 +87,25 @@ class WorkflowTest < Minitest::Test
 
   def test_main_consumers_cover_each_configuration_and_platform_once
     jobs = WORKFLOW.fetch('jobs')
-    maintenance = jobs.dig('maintenance', 'steps')
-    packages = jobs.dig('package', 'steps')
-    main_only = "${{ !startsWith(github.base_ref || github.ref_name, 'maintenance/') }}"
-    [maintenance, packages].each do |steps|
+    expected = {
+      'maintenance' => ['ruby scripts/maintenance/check.rb', 'macos', 'Release'],
+      'ios' => ['ruby scripts/test-native-ios.rb', 'macos', 'Debug'],
+      'package' => ['swiftlintplugins', 'ios-simulator', '${{ matrix.configuration }}']
+    }
+    expected.each do |name, (pin_check, platform, configuration)|
+      steps = jobs.fetch(name).fetch('steps')
       consumers = steps.select { |step| step['run'].to_s.include?('scripts/check-consumer.sh') }
-      assert_equal 1, consumers.length
-      assert_equal main_only, consumers.first['if']
-      refute consumers.first['continue-on-error']
-    end
-
-    # Both jobs must validate the plugin before a native build can skip the prompt.
-    lint = maintenance.index { |step| step['run'] == 'ruby scripts/maintenance/check.rb' }
-    mac = maintenance.index { |step| step['run'].to_s.include?('scripts/check-consumer.sh') }
-    assert_operator lint, :<, mac
-    assert_equal 'scripts/check-consumer.sh --route both --platform macos --configuration Release',
-                 maintenance[mac]['run']
-
-    consumer = packages.find { |step| step['run'].to_s.include?('scripts/check-consumer.sh') }
-    assert_equal '${{ matrix.configuration }}', consumer.dig('env', 'CONFIGURATION')
-    assert_equal '1', consumer.dig('env', 'UNDOKIT_PREBOOT_SIMULATOR')
-    Dir.mktmpdir do |dir|
-      FileUtils.mkdir_p(File.join(dir, 'scripts'))
-      script = File.join(dir, 'scripts/check-consumer.sh')
-      File.write(script, "#!/bin/bash\necho \"$@\"\nexit 42\n")
-      File.chmod(0o755, script)
-      { 'Debug' => 'both', 'Release' => 'ios-simulator' }.each do |config, platform|
-        out, status = Open3.capture2e({ 'CONFIGURATION' => config }, 'bash', '-eo', 'pipefail',
-                                    '-c', consumer.fetch('run'), chdir: dir)
-        assert_equal "--route both --platform #{platform} --configuration #{config}", out.strip
-        assert_equal 42, status.exitstatus
-      end
+      assert_equal 1, consumers.length, name
+      consumer = consumers.first
+      assert_equal "${{ !startsWith(github.base_ref || github.ref_name, 'maintenance/') }}", consumer.fetch('if')
+      assert_equal "scripts/check-consumer.sh --route both --platform #{platform} --configuration #{configuration}",
+                   consumer.fetch('run')
+      refute consumer['continue-on-error']
+      refute jobs[name]['continue-on-error']
+      # Each native build may skip the SwiftLint prompt only after pin validation.
+      assert steps.take_while { |step| step != consumer }.any? { |step|
+        !step['if'] && !step['continue-on-error'] && step['run'].to_s.include?(pin_check)
+      }, name
     end
   end
 

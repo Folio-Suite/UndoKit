@@ -65,13 +65,13 @@ class CIGateTest < Minitest::Test
     refute run_gate(patch: 'true').first
   end
 
-  def test_full_runs_require_both_consumer_jobs_even_when_every_other_job_passes
+  def test_full_runs_require_each_consumer_job_even_when_every_other_job_passes
     @outputs.merge!('mode' => 'full', 'rule' => 'ci-policy', 'checks' => '["full"]')
     @needs['prose']['result'] = 'skipped'
     %w[maintenance package ios].each { |job| @needs[job]['result'] = 'success' }
     assert run_gate.first
 
-    %w[maintenance package].each do |name|
+    %w[maintenance ios package].each do |name|
       success = @needs.delete(name)
       [nil, 'failure', 'cancelled', 'skipped'].each do |result|
         @needs[name] = { 'result' => result } if result

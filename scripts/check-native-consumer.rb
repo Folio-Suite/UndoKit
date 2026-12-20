@@ -343,9 +343,6 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
         simulator_lifecycle = UndoKitSimulatorLifecycle.new(selected_simulator,
           command: ->(*arguments) { Open3.capture2e("xcrun", "simctl", *arguments) })
         puts "Selected simulator: #{selected_simulator.fetch('name')} / iOS #{selected_simulator.fetch('runtimeVersion')}"
-        # Start the isolated device during the first build. Both routes still
-        # recheck its state and wait for bootstatus immediately before install.
-        simulator_lifecycle.start_boot if ENV["UNDOKIT_PREBOOT_SIMULATOR"] == "1"
       end
       scratch = File.join(temporary, "#{route}-#{platform}")
       FileUtils.mkdir_p(scratch)
@@ -451,6 +448,7 @@ Dir.mktmpdir("undokit-consumer-", temporary_parent) do |temporary|
       puts "Installed #{route} resources: #{resource_paths.inspect}"
       bundle_id = "org.foliosuite.undokit.consumer.#{route == 'native' ? 'nativeframework' : 'package'}.#{platform.gsub('-', '')}.#{consumer_run_id}"
       if platform == "ios-simulator"
+        simulator_lifecycle.boot
         simulator_lifecycle.install(app)
         simulator_lifecycle.trace("installed")
         container = run!("xcrun", "simctl", "get_app_container", selected_simulator["udid"], bundle_id, "data").strip

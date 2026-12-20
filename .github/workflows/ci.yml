@@ -125,6 +125,10 @@ jobs:
       - name: Select the latest installed production Xcode
         run: ruby scripts/check-toolchain.rb --github
       - run: ruby scripts/test-native-ios.rb --output "$RUNNER_TEMP/native-ios"
+      # Reuse this Mac after the native suite validates the pin and removes its simulator.
+      - name: Run Debug package and native consumers on macOS
+        if: ${{ !startsWith(github.base_ref || github.ref_name, 'maintenance/') }}
+        run: scripts/check-consumer.sh --route both --platform macos --configuration Debug
 
   records:
     needs: classify
@@ -295,18 +299,9 @@ jobs:
           swift test --package-path Examples/DurableNotes --scratch-path "$RUNNER_TEMP/DurableNotes" \
             --configuration "$(echo "$CONFIGURATION" | tr '[:upper:]' '[:lower:]')" \
             --skip 'Notes(AppKitBinding|SwiftUIAppKit)Tests'
-      - name: Run independent package and native consumers
+      - name: Run independent package and native consumers on the iOS simulator
         if: ${{ !startsWith(github.base_ref || github.ref_name, 'maintenance/') }}
-        env:
-          CONFIGURATION: ${{ matrix.configuration }}
-          UNDOKIT_PREBOOT_SIMULATOR: "1"
-        run: |
-          case "$CONFIGURATION" in
-            Debug) platform=both ;;
-            Release) platform=ios-simulator ;;
-            *) exit 1 ;;
-          esac
-          scripts/check-consumer.sh --route both --platform "$platform" --configuration "$CONFIGURATION"
+        run: scripts/check-consumer.sh --route both --platform ios-simulator --configuration ${{ matrix.configuration }}
 
   gate:
     name: UndoKit CI

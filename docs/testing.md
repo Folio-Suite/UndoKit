@@ -148,12 +148,16 @@ test keeps prose on Linux and the test on the contributor's Mac. Adding
 `docs/maintenance/` selects full CI even in a documentation PR. The local
 preview has no PR identity and can recommend more work than the hosted run.
 
-On full runs targeting `main`, the maintenance job runs both Release macOS
-consumers after validating the SwiftLint pin. The Release package job runs
-both iOS consumers on one isolated simulator. The Debug package job runs
-both routes on both platforms. Both package jobs start the isolated device
-before building the first iOS app and wait for readiness before each install.
-Each job must pass for **UndoKit CI** to pass.
+Full runs targeting `main` distribute the independent SwiftPM and native
+framework consumers across the four existing Mac jobs. Each row runs both
+routes. The simulator routes share one isolated device per configuration.
+
+| Job | Consumer platform | Configuration |
+| --- | --- | --- |
+| `ios` after the native suite removes its simulator | macOS | Debug |
+| `maintenance` after SwiftLint pin validation | macOS | Release |
+| `package (Debug)` | iOS simulator | Debug |
+| `package (Release)` | iOS simulator | Release |
 
 Maintenance targets always require [production records](maintenance/forward-ports.md).
 For local patch work, run the [patch API comparison](maintenance/api-baseline/README.md)

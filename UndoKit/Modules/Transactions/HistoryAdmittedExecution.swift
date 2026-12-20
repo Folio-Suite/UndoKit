@@ -47,8 +47,8 @@ extension HistoryTransactionCoordinator {
         let result = await execute(request)
         // Settlement publishes its own outcome, including for an explicit commit.
         // Only a separately executed request can add another accepted change.
-        if case .accepted = result {
-            await withHostCallback { await participant?.didAcceptChange() }
+        if case .accepted(let receipt) = result {
+            await withHostCallback { await participant?.didAcceptChange(receipt) }
         }
         return result
     }

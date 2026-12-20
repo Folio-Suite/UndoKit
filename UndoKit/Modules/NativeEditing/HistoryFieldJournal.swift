@@ -10,6 +10,7 @@ internal import UndoKitDraftJournals
 @MainActor protocol NativeDraft: AnyObject {
     var hasChanges: Bool { get }
     var composing: Bool { get set }
+    var lastPublishedToken: HistoryToken? { get set }
     var prepared: HistoryCommand? { get set }
     var rejected: Bool { get set }
     var liveRejectionEditable: Bool { get set }
@@ -30,6 +31,8 @@ internal import UndoKitDraftJournals
     var proposed: Value
     var hasChanges: Bool { proposed != base.value }
     var composing = false
+    // In-memory only. Record success after the authoritative read and render.
+    var lastPublishedToken: HistoryToken?
     var prepared: HistoryCommand?
     var rejected = false
     // A restored rejection has durable evidence but no current native callback history.

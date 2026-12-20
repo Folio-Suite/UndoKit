@@ -26,6 +26,10 @@ class RepositorySettingsTest < Minitest::Test
     git('init', '-q')
     git('remote', 'add', 'origin', "https://github.com/#{REPOSITORY}.git")
     install_fake_gh
+    lines = JSON.parse(File.read(config_path('release-lines'))).fetch('lines')
+    branches = lines.select { |line| line['targetVersion'] }.map { |line| line.fetch('branch') }
+    @run_branches = branches.sort_by { |branch| [branch == 'main' ? 0 : 1, branch] }
+                            .each_with_index.to_h { |branch, index| [(101 + index).to_s, branch] }
     write_state(
       'repository' => { 'id' => 123, 'full_name' => REPOSITORY, 'permissions' => { 'admin' => true } },
       'fork' => { 'approval_policy' => 'first_time_contributors' },
@@ -35,9 +39,8 @@ class RepositorySettingsTest < Minitest::Test
         JSON.parse(File.read(config_path('labels'))).fetch('labels').each_with_index.map do |label, index|
           label.merge('id' => index + 101, 'color' => label.fetch('color').downcase)
         end,
-      'milestones' => [{ 'number' => 100, 'title' => '1.0.0', 'description' => 'Released', 'state' => 'closed' },
-                       { 'number' => 101, 'title' => '1.1.0', 'description' => 'Work scheduled for UndoKit 1.1.0',
-                         'due_on' => '2027-01-01T00:00:00Z', 'state' => 'open' }]
+      'run_branches' => @run_branches,
+      'milestones' => existing_milestones
     )
   end
 
@@ -160,10 +163,17 @@ class RepositorySettingsTest < Minitest::Test
     assert_empty mutations
   end
 
+  def test_branch_activation_requires_evidence_for_each_planned_branch
+    missing = @run_branches.values.last
+    plan = preview(*branch_arguments[0...-2])
+    assert_includes plan.fetch('blockers').join, missing
+    assert_empty mutations
+  end
+
   def test_branch_activation_reads_back_the_exact_rules_without_other_writes
-    arguments = %w[--activate branch-rules --ci-run 101 --ci-run 102]
+    arguments = branch_arguments
     result = preview(*arguments)
-    assert_equal [%w[main], %w[maintenance/1.0]], result.fetch('prerequisites').map { |run| run.fetch('branches') }
+    assert_equal @run_branches.values.map { |branch| [branch] }, result.fetch('prerequisites').map { |run| run.fetch('branches') }
     expected = result.fetch('changes').first.fetch('new')
     assert_equal [], expected.fetch('bypass_actors')
     assert_equal %w[refs/heads/main refs/heads/maintenance/*], expected.dig('conditions', 'ref_name', 'include')
@@ -180,7 +190,7 @@ class RepositorySettingsTest < Minitest::Test
   end
 
   def test_branch_update_cannot_remove_an_unmanaged_required_check
-    arguments = %w[--activate branch-rules --ci-run 101 --ci-run 102]
+    arguments = branch_arguments
     current = JSON.parse(File.read(config_path('settings'))).fetch('branchRuleset')
     rule = current.fetch('rules').find { |item| item['type'] == 'required_status_checks' }
     rule.dig('parameters', 'required_status_checks') << { 'context' => 'External audit' }
@@ -203,13 +213,13 @@ class RepositorySettingsTest < Minitest::Test
     assert_empty preview('--activate', 'branch-rules').fetch('changes')
     parameters['required_approving_review_count'] = 1
     edit_state { |s| s['rulesets'].first['rules'] = current.fetch('rules') }
-    plan = preview('--activate', 'branch-rules', '--ci-run', '101', '--ci-run', '102')
+    plan = preview(*branch_arguments)
     assert_match(/unmanaged controls/, plan.fetch('blockers').join)
     assert_empty mutations
   end
 
   def test_updated_pr_cannot_reuse_a_successful_run_from_its_previous_head
-    arguments = %w[--activate branch-rules --ci-run 101 --ci-run 102]
+    arguments = branch_arguments
     edit_state { |state| state['pr_head'] = 'b' * 40 }
     refute_empty preview(*arguments).fetch('blockers')
     assert_empty mutations
@@ -220,7 +230,7 @@ class RepositorySettingsTest < Minitest::Test
       edit_state do |state|
         state['stale'] = {key => key.end_with?('head') ? 'b' * 40 : 3}
       end
-      _, error, status = cli('preview', '--activate', 'branch-rules', '--ci-run', '101', '--ci-run', '102')
+      _, error, status = cli('preview', *branch_arguments)
       refute status.success?, key
       assert_match(/CI run 101/, error)
       assert_empty mutations
@@ -228,7 +238,7 @@ class RepositorySettingsTest < Minitest::Test
   end
 
   def test_after_merge_only_one_exact_pr_can_recover_a_missing_run_association
-    arguments = %w[--activate branch-rules --ci-run 101 --ci-run 102]
+    arguments = branch_arguments
     pr = { 'number' => 42, 'merged_at' => '2026-12-13T05:16:23Z',
            'head' => { 'sha' => 'a' * 40, 'ref' => 'codex/topic', 'repo' => { 'id' => 123 } },
            'base' => { 'ref' => 'main', 'repo' => { 'id' => 123 } } }
@@ -388,6 +398,19 @@ class RepositorySettingsTest < Minitest::Test
 
   private
 
+  def branch_arguments
+    %w[--activate branch-rules] + @run_branches.keys.flat_map { |id| ['--ci-run', id] }
+  end
+
+  # Leave exactly one open target missing for the retry and policy tests.
+  def existing_milestones
+    planned = JSON.parse(File.read(config_path('milestones'))).fetch('milestones')
+    existing = planned.select { |item| item['state'] == 'open' }.drop(1).each_with_index.map do |item, index|
+      item.merge('number' => 101 + index, 'due_on' => '2027-01-01T00:00:00Z')
+    end
+    existing << { 'number' => 100, 'title' => '1.0.0', 'description' => 'Released', 'state' => 'closed' }
+  end
+
   def config_path(name)
     File.join(@checkout, '.github/repository', "#{name}.json")
   end
@@ -540,7 +563,7 @@ class RepositorySettingsTest < Minitest::Test
           label.merge!(body.reject { |key| key == 'new_name' }).merge!('name' => body.fetch('new_name'))
           value = label
         when ['POST', 'repos/Folio-Suite/UndoKit/milestones']
-          value = body.merge('number' => 102)
+          value = body.merge('number' => state.fetch('milestones').map { |item| item.fetch('number') }.max + 1)
           state.fetch('milestones') << value
         when ['POST', 'repos/Folio-Suite/UndoKit/rulesets']
           value = body.merge('id' => 201, 'source' => 'Folio-Suite/UndoKit', 'source_type' => 'Repository')
@@ -574,9 +597,9 @@ class RepositorySettingsTest < Minitest::Test
         state.fetch('org_fork')
       when 'repos/Folio-Suite/UndoKit/immutable-releases'
         state['immutable'] || abort('gh: Not Found (HTTP 404)')
-      when %r{\Arepos/Folio-Suite/UndoKit/actions/runs/(10[12])\z}
+      when %r{\Arepos/Folio-Suite/UndoKit/actions/runs/(\d+)\z}
         run = Regexp.last_match(1).to_i
-        branch = run == 101 ? 'main' : 'maintenance/1.0'
+        branch = state.fetch('run_branches').fetch(run.to_s)
         prs = [{ 'number' => 42, 'base' => { 'ref' => branch, 'repo' => { 'id' => 123 } },
                  'head' => { 'ref' => 'codex/topic', 'repo' => { 'id' => 123 },
                              'sha' => state.fetch('pr_head', 'a' * 40) } }]
@@ -587,15 +610,17 @@ class RepositorySettingsTest < Minitest::Test
           'pull_requests' => prs }
       when %r{\Arepos/Folio-Suite/UndoKit/commits/a{40}/pulls\?per_page=100\z}
         [state.fetch('commit_prs')]
-      when %r{\Arepos/Folio-Suite/UndoKit/actions/runs/(10[12])/attempts/1/jobs\?per_page=100\z}
+      when %r{\Arepos/Folio-Suite/UndoKit/actions/runs/(\d+)/attempts/1/jobs\?per_page=100\z}
         run = Regexp.last_match(1).to_i
+        state.fetch('run_branches').fetch(run.to_s)
         stale = state.fetch('stale', {})
         [{ 'jobs' => [{ 'name' => 'Early job', 'status' => 'completed', 'conclusion' => 'success' }] },
          { 'jobs' => [{ 'name' => 'UndoKit CI', 'status' => 'completed', 'conclusion' => 'success',
                         'run_id' => stale.fetch('job_run', run), 'run_attempt' => stale.fetch('job_attempt', 1),
                         'head_sha' => stale.fetch('job_head', 'a' * 40),
                         'check_run_url' => "https://api.github.com/repos/Folio-Suite/UndoKit/check-runs/#{run + 200}" }] }]
-      when %r{\Arepos/Folio-Suite/UndoKit/check-runs/30[12]\z}
+      when %r{\Arepos/Folio-Suite/UndoKit/check-runs/(\d+)\z}
+        state.fetch('run_branches').fetch((Regexp.last_match(1).to_i - 200).to_s)
         { 'name' => 'UndoKit CI', 'app' => { 'id' => 15368, 'slug' => 'github-actions' },
           'head_sha' => state.fetch('stale', {}).fetch('check_head', 'a' * 40),
           'status' => 'completed', 'conclusion' => 'success' }

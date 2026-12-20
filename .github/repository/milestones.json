@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "preserveClosed": true,
   "milestones": [
-    {"title":"1.0.2","state":"open","description":"Maintenance fixes for UndoKit 1.0.2"},
+    {"title":"1.0.3","state":"open","description":"Maintenance fixes for UndoKit 1.0.3"},
     {"title":"1.1.0","state":"open","description":"Work scheduled for UndoKit 1.1.0"}
   ]
 }

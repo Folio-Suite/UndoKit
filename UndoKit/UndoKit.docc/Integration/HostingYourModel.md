@@ -261,6 +261,10 @@ attachment, binding, editor and a private stack together for the presentation’
 }
 ```
 
+Bind only while the attachment is available. A render may run before
+installation finishes. Wait for the returned binding before admitting
+edits and handle cancellation even if the initial value is already visible.
+
 Use a dedicated live manager containing **only** actions you created for this field.
 Never pass the document manager or a stack shared with unrelated edits. Route
 document requests through the attachment. Keep unexplained registrations there

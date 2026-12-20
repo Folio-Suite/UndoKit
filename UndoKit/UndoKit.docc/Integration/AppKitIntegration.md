@@ -37,13 +37,19 @@ import UndoKit
     private(set) var binding: NativeHistoryAppKitBinding?
 
     func connect(document: NoteDocument, window: NoteWindow) async throws {
+        guard attachment == nil else { return }
         editor.isRichText = false
         editor.allowsUndo = true
         let attachment = try document.history.attach(owner: self)
         self.attachment = attachment
-        binding = try await attachment.bindAppKit(editors: [
-            (editor, try document.lease.field(.body, in: document.history))
-        ])
+        do {
+            let body = try document.lease.field(.body, in: document.history)
+            binding = try await attachment.bindAppKit(editors: [(editor, body)])
+        } catch {
+            attachment.disconnect()
+            self.attachment = nil
+            throw error
+        }
         window.historyManager = attachment.undoManager
     }
 
@@ -61,10 +67,21 @@ Retain `NoteWindowHistory` in your window controller. Place its `editor` inside 
 `NSDocument` app, provide the same attachment manager through the document's
 normal UndoManager route instead of inventing another manager.
 
+Keep `attachment.isAvailable` true while binding. If access is already
+unavailable, the call throws a busy failure before reading the field. If
+access changes during a read, the binding checks again before installation.
+A late failure can leave text visible. Wait for a successful binding before
+enabling input.
+
+Give each window its own views, including scratch editors. Two windows can
+share a field. If they compete for one view, the first installation to finish
+keeps it and the other batch fails with `.invalidInput`. The winner keeps its
+Undo route.
+
 The field declaration reads the authoritative value **and revision** and maps a
 proposed string to the same `NoteChange` operation used by the rename button.
-Binding installs the native editing hooks; do not replace its text-view delegate
-or register a second set of live Undo callbacks.
+Let AppKit handle live Undo through the binding. Avoid registering a second
+set of Undo callbacks for the same typing.
 
 ## Commit and report readiness
 

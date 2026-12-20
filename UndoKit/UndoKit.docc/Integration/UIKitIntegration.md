@@ -31,12 +31,18 @@ import UndoKit
     }
 
     func connect(document: NoteDocument) async throws {
+        guard attachment == nil else { return }
         loadViewIfNeeded()
         let attachment = try document.history.attach(owner: self)
         self.attachment = attachment
-        binding = try await attachment.bindUIKit(editors: [
-            (editor, try document.lease.field(.body, in: document.history))
-        ])
+        do {
+            let body = try document.lease.field(.body, in: document.history)
+            binding = try await attachment.bindUIKit(editors: [(editor, body)])
+        } catch {
+            attachment.disconnect()
+            self.attachment = nil
+            throw error
+        }
     }
 
     func disconnect() {
@@ -52,6 +58,17 @@ Present the controller in your scene's window and retain the document owner in
 your scene/application model. The native text view supplies UndoKit's manager
 while UIKit owns typing, selection, paste, marked composition and live Undo/Redo.
 Your explicit application controls can await `attachment.undo()` and `redo()`.
+
+Keep `attachment.isAvailable` true while binding. If access is already
+unavailable, the call throws a busy failure before reading the field. If
+access changes during a read, the binding checks again before installation.
+A late failure can leave text visible. Wait for a successful binding before
+enabling input.
+
+Give each scene its own views, including scratch editors. Two scenes can
+share a field. If they compete for one view, the first installation to finish
+keeps it and the other batch fails with `.invalidInput`. This also protects
+the winning delegate.
 
 Keep the binding's delegate and input hooks installed. Use its `permitsEditing`
 status for your own controls as well; native input admission is enforced by the

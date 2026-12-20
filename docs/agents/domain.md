@@ -31,6 +31,13 @@ glossary gaps for domain-modeling.
 When a proposal contradicts an accepted ADR, identify the decision
 and explain why it should be reopened before overriding it.
 
+## Co-authorship
+
+Every AI agent that helps write a change must claim co-authorship under
+its own name. Preserve credit for other contributors. Follow
+[ADR 0012](../adr/0012-agent-co-authorship.md) for commit trailers, pull
+request descriptions and file bylines.
+
 ## Attribution
 
 Adapted from [Matt Pocock's skill setup templates](https://github.com/mattpocock/skills).

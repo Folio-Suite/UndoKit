@@ -5,8 +5,9 @@ SPDX-License-Identifier: MIT
 
 # Binary framework assembly
 
-The release producer uses Xcode 27.2 (27B52) and Apple Swift 6.4.2. The
-assembly command archives the dynamic framework in Release configuration for
+Use the latest production Xcode for a new build. The assembly records the
+actual Xcode build and Apple Swift compiler in `provenance.json`.
+The assembly command archives the dynamic framework in Release configuration for
 macOS 14 (arm64 and x86_64), iOS/iPadOS 17 device (arm64), and iOS/iPadOS 17
 simulator (arm64 and x86_64). Device and simulator archives remain separate.
 
@@ -90,7 +91,7 @@ To exercise an actual local macOS archive and export, add `--export-macos`,
 `--development-team TEAM_ID` and `--signing-identity IDENTITY` to the embedded
 macOS command. Use an installed Apple Development identity (its name or SHA-1).
 The runner invokes `xcodebuild archive`, then `xcodebuild -exportArchive` using
-the pinned toolchain's `debugging` method, verifies the exported app's development
+the selected toolchain's `debugging` method, verifies the exported app's development
 signature, and launches a copy of that exported app. The same installed resource,
 durable receipt, retained-history and runtime-identity checks apply. The archive,
 export options, logs and exported app remain in the run's macOS project directory.

@@ -23,6 +23,24 @@ survives the session and can be reopened later. Ending a presentation does not b
 itself end the session.
 _Avoid_: History Scope, window, presentation connection
 
+**History Attachment**:
+One presentation's connection to a **History Session**. Its availability
+describes whether that presentation can safely use the document, independently
+of other presentations in the session.
+_Avoid_: History Session, editor
+
+**Field Binding**:
+The connection between an editor and a field through a **History Attachment**.
+Several editors can present the same field, but each bound editor belongs to
+one attachment at a time.
+_Avoid_: Field declaration, History Attachment
+
+**Draft Settlement**:
+The process of resolving a live edit against its original value and revision,
+submitting a **Command** if the edit requires a semantic change. Rejection of
+a dependent request leaves the draft's **Accepted Outcome** intact.
+_Avoid_: Focus change, dependent request
+
 **Command**:
 An identified, host-submitted request to perform a semantic operation; the host
 owns the determination that a change is needed. Retrying an unresolved request

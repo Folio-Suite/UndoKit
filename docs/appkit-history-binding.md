@@ -20,6 +20,11 @@ let binding = try await attachment.bindAppKit(
     localEditors: [controller.scratchEditor])
 ```
 
+Wait for an available attachment before binding. Give each window its own
+field and scratch views. If another window installs one of them during a
+field read, the whole batch fails. Follow the [installation rules](native-editing-session-contract.md#install-a-field-binding)
+before enabling input.
+
 Supply `attachment.undoManager` through the normal window, document, or responder
 provider. The window owner retains its editors, attachment, and binding. Standard
 Edit menu actions and keyboard commands use the native responder chain.

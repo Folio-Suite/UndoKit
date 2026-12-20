@@ -9,7 +9,7 @@ Open a document, submit a typed edit, then Undo, Redo and reopen it.
 
 ## Run something first
 
-Clone the repository, select Xcode 27.2 (27B52), and run the example from the repository root.
+Clone the repository, select the latest production Xcode, and run the example from the repository root.
 
 ```sh
 ruby scripts/run-durable-notes.rb --launch

@@ -9,6 +9,7 @@ require 'time'
 require 'digest'
 require 'timeout'
 require_relative 'build-support'
+require_relative 'toolchain'
 require_relative 'standard-simulator'
 
 options = {configuration: 'Release', groups: 10_000, repetitions: 3, reopens: 10}
@@ -109,9 +110,8 @@ begin
   end
   run.call('xcrun', 'simctl', 'bootstatus', udid, '-b')
   toolchain = run.call('xcodebuild', '-version')
-  raise 'Pinned Xcode 27.2 (27B52) is required' unless toolchain.match?(/\AXcode 27\.2\nBuild version 27B52\s*\z/)
   swift = run.call('swift', '--version')
-  raise 'Pinned Apple Swift 6.4.2 is required' unless swift.include?('Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)')
+  UndoKitToolchain.identity!(toolchain, swift)
   ENV['UNDOKIT_SCALE_DEVICE_BUILD_LOCK_HELD'] = '1'
   build_output = run.call('ruby', File.join(__dir__, 'build-scale-device.rb'), '--sdk', 'iphonesimulator', '--profile', full ? 'simulator-full' : 'smoke', '--configuration', options[:configuration])
   report[:buildOutput] = build_output

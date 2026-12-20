@@ -13,6 +13,11 @@ supplies authoritative value and revision reads and maps captured intent to a
 registered typed Command handle. The binding installs its delegate on supplied
 views and restores the prior delegate on detach when it still owns that role.
 
+Bind only while the attachment is available. Use distinct field and scratch
+views in each scene. A scene that finishes binding a shared view first keeps
+its delegate and Undo route. See the [installation rules](native-editing-session-contract.md#install-a-field-binding)
+for handling a failed batch.
+
 UIKit keeps its original manager for live text Undo/Redo, including Redo at the
 original value. The focused editor and keyboard assistant use that route while
 the transaction is open. A focused scratch editor keeps its own local route,

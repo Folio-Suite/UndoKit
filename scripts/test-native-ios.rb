@@ -4,7 +4,7 @@
 require 'fileutils'
 require 'json'
 require 'optparse'
-require 'rbconfig'
+require_relative 'toolchain'
 require 'time'
 require_relative 'standard-simulator'
 require_relative 'test-native-ios-results'
@@ -28,7 +28,7 @@ begin
   puts "Native iOS evidence directory: #{output}"
   report = { 'configuration' => 'Debug' }
   timer = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  raise 'Native iOS tests require the pinned toolchain' unless system(RbConfig.ruby, File.join(__dir__, 'check-toolchain.rb'))
+  UndoKitToolchain.current!
 
   pinfile = File.join(root, 'UndoKit.xcodeproj', 'project.xcworkspace', 'xcshareddata', 'swiftpm', 'Package.resolved')
   plugin = JSON.parse(File.read(pinfile)).fetch('pins').find { |pin| pin.fetch('identity') == 'swiftlintplugins' }

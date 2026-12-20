@@ -68,7 +68,10 @@ their handler before the session receives them. See the
 [typed operation contracts](typed-interface-contract.md).
 
 A prerequisite native draft settles before dependent work reaches the host.
-If its settlement fails or is rejected, the dependent invocation stops.
+If settlement fails or is rejected, the dependent invocation stops.
+Each acceptance has its own [authoritative refresh](native-editing-session-contract.md#refresh-after-draft-settlement).
+A failed read after draft acceptance preserves the receipt and stops the
+dependent request before delivery.
 Independent Commands are validated by the host when each is delivered. Use
 a single atomic group for operations that must succeed together.
 
@@ -80,8 +83,8 @@ Review the user's current intent before submitting a fresh request.
 
 Use `HistorySession.status` to drive a presentation's readiness and Undo/Redo
 Availability. It combines the engine snapshot with native Undo/Redo and draft
-decisions. An accepted result confirms that UndoKit finalized the transaction. A subsequent failed
-authoritative refresh can still block the editing presentation.
+decisions. An accepted result confirms that UndoKit finalized the transaction.
+A subsequent failed refresh can still block the editing presentation.
 Reacquire typed handles and reconnect native bindings after retiring a
 History Generation.
 

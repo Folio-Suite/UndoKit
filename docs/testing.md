@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Testing UndoKit
 
-Use the [pinned toolchain and build locations](../CONTRIBUTING.md#build-and-validation).
+Use the [development toolchain and build locations](../CONTRIBUTING.md#build-and-validation).
 Run commands from the repository root.
 
 ## Choose the test target
@@ -43,7 +43,7 @@ and an iOS simulator. To run one bundle at the command line, append
 xcodebuild test -project UndoKit.xcodeproj -scheme UndoKit -destination 'platform=macOS'
 ```
 
-Run both native XCTest bundles on the iOS runtime matched to the pinned
+Run both native XCTest bundles on the iOS runtime matched to the selected
 Xcode SDK locally. Give the command a new evidence directory.
 
 ```sh
@@ -170,7 +170,7 @@ for both bundle totals and UIKit coverage.
 
 ## Measure framework coverage
 
-On the pinned toolchain SwiftPM's default JSON can describe just the last test
+SwiftPM's default JSON can describe just the last test
 bundle. Use both test executables with the merged profile. Restrict the report
 to the two production source directories so test fixtures and generated model
 code cannot inflate the totals.

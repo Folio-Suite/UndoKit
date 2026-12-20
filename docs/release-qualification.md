@@ -21,7 +21,7 @@ acceptance, not an Intel runtime pass. A green CI status without the relevant
 builds does not establish architecture coverage.
 
 The matrix remains macOS 14 arm64/x86_64, iOS/iPadOS 17 device arm64 and separate
-simulator arm64/x86_64 products. Keep the pinned Xcode/Swift toolchain, Swift 6,
+simulator arm64/x86_64 products. Use the candidate’s recorded toolchain, Swift 6,
 complete concurrency checking and existing compiler/ABI limits. Inspect every
 required variant, interface, resource, deployment declaration and per-architecture
 binary/dSYM UUID pairing.

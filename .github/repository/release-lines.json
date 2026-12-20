@@ -12,9 +12,16 @@
     },
     {
       "line": "1.1",
+      "branch": "maintenance/1.1",
+      "state": "qualifying",
+      "targetVersion": "1.1.0",
+      "startCommit": "b3bddbc8d85917e862b01da6b2560d8a6fc3d0ed"
+    },
+    {
+      "line": "1.2",
       "branch": "main",
       "state": "development",
-      "targetVersion": "1.1.0"
+      "targetVersion": "1.2.0"
     }
   ]
 }

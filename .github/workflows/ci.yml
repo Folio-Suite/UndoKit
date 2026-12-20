@@ -299,6 +299,7 @@ jobs:
         if: ${{ !startsWith(github.base_ref || github.ref_name, 'maintenance/') }}
         env:
           CONFIGURATION: ${{ matrix.configuration }}
+          UNDOKIT_PREBOOT_SIMULATOR: "1"
         run: |
           case "$CONFIGURATION" in
             Debug) platform=both ;;

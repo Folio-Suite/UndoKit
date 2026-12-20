@@ -28,7 +28,9 @@ class NativeConsumerSimulatorLifecycleTest < Minitest::Test
       return [JSON.generate('devices' => {'iOS-27-2' => rows}), Status.new(true, 0)]
     end
     assert_equal 'temporary-device', args.first
+    @state = 'Booting' if command == 'boot'
     return ["cannot delete /private/tmp/secret/device", Status.new(false, 1)] if command == 'delete' && @delete_error
+    return ['device not ready', Status.new(false, 1)] if command == 'bootstatus' && @boot_error
     @state = 'Booted' if command == 'bootstatus'
     if command == 'install' && !@errors.empty?
       @state = 'Shutdown' unless @stay_booted
@@ -37,9 +39,45 @@ class NativeConsumerSimulatorLifecycleTest < Minitest::Test
     ['', Status.new(true, 0)]
   end
 
+  def test_early_boot_defers_readiness_until_install_and_rechecks_each_route
+    @state = 'Shutdown'
+    @errors.clear
+    @lifecycle.start_boot
+    assert_equal 'Booting', @state
+    refute_includes @commands, 'bootstatus'
+    2.times do
+      @lifecycle.install(APP)
+      assert_equal 'Booted', @state
+    end
+    assert_equal %w[boot bootstatus install bootstatus install], @commands - ['list']
+  end
+
+  def test_shutdown_during_compilation_does_not_spend_the_install_retry
+    @state = 'Shutdown'
+    @lifecycle.start_boot
+    @state = 'Shutdown'
+    @lifecycle.install(APP)
+    assert_equal %w[boot boot bootstatus install boot bootstatus install], @commands - ['list']
+  end
+
+  def test_cleanup_owns_the_booting_device_even_when_the_build_fails
+    @state = 'Shutdown'
+    @lifecycle.start_boot
+    @lifecycle.cleanup
+    assert_equal %w[boot shutdown delete], @commands - ['list']
+  end
+
+  def test_failed_readiness_stops_the_install
+    @boot_error = true
+    @lifecycle.start_boot
+    error = assert_raises(RuntimeError) { @lifecycle.install(APP) }
+    assert_includes error.message, 'simctl bootstatus failed'
+    refute_includes @commands, 'install'
+  end
+
   def test_shutdown_during_install_is_recovered_once_on_owned_simulator
     @lifecycle.install(APP)
-    assert_equal %w[install boot bootstatus install], @commands.reject { |command| command == 'list' }
+    assert_equal %w[bootstatus install boot bootstatus install], @commands - ['list']
     assert_match(/runtime=iOS-27-2.*state=Shutdown/, @log.join("\n"))
     assert_match(/runtime=iOS-27-2.*state=Booted/, @log.join("\n"))
     assert_includes @log.join, 'CoreSimulator.SimError 405 (exit 149)'

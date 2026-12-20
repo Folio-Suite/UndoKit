@@ -11,7 +11,13 @@ class UndoKitSimulatorLifecycle
     @retried_shutdown = false
   end
 
+  def start_boot
+    checked!('boot', @simulator.fetch('udid'))
+    @logger.call('Simulator lifecycle: boot requested')
+  end
+
   def install(app)
+    wait_until_ready
     trace('install started')
     output, status = @command.call('install', @simulator.fetch('udid'), app)
     return output if status.success?
@@ -23,19 +29,12 @@ class UndoKitSimulatorLifecycle
 
     @retried_shutdown = true
     @logger.call("CoreSimulator.SimError 405 (exit #{status.exitstatus}): Shutdown. Retrying installation once.")
-    boot
+    wait_until_ready
     trace('install retry')
     retry_output, retry_status = @command.call('install', @simulator.fetch('udid'), app)
     return retry_output if retry_status.success?
 
     raise "simctl install retry failed (#{retry_status.exitstatus}): #{safe_output(retry_output, app)}"
-  end
-
-  def boot
-    state = trace('before boot')
-    checked!('boot', @simulator.fetch('udid')) if state == 'Shutdown'
-    checked!('bootstatus', @simulator.fetch('udid'), '-b')
-    trace('boot completed')
   end
 
   def cleanup
@@ -55,6 +54,12 @@ class UndoKitSimulatorLifecycle
   end
 
   private
+
+  def wait_until_ready
+    start_boot if trace('before boot') == 'Shutdown'
+    checked!('bootstatus', @simulator.fetch('udid'), '-b')
+    trace('boot completed')
+  end
 
   def shutdown_error?(output)
     output.include?('(domain=com.apple.CoreSimulator.SimError, code=405)') &&

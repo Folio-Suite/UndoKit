@@ -151,7 +151,9 @@ preview has no PR identity and can recommend more work than the hosted run.
 On full runs targeting `main`, the maintenance job runs both Release macOS
 consumers after validating the SwiftLint pin. The Release package job runs
 both iOS consumers on one isolated simulator. The Debug package job runs
-both routes on both platforms. Each job must pass for **UndoKit CI** to pass.
+both routes on both platforms. Both package jobs start the isolated device
+before building the first iOS app and wait for readiness before each install.
+Each job must pass for **UndoKit CI** to pass.
 
 Maintenance targets always require [production records](maintenance/forward-ports.md).
 For local patch work, run the [patch API comparison](maintenance/api-baseline/README.md)

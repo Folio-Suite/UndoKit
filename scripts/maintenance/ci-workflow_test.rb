@@ -106,6 +106,7 @@ class WorkflowTest < Minitest::Test
 
     consumer = packages.find { |step| step['run'].to_s.include?('scripts/check-consumer.sh') }
     assert_equal '${{ matrix.configuration }}', consumer.dig('env', 'CONFIGURATION')
+    assert_equal '1', consumer.dig('env', 'UNDOKIT_PREBOOT_SIMULATOR')
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p(File.join(dir, 'scripts'))
       script = File.join(dir, 'scripts/check-consumer.sh')

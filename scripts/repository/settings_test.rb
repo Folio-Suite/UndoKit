@@ -116,10 +116,11 @@ class RepositorySettingsTest < Minitest::Test
     assert_empty mutations
   end
 
-  def test_branch_enforcement_is_blocked_until_the_aggregate_check_passes_on_both_targets
+  def test_branch_enforcement_requires_passing_ci_on_all_planned_branches
     result = preview('--activate', 'branch-rules')
     assert_equal ['branch-rules'], result.fetch('changes').map { |entry| entry['kind'] }
-    assert_match(/UndoKit CI.*main.*maintenance\/1\.0/i, result.fetch('blockers').join(' '))
+    targets = @run_branches.values.join(' and ')
+    assert_includes result.fetch('blockers'), "Supply passing UndoKit CI PR runs for #{targets} before activating branch rules."
 
     _, stderr, status = cli('apply', '--plan', save_preview('--activate', 'branch-rules'))
     refute status.success?

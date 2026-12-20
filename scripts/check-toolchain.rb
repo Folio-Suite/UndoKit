@@ -2,13 +2,20 @@
 # SPDX-FileCopyrightText: 2026 the Folio Project
 # SPDX-License-Identifier: MIT
 
-require 'open3'
+require_relative 'toolchain'
 
-{
-  %w[xcodebuild -version] => /\AXcode 27\.2\nBuild version 27B52\s*\z/,
-  %w[xcrun swift --version] => /Apple Swift version 6\.4\.2 \(swiftlang-6\.4\.2\.1\.9 clang-2100\.4\.1\.1\)/
-}.each do |command, expected|
-  output, status = Open3.capture2e(*command)
-  puts output
-  abort "Expected Xcode 27.2 (27B52) and Apple Swift 6.4.2: #{command.join(' ')}" unless status.success? && expected.match?(output)
+abort 'Usage: ruby scripts/check-toolchain.rb [--github]' unless ARGV.empty? || ARGV == ['--github']
+hosted = ARGV == ['--github']
+latest = UndoKitToolchain.latest_installed
+if hosted
+  abort 'No production Xcode found under /Applications' unless latest
+  ENV['DEVELOPER_DIR'] = latest.last
 end
+
+begin
+  version, build, = UndoKitToolchain.current!
+  UndoKitToolchain.check_selected!(version, build, latest, hosted: hosted)
+rescue ArgumentError => error
+  abort error.message
+end
+File.open(ENV.fetch('GITHUB_ENV'), 'a') { |file| file.puts "DEVELOPER_DIR=#{latest.last}" } if hosted

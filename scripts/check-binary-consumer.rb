@@ -10,6 +10,7 @@ require "rbconfig"
 require "securerandom"
 require "time"
 require_relative "build-support"
+require_relative "toolchain"
 require_relative "standard-simulator"
 require_relative "xcframework/assembly"
 
@@ -25,7 +26,7 @@ module UndoKit
       raise Assembly::VerificationError, "XCFramework directory is missing: #{xcframework}" unless File.directory?(xcframework)
       producer_identity = selected_provenance!(xcframework)
       variants = Assembly.verify_xcframework!(xcframework, File.expand_path("../UndoKitPersistence/Resources/PrivacyInfo.xcprivacy", __dir__))
-      toolchain = pinned_toolchain!
+      toolchain = selected_toolchain!
       mac_framework = File.join(xcframework, variants.fetch("macos").fetch("frameworkPath"))
       shared_root = UndoKitBuild.root
       repo_root = File.expand_path("..", __dir__)
@@ -391,16 +392,13 @@ module UndoKit
       end
     end
 
-    def pinned_toolchain!
+    def selected_toolchain!
       xcode = Assembly.capture!("xcodebuild", "-version")
       swift = Assembly.capture!("xcrun", "swift", "--version")
-      unless xcode.match?(/\AXcode 27\.2\nBuild version 27B52\s*\z/)
-        raise Assembly::VerificationError, "binary consumer requires Xcode 27.2 (27B52); found:\n#{xcode}"
-      end
-      unless swift.match?(/Apple Swift version 6\.4\.2 \(swiftlang-6\.4\.2\.1\.9 clang-2100\.4\.1\.1\)/)
-        raise Assembly::VerificationError, "binary consumer requires Apple Swift 6.4.2; found:\n#{swift}"
-      end
+      UndoKitToolchain.identity!(xcode, swift)
       {xcode: xcode, swift: swift}
+    rescue ArgumentError => error
+      raise Assembly::VerificationError, error.message
     end
 
     def project_text(xcframework, platform, run_id)

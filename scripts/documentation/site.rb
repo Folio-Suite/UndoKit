@@ -9,6 +9,7 @@ require 'json'
 require 'optparse'
 require 'open3'
 require 'tmpdir'
+require_relative '../toolchain'
 
 module UndoKitDocumentation
   module_function
@@ -203,12 +204,7 @@ module UndoKitDocumentation
     correction = options[:correction_context]
     fail!('source commit must be a full 40-character SHA') unless source_commit.match?(/\A[0-9a-f]{40}\z/i)
     fail!('dirty source cannot produce release documentation') if options[:channel] == 'release' && producer.fetch('sourceDirty')
-    if options[:channel] == 'release'
-      fail!('release documentation requires Xcode 27.2 build 27B52') unless producer.dig('toolchain', 'xcode').match?(/\AXcode 27\.2\nBuild version 27B52\z/)
-      swift = producer.dig('toolchain', 'swift')
-      fail!('release documentation requires Apple Swift 6.4.2 / swiftlang-6.4.2.1.9') unless swift.match?(/\A(?:swift-driver version: [\d.]+ )?Apple Swift version 6\.4\.2 \(swiftlang-6\.4\.2\.1\.9 clang-2100\.4\.1\.1\)$/)
-      fail!('release documentation must record the selected Xcode clang identity') unless producer.dig('toolchain', 'clang').start_with?('Apple clang version 21.0.0 (clang-2100.4.1.1)')
-    end
+    UndoKitToolchain.documentation!(producer.fetch('toolchain')) if options[:channel] == 'release'
     fail!('version must be a three-part numeric version') unless options[:version].match?(/\A\d+\.\d+\.\d+\z/)
     fail!('channel must be release or development') unless %w[release development].include?(options[:channel])
     base = options[:base_path]
@@ -370,10 +366,7 @@ module UndoKitDocumentation
     fail!('candidate version is invalid') unless version.match?(/\A\d+\.\d+\.\d+\z/)
     fail!('candidate source commit is invalid') unless manifest.fetch('sourceCommit').match?(/\A[0-9a-f]{40}\z/)
     fail!('candidate base path is invalid') unless manifest.fetch('basePath') == "/UndoKit/versions/#{version}/"
-    toolchain = manifest.fetch('toolchain')
-    fail!('release Xcode identity is not qualified') unless toolchain.fetch('xcode').match?(/\AXcode 27\.2\nBuild version 27B52\z/)
-    fail!('release Swift identity is not qualified') unless toolchain.fetch('swift').match?(/\A(?:swift-driver version: [\d.]+ )?Apple Swift version 6\.4\.2 \(swiftlang-6\.4\.2\.1\.9 clang-2100\.4\.1\.1\)$/)
-    fail!('release clang identity is missing') unless toolchain.fetch('clang').start_with?('Apple clang version 21.0.0 (clang-2100.4.1.1)')
+    UndoKitToolchain.documentation!(manifest.fetch('toolchain'))
     approved_documentation!(manifest, provenance_path, options)
     release_json, release_status = Open3.capture2('gh', 'release', 'view', version, '--repo', 'Folio-Suite/UndoKit', '--json', 'tagName,isDraft,isPrerelease')
     fail!("GitHub release #{version} is unavailable") unless release_status.success?

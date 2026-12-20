@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 # UndoKit tooling
 
 Run commands from the repository root. Start with `ruby scripts/check-toolchain.rb`.
-The [contributor guide](../CONTRIBUTING.md#build-and-validation) covers the pinned
+The [contributor guide](../CONTRIBUTING.md#build-and-validation) covers the development
 toolchain, shared DerivedData directory, simulator selection and cache locks.
 
 ## Choose a check
@@ -56,6 +56,7 @@ with `ruby scripts/<path>`.
 
 | Area | Checks |
 | --- | --- |
+| Production Xcode selection and compiler identity | `toolchain_test.rb` |
 | Maintenance diagnostics and symbol comparisons | `maintenance/check-fixtures.rb`, `consumer/public-api-inventory-test.rb` |
 | Issue templates, labels and release planning | `maintenance/intake_test.rb` |
 | [Repository settings](../docs/maintenance/repository-settings.md) | `repository/settings_test.rb` |

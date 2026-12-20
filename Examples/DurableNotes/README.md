@@ -47,7 +47,7 @@ the session and its handles when reopening the same scope.
 
 ## Build and run
 
-Use the repository's selected Xcode 27.2 (27B52), Swift 6.4.2 toolchain, Swift 6
+Use the latest production release of Xcode, Swift 6
 language mode, and macOS 14 or later. The sample package also declares iOS 17 for
 its shared core. The separate UIKit project and simulator runner are documented
 in [UIKit/README.md](UIKit/README.md).

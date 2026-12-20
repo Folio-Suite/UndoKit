@@ -36,9 +36,6 @@ concurrency:
   group: documentation-staging
   cancel-in-progress: false
 
-env:
-  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-
 defaults:
   run:
     shell: bash
@@ -68,6 +65,8 @@ jobs:
           path: source
           fetch-depth: 0
           persist-credentials: false
+      - name: Select the latest installed production Xcode
+        run: ruby tooling/scripts/check-toolchain.rb --github
       - name: Capture source build and toolchain provenance
         run: |
           ruby tooling/scripts/documentation/site.rb build \

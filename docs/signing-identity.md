@@ -33,7 +33,7 @@ The signature reports the approved authority, team and a secure `Timestamp=`.
 The certificate extracted from the actual signature matches the recorded
 SHA-256. Extraction with an explicit prefix uses
 `codesign -d --extract-certificates=<prefix> <bundle>`; a separated prefix is
-interpreted as another input path and fails on the pinned toolchain.
+interpreted as another input path and failed on the tested toolchain.
 
 This probe signs a copy of an earlier unsigned assembly solely to verify the
 signing path. It is not a prepared or qualified release candidate. No private
@@ -54,7 +54,7 @@ Before each candidate, use the [candidate preparation procedure](release-prepara
 to recheck the exact approved fingerprint, publisher/team, certificate validity,
 usable identity and actual timestamped signature. Renew before expiry. A
 replacement certificate needs a new recorded fingerprint and approval plus a
-real sign/verify probe with the pinned Xcode. Same-team renewal is distinct
+real sign/verify probe with the selected Xcode. Same-team renewal is distinct
 from a publisher/team change; announce the latter through the trusted release
 channel and verify consumer acceptance.
 

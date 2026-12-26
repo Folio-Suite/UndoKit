@@ -32,12 +32,19 @@ import UndoKit
 }
 
 @MainActor final class NoteWindowHistory {
+    private enum ConnectionError: Error {
+        case connectionInProgress
+    }
+
     let editor = NativeHistoryAppKitTextView()
     private(set) var attachment: HistoryAttachment?
     private(set) var binding: NativeHistoryAppKitBinding?
 
     func connect(document: NoteDocument, window: NoteWindow) async throws {
-        guard attachment == nil else { return }
+        if attachment != nil {
+            guard binding != nil else { throw ConnectionError.connectionInProgress }
+            return
+        }
         editor.isRichText = false
         editor.allowsUndo = true
         let attachment = try document.history.attach(owner: self)
@@ -66,6 +73,10 @@ Retain `NoteWindowHistory` in your window controller. Place its `editor` inside 
 `NSScrollView` and install that scroll view in the window's content view. For an
 `NSDocument` app, provide the same attachment manager through the document's
 normal UndoManager route instead of inventing another manager.
+
+A repeated call after binding succeeds returns normally. An overlapping call
+throws `ConnectionError.connectionInProgress`; wait for the original call to
+finish before retrying or connecting this presentation owner to another document.
 
 Keep `attachment.isAvailable` true while binding. If access is already
 unavailable, the call throws a busy failure before reading the field. If

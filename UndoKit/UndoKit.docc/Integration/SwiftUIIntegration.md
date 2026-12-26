@@ -28,6 +28,10 @@ import UIKit
 #endif
 
 @MainActor final class SwiftUINotePresentation: ObservableObject {
+    private enum ConnectionError: Error {
+        case connectionInProgress
+    }
+
     #if canImport(AppKit)
     let editor = NativeHistoryAppKitTextView()
     @Published private(set) var binding: NativeHistoryAppKitBinding?
@@ -45,7 +49,10 @@ import UIKit
     }
 
     func connect() async throws {
-        guard attachment == nil else { return }
+        if attachment != nil {
+            guard binding != nil else { throw ConnectionError.connectionInProgress }
+            return
+        }
         let attachment = try document.history.attach(owner: self) { owner, status in
             owner.status = status
         }
@@ -77,7 +84,9 @@ import UIKit
 
 Keep this owner in your application's scene/document model (for example with
 `@StateObject`). Await `connect()` before presenting the editor and display any
-opening error. The view observes the existing owner:
+opening error. A repeated call after binding succeeds returns normally, while an
+overlapping call throws `ConnectionError.connectionInProgress`. The view observes
+the existing owner:
 
 ```swift
 @MainActor struct NoteEditor: View {

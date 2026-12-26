@@ -19,6 +19,10 @@ import DurableNotesCore
 import UndoKit
 
 @MainActor final class NoteViewController: UIViewController {
+    private enum ConnectionError: Error {
+        case connectionInProgress
+    }
+
     let editor = NativeHistoryTextView()
     private(set) var attachment: HistoryAttachment?
     private(set) var binding: NativeHistoryUIKitBinding?
@@ -31,7 +35,10 @@ import UndoKit
     }
 
     func connect(document: NoteDocument) async throws {
-        guard attachment == nil else { return }
+        if attachment != nil {
+            guard binding != nil else { throw ConnectionError.connectionInProgress }
+            return
+        }
         loadViewIfNeeded()
         let attachment = try document.history.attach(owner: self)
         self.attachment = attachment
@@ -58,6 +65,10 @@ Present the controller in your scene's window and retain the document owner in
 your scene/application model. The native text view supplies UndoKit's manager
 while UIKit owns typing, selection, paste, marked composition and live Undo/Redo.
 Your explicit application controls can await `attachment.undo()` and `redo()`.
+
+A repeated call after binding succeeds returns normally. An overlapping call
+throws `ConnectionError.connectionInProgress`; wait for the original call to
+finish before retrying or connecting this presentation owner to another document.
 
 Keep `attachment.isAvailable` true while binding. If access is already
 unavailable, the call throws a busy failure before reading the field. If
